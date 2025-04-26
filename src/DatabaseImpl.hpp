@@ -31,8 +31,9 @@ public:
 
     bool Open(const char* db_name) override;
     bool Close() override;
-    void ExecuteQuery(std::string&& query) override;
-    void SendQueryAndFetch(std::string&& query, std::function<void(std::unique_ptr<Result>&, std::any)> function, std::any params) override;
+    void ExecuteQuery(const std::string& query) override;
+    int ExecuteQueryAndGetLastId(const std::string& query) override;
+    void SendQueryAndFetch(const std::string& query, std::function<void(std::unique_ptr<Result>&, std::any)> function, std::any params) override;
 private:
     sqlite3* db = nullptr;
 };
@@ -44,8 +45,9 @@ public:
     ~DBStream() noexcept(false);
 
     operator bool() const;
-    void ExecuteQuery(std::string&& query);
-    void SendQueryAndFetch(std::string&& query, std::function<void(std::unique_ptr<Result>&, std::any)> function, std::any params);
+    void ExecuteQuery(const std::string& query);
+    int ExecuteQueryAndGetLastId(const std::string& query);
+    void SendQueryAndFetch(const std::string& query, std::function<void(std::unique_ptr<Result>&, std::any)> function, std::any params);
 private:
     std::unique_ptr<IDatabase>& m_db;
     bool is_opened = false;

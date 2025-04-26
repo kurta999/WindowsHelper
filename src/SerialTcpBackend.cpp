@@ -23,7 +23,7 @@ boost::asio::awaitable<void> SerialTcpBackend::echo(tcp_socket socket)
 boost::asio::awaitable<void> SerialTcpBackend::listener()
 {
     auto executor = co_await boost::asio::this_coro::executor;
-    tcp_acceptor acceptor(executor, { tcp::endpoint(boost::asio::ip::address::from_string(SerialTcpBackend::Get()->bind_ip), SerialTcpBackend::Get()->tcp_port) });
+    tcp_acceptor acceptor(executor, { tcp::endpoint(boost::asio::ip::make_address(SerialTcpBackend::Get()->bind_ip), SerialTcpBackend::Get()->tcp_port) });
     for(;;)
     {
         auto socket = co_await acceptor.async_accept();

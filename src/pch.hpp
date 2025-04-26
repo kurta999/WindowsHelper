@@ -46,6 +46,7 @@ namespace std
 #include "gui/CmdExecutorPanel.hpp"
 #include "gui/DidPanel.hpp"
 #include "gui/AlarmPanel.hpp"
+#include "gui/TimeTrackerPanel.hpp"
 
 #include "Logger.hpp"
 #include "CustomMacro.hpp"
@@ -82,6 +83,7 @@ namespace std
 #include "ImageRecognition.hpp"
 #include "Alarms.hpp"
 #include "WorkingDays.hpp"
+#include "TimeTracker.hpp"
 #include "Utils.hpp"
 
 #include <wx/aui/aui.h>

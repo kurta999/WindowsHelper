@@ -99,6 +99,7 @@ void Settings::LoadFile()
 
         std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
         modbus_handler->SetEnabled(utils::stob(pt.get_child("ModbusMaster").find("Enable")->second.data()));
+#if 0
         modbus_handler->GetSerial().SetTcp(pt.get_child("ModbusMaster").find("ConnectionType")->second.data() == "TCP");
         modbus_handler->GetSerial().SetTcpIp(pt.get_child("ModbusMaster").find("TcpIp")->second.data());
         modbus_handler->GetSerial().SetTcpPort(utils::stoi<uint16_t>(pt.get_child("ModbusMaster").find("TcpPort")->second.data()));
@@ -109,7 +110,7 @@ void Settings::LoadFile()
         modbus_handler->ToggleAutoSend(utils::stob(pt.get_child("ModbusMaster").find("AutoSend")->second.data()));
         modbus_handler->ToggleAutoRecord(utils::stob(pt.get_child("ModbusMaster").find("AutoRecord")->second.data()));
         modbus_handler->SetMaxRecordedEntries(utils::stoi<size_t>(pt.get_child("ModbusMaster").find("MaxRecordedEntries")->second.data()));
-        
+#endif
         minimize_on_exit = utils::stob(pt.get_child("App").find("MinimizeOnExit")->second.data());
         minimize_on_startup = utils::stob(pt.get_child("App").find("MinimizeOnStartup")->second.data());
         Logger::Get()->SetLogLevelAsString(pt.get_child("App").find("DefaultLogLevel")->second.data());
@@ -277,7 +278,7 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
         out << "\n";
         out << "[Keys_Macro1]\n";
         out << "AppName = Notepad\n";
-        out << "NUM_1 = BIND_NAME[close notepad++] KEY_TYPE[test string from CustomKeyboard.exe] DELAY[100] KEY_TYPE[Closing window...] DELAY[100-3000] KEY_SEQ[LALT+F4] DELAY[100] KEY_SEQ[RIGHT] KEY_SEQ[ENTER]\n";
+        out << "NUM_1 = BIND_NAME[close notepad++] KEY_TYPE[test string from WindowsHelper.exe] DELAY[100] KEY_TYPE[Closing window...] DELAY[100-3000] KEY_SEQ[LALT+F4] DELAY[100] KEY_SEQ[RIGHT] KEY_SEQ[ENTER]\n";
     }
 
     out << "\n";

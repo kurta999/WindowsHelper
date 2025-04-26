@@ -128,6 +128,8 @@ DWORD FindProcessId(const std::wstring& processName)
 
     while(Process32Next(processesSnapshot, &processInfo))
     {
+        DBG("%lls\n", processInfo.szExeFile);
+
         if(!processName.compare(processInfo.szExeFile))
         {
             CloseHandle(processesSnapshot);

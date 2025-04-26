@@ -17,7 +17,7 @@ class Session : public std::enable_shared_from_this<Session>
 {
 	friend class Server;
 public:
-	Session(boost::asio::io_service& io_service, std::mutex& io_mutex, std::unique_ptr<ITcpMessageExecutor>&& executor);
+	Session(boost::asio::io_context& io_service, std::mutex& io_mutex, std::unique_ptr<ITcpMessageExecutor>&& executor);
 
 	~Session();
 

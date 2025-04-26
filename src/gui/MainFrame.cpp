@@ -38,7 +38,7 @@ void MyFrame::OnAbout(wxCommandEvent& event)
 {
 	wxString platform = (sizeof(void*) == 4 ? " x86" : " x64");
 	std::string wxwidgets_version = std::format("{}.{}.{}", wxMAJOR_VERSION, wxMINOR_VERSION, wxRELEASE_NUMBER);
-	wxMessageBox(wxString("CustomKeyboard") + platform + " v" + COMMIT_TAG + " (" + COMMIT_ID + ")" + "\n\n"
+	wxMessageBox(wxString("WindowsHelper") + platform + " v" + COMMIT_TAG + " (" + COMMIT_ID + ")" + "\n\n"
 "MIT License\n\
 \n\
 Copyright (c) 2021 - 2025 Attila Kiss \"kurta999\"\n\
@@ -450,9 +450,9 @@ MyFrame::MyFrame(const wxString& title)
 	CreateStatusBar();
 	wxString platform = (sizeof(void*) == 4 ? "x86" : "x64");
 #ifdef DEBUG
-	SetStatusText("CustomKeyboard " + platform + " v" + COMMIT_TAG + " DEBUG BUILD " + COMMIT_ID);
+	SetStatusText("WindowsHelper " + platform + " v" + COMMIT_TAG + " DEBUG BUILD " + COMMIT_ID);
 #else
-	SetStatusText("CustomKeyboard " + platform + " v" + COMMIT_TAG);
+	SetStatusText("WindowsHelper " + platform + " v" + COMMIT_TAG);
 #endif
 
 	SetClientSize(Settings::Get()->window_size);

@@ -1,6 +1,6 @@
 #include "pch.hpp"
 
-Session::Session(boost::asio::io_service& io_service, std::mutex& io_mutex, std::unique_ptr<ITcpMessageExecutor>&& executor) :
+Session::Session(boost::asio::io_context& io_service, std::mutex& io_mutex, std::unique_ptr<ITcpMessageExecutor>&& executor) :
 	sessionSocket(io_service), m_IoMutex(io_mutex), transferTimer(io_service), m_msgExecutor(std::move(executor))
 {
 
@@ -114,7 +114,7 @@ void Session::StartAsync()
 	sessionSocket.async_read_some(boost::asio::buffer(receivedData, sizeof(receivedData)), 
 		std::bind(&Session::HandleRead, shared_from_this(), std::placeholders::_1, std::placeholders::_2));
 
-	sessionIntAddr = remoteEndpoint.address().to_v4().to_ulong();
+	sessionIntAddr = remoteEndpoint.address().to_v4().to_uint();
 }
 
 void Session::StopAsync(bool remove_from_session_list)

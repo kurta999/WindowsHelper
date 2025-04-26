@@ -57,7 +57,7 @@ public:
     std::string tcp_ip;
     uint16_t tcp_port;
 
-    boost::asio::io_service io; ///< Io service object
+    boost::asio::io_context io; ///< Io service object
     boost::asio::ip::tcp::socket socket;
     boost::asio::serial_port port; ///< Serial port object
     std::thread backgroundThread; ///< Thread that runs read/write operations
@@ -116,10 +116,10 @@ void AsyncSerial::open(const std::string& devname, unsigned int baud_rate,
     pimpl->port.set_option(opt_stop);
 
     //This gives some work to the io_service before it is started
-    pimpl->io.post(boost::bind(&AsyncSerial::doRead, this));
+    //pimpl->io.post(boost::bind(&AsyncSerial::doRead, this));
 
-    thread t(boost::bind(&asio::io_service::run, &pimpl->io));
-    pimpl->backgroundThread.swap(t);
+   // thread t(boost::bind(&asio::io_service::run, &pimpl->io));
+    //pimpl->backgroundThread.swap(t);
     setErrorStatus(false);//If we get here, no error
     pimpl->open=true; //Port is now open
 }
@@ -134,9 +134,8 @@ void AsyncSerial::open(const std::string& ip, uint16_t port)
     pimpl->tcp_port = port;
     
     boost::system::error_code ec;
-    boost::asio::ip::tcp::endpoint endpoint(boost::asio::ip::address::from_string(ip, ec), port);
+   boost::asio::ip::tcp::endpoint endpoint(boost::asio::ip::make_address(ip, ec), port);
     pimpl->socket.set_option(boost::asio::detail::socket_option::integer<SOL_SOCKET, SO_RCVTIMEO>{ 200 }, ec);
-
 
     bool is_connected = false;
     pimpl->socket.async_connect(endpoint, [&is_connected](const boost::system::error_code& ec)
@@ -149,10 +148,12 @@ void AsyncSerial::open(const std::string& ip, uint16_t port)
     if (is_connected)
     {
         pimpl->io.stop();
-        pimpl->io.reset();
-        pimpl->io.post(boost::bind(&AsyncSerial::doRead, this));
+        pimpl->io.restart();
+        boost::asio::post(pimpl->io, [this]() {
+            this->doRead();
+            });
 
-        thread t(boost::bind(&asio::io_service::run, &pimpl->io));
+        thread t(boost::bind(&asio::io_context::run, &pimpl->io));
         pimpl->backgroundThread.swap(t);
         setErrorStatus(false);//If we get here, no error
         pimpl->open = true; //Port is now open
@@ -160,7 +161,7 @@ void AsyncSerial::open(const std::string& ip, uint16_t port)
     else
     {
         pimpl->io.stop();
-        pimpl->io.reset();
+        pimpl->io.restart();
         doClose();
     }
 }
@@ -181,9 +182,11 @@ void AsyncSerial::close()
     if(!isOpen()) return;
 
     pimpl->open=false;
-    pimpl->io.post(boost::bind(&AsyncSerial::doClose, this));
+    boost::asio::post(pimpl->io, [this]() {
+        this->doClose();
+        });
     pimpl->backgroundThread.join();
-    pimpl->io.reset();
+    pimpl->io.restart();
     if(errorStatus())
     {
         throw(boost::system::system_error(boost::system::error_code(),
@@ -197,7 +200,9 @@ void AsyncSerial::write(const char *data, size_t size)
         lock_guard<mutex> l(pimpl->writeQueueMutex);
         pimpl->writeQueue.insert(pimpl->writeQueue.end(),data,data+size);
     }
-    pimpl->io.post(boost::bind(&AsyncSerial::doWrite, this));
+    boost::asio::post(pimpl->io, [this]() {
+        this->doWrite();
+        });
     
    
    // boost::asio::write(pimpl->socket, asio::buffer(data, size));
@@ -210,7 +215,9 @@ void AsyncSerial::write(const std::vector<char>& data)
         pimpl->writeQueue.insert(pimpl->writeQueue.end(),data.begin(),
                 data.end());
     }
-    pimpl->io.post(boost::bind(&AsyncSerial::doWrite, this));
+    boost::asio::post(pimpl->io, [this]() {
+        this->doClose();
+        });
 }
 
 void AsyncSerial::writeString(const std::string& s)
@@ -219,7 +226,9 @@ void AsyncSerial::writeString(const std::string& s)
         lock_guard<mutex> l(pimpl->writeQueueMutex);
         pimpl->writeQueue.insert(pimpl->writeQueue.end(),s.begin(),s.end());
     }
-    pimpl->io.post(boost::bind(&AsyncSerial::doWrite, this));
+    boost::asio::post(pimpl->io, [this]() {
+        this->doClose();
+        });
 }
 
 AsyncSerial::~AsyncSerial()

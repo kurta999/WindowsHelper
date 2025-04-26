@@ -586,8 +586,8 @@ namespace utils
 	bool SendTcpBlocking(const std::string& ip, uint16_t port, const char* data, size_t len, int timeout_ms, bool skip_log_msg)
 	{
 		boost::system::error_code ec;
-		boost::asio::io_service ios;
-		boost::asio::ip::tcp::endpoint endpoint(boost::asio::ip::address::from_string(ip, ec), port);
+		boost::asio::io_context ios;
+		boost::asio::ip::tcp::endpoint endpoint(boost::asio::ip::make_address(ip, ec), port);
 		boost::asio::ip::tcp::socket socket(ios);
 		if(ec)
 			LOG(LogLevel::Error, "Failed to create endpoint from ip address: {}", ec.message());

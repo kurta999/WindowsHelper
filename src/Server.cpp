@@ -32,9 +32,9 @@ void Server::Init(void)
 void Server::StartAsync(std::stop_token token)
 {
     unsigned short port = acceptor->local_endpoint().port();
-    io_service.reset();
+    io_service.restart();
     boost::system::error_code error;
-    io_service.run(error);
+    io_service.run();
     LOG(LogLevel::Verbose, "tcp backend io_service finish");
 }
 
@@ -133,7 +133,7 @@ bool Server::CreateAcceptor(unsigned short port)
         acceptor.reset();
         return false;
     }
-    acceptor->listen(boost::asio::socket_base::max_connections, error);
+    acceptor->listen(boost::asio::socket_base::max_listen_connections, error);
     if(error)
     {
         LOG(LogLevel::Error, "listen error - {}", error.message());

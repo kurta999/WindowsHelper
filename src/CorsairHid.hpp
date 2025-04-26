@@ -8,7 +8,7 @@
 #ifdef USE_HIDAPI
 extern "C"
 {
-#include "hidapi/hidapi.h"
+#include <hidapi/hidapi.h>
 }
 #endif
 

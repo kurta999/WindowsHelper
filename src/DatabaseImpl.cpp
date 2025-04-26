@@ -59,7 +59,7 @@ bool Sqlite3Database::Close()
     return ret == SQLITE_OK;
 }
 
-void Sqlite3Database::ExecuteQuery(std::string&& query)
+void Sqlite3Database::ExecuteQuery(const std::string& query)
 {
     char* zErrMsg = 0;
     int ret = sqlite3_exec(db, query.c_str(), NULL, 0, &zErrMsg);
@@ -70,7 +70,20 @@ void Sqlite3Database::ExecuteQuery(std::string&& query)
     }
 }
 
-void Sqlite3Database::SendQueryAndFetch(std::string&& query, std::function<void(std::unique_ptr<Result>&, std::any)> function, std::any params)
+int Sqlite3Database::ExecuteQueryAndGetLastId(const std::string& query)
+{
+    char* zErrMsg = 0;
+    int ret = sqlite3_exec(db, query.c_str(), NULL, 0, &zErrMsg);
+    int last_row_id = sqlite3_last_insert_rowid(db);
+    if(ret != SQLITE_OK)
+    {
+        LOG(LogLevel::Error, "SQL Error: {}", zErrMsg);
+        sqlite3_free(zErrMsg);
+    }
+    return last_row_id;
+}
+
+void Sqlite3Database::SendQueryAndFetch(const std::string& query, std::function<void(std::unique_ptr<Result>&, std::any)> function, std::any params)
 {
     sqlite3_stmt* stmt;
     int ret = sqlite3_prepare_v2(db, query.c_str(), -1, &stmt, 0);
@@ -98,12 +111,18 @@ DBStream::operator bool() const
     return is_opened;
 }
 
-void DBStream::ExecuteQuery(std::string&& query)
+void DBStream::ExecuteQuery(const std::string& query)
 {
-    m_db->ExecuteQuery(std::move(query));
+    m_db->ExecuteQuery(query);
 }
 
-void DBStream::SendQueryAndFetch(std::string&& query, std::function<void(std::unique_ptr<Result>&, std::any)> function, std::any params)
+int DBStream::ExecuteQueryAndGetLastId(const std::string& query)
 {
-    m_db->SendQueryAndFetch(std::move(query), function, params);
+    int last_id = m_db->ExecuteQueryAndGetLastId(query);
+    return last_id;
+}
+
+void DBStream::SendQueryAndFetch(const std::string& query, std::function<void(std::unique_ptr<Result>&, std::any)> function, std::any params)
+{
+    m_db->SendQueryAndFetch(query, function, params);
 }
