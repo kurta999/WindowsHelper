@@ -27,11 +27,12 @@ void TimeTracker::Init()
     m_db = std::make_unique<Sqlite3Database>();
     //AddEntry(boost::posix_time::second_clock::local_time(), "fasz");
     
-    boost::gregorian::date today = boost::posix_time::second_clock::local_time().date();
+    today = boost::posix_time::second_clock::local_time().date();
     int current_year = today.year();
     int current_month = today.month();
 
     LoadEntriesForOneMonth(current_year, current_month);
+	SerializeEntriesForOneMonth(current_year, current_month);
 }
 
 void TimeTracker::LoadEntriesForOneMonth(int year, int month)
@@ -56,6 +57,189 @@ void TimeTracker::LoadEntriesForOneMonth(int year, int month)
     }
 
     db_stream.SendQueryAndFetch(sql, std::bind(&TimeTracker::Query_OneMonth, this, std::placeholders::_1, std::placeholders::_2), 0);
+}
+
+void TimeTracker::UpdateEntries()
+{
+    SerializeEntriesForOneMonth(today.year(), today.month());
+}
+
+void TimeTracker::ReorganizeSerializedEntries(std::map<int, std::vector<std::unique_ptr<TimeEntrySerialized>>>& serialized_entries)
+{
+    return;
+    for (auto& [key, entries] : serialized_entries)
+    {
+        // Step 1: Sort by date (descending), then start time (ascending)
+        std::sort(entries.begin(), entries.end(),
+            [](const std::unique_ptr<TimeEntrySerialized>& a, const std::unique_ptr<TimeEntrySerialized>& b)
+            {
+                if (a->date != b->date)
+                    return a->date > b->date; // Newest date first
+                return a->start < b->start;    // Earlier start time first within the same day
+            });
+
+        // Step 2: Correct the date visibility
+        boost::gregorian::date last_seen_date;
+        bool is_first_entry_for_day = true;
+
+        for (auto& entry : entries)
+        {
+            if (entry->date != last_seen_date)
+            {
+                last_seen_date = entry->date;
+                is_first_entry_for_day = true;
+            }
+
+            if (is_first_entry_for_day)
+            {
+                is_first_entry_for_day = false;
+            }
+            else
+            {
+                entry->date = boost::gregorian::date{};
+            }
+        }
+    }
+}
+
+void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
+{
+    boost::gregorian::date date(year, month, 1);
+    boost::posix_time::ptime month_start(date);
+    int offset = CalculateMapDateOffset(month_start);
+    auto it = m_Entries.find(offset);
+
+    it->second->serialized_entries.clear();
+	it->second->total_worktime = 0;
+
+    if (it != m_Entries.end())
+    {
+        // Keep track of days we've already processed for total hours
+        std::set<int> processed_days;
+
+        // First pass: calculate total duration for each day
+        std::map<int, boost::posix_time::time_duration> day_totals;
+        std::map<int, std::vector<TimeEntry*>> day_entries;
+        for (auto& entry : it->second->entries)
+        {
+            int day_number = entry->start.date().day().as_number();
+            day_entries[day_number].emplace_back(entry.get());
+        }
+
+        // Check for overlaps in each day
+        for (auto& day_entry : day_entries)
+        {
+            auto& entries = day_entry.second;
+            // Sort entries by start time
+            std::sort(entries.begin(), entries.end(),
+                [](const TimeEntry* a, const TimeEntry* b) {
+                    return a->start < b->start;
+                });
+
+            // Reset overlap flags first
+            for (auto entry : entries) {
+                entry->is_overlap = false;
+            }
+
+            // Check all pairs for overlaps (not just consecutive ones)
+            for (size_t i = 0; i < entries.size(); ++i)
+            {
+                for (size_t j = i + 1; j < entries.size(); ++j)
+                {
+                    // If entry i ends before entry j starts, no overlap and no need to check further
+                    if (entries[i]->end <= entries[j]->start)
+                    {
+                        break;
+                    }
+
+                    // Otherwise, there's some overlap
+                    DBG("OVERLAP DETECTED on day %d between:\n", day_entry.first);
+                    DBG("  Entry 1: %s - %s\n",
+                        boost::posix_time::to_simple_string(entries[i]->start).c_str(),
+                        boost::posix_time::to_simple_string(entries[i]->end).c_str());
+                    DBG("  Entry 2: %s - %s\n",
+                        boost::posix_time::to_simple_string(entries[j]->start).c_str(),
+                        boost::posix_time::to_simple_string(entries[j]->end).c_str());
+                    DBG("----\n");
+
+                    entries[i]->is_overlap = true;
+                    entries[j]->is_overlap = true;
+                }
+            }
+        }
+
+        for (auto& entry : it->second->entries)
+        {
+            int day_number = entry->start.date().day().as_number();
+
+            auto duration = entry->end - entry->start;
+            if(!entry->is_overlap && duration.is_positive())
+                day_totals[day_number] += entry->end - entry->start;
+        }
+        
+        bool is_first = true;
+        bool is_insert_from_begining = true;
+        bool is_white = true;
+        boost::gregorian::date current_date; // Initially invalid
+        for (auto& entry : it->second->entries)
+        {
+            TimeEntrySerialized serialized_entry;
+            boost::gregorian::date entry_date = entry->start.date();
+
+            // Set date only if it's different from current date
+            if (entry_date != current_date)
+            {
+                serialized_entry.date = entry_date;
+                current_date = entry_date;
+
+				is_white = !is_white; // Alternate color for each day
+            }
+            else
+            {
+                
+            }
+
+            is_first = false;
+
+            serialized_entry.start = entry->start.time_of_day();
+            serialized_entry.end = entry->end.time_of_day();
+            serialized_entry.work_duration = entry->end - entry->start;
+            serialized_entry.is_overlap = entry->is_overlap;
+			serialized_entry.is_white = is_white;
+			serialized_entry.entry = entry.get();
+
+            int day_number = entry_date.day();
+
+            // Only set total hours if we haven't processed this day yet
+            if (processed_days.find(day_number) == processed_days.end() && !entry->is_overlap)
+            {
+                serialized_entry.total_duration_per_day = day_totals[day_number];
+                it->second->total_worktime += serialized_entry.total_duration_per_day.total_seconds();
+                processed_days.insert(day_number);
+
+				DBG("duration %d: %d:%d:%d\n", day_number, serialized_entry.total_duration_per_day.hours(), serialized_entry.total_duration_per_day.minutes(), serialized_entry.total_duration_per_day.seconds());
+            }
+            else
+            {
+                // Leave total_duration_per_day as default (blank) for other entries
+                serialized_entry.total_duration_per_day = boost::posix_time::time_duration();
+            }
+
+			if (!serialized_entry.date.is_not_a_date())
+			    DBG("date: %d: %d-%d-%d\n", day_number, serialized_entry.date.year(), serialized_entry.date.month().as_number(), serialized_entry.date.day());
+			DBG("start %d: %d:%d:%d\n", day_number, serialized_entry.start.hours(), serialized_entry.start.minutes(), serialized_entry.start.seconds());
+			DBG("end %d: %d:%d:%d\n", day_number, serialized_entry.end.hours(), serialized_entry.end.minutes(), serialized_entry.end.seconds());
+			if (serialized_entry.total_duration_per_day != boost::posix_time::time_duration(0, 0, 0))
+                DBG("total hours: %d: %d:%d:%d\n", day_number, serialized_entry.total_duration_per_day.hours(), serialized_entry.total_duration_per_day.minutes(), serialized_entry.total_duration_per_day.seconds());
+			DBG("----\n\n");
+
+            it->second->serialized_entries[day_number].push_back(
+                std::make_unique<TimeEntrySerialized>(serialized_entry));
+        }
+    }
+
+	// Step 3: Reorganize serialized entries
+	//ReorganizeSerializedEntries(it->second->serialized_entries);
 }
 
 TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment, int sqlid)
@@ -90,7 +274,8 @@ comment VARCHAR(256)  NOT NULL);";
     auto [it, inserted] = m_Entries.try_emplace(map_key, std::make_unique<MonthlyTimeEntry>());
 
     it->second->entries.push_back(std::move(entry));
-    return it->second->entries.back().get();
+    auto ret = it->second->entries.back().get();
+    return ret;
 }
 
 void TimeTracker::EditEntry(TimeEntry* entry, boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment)
@@ -176,4 +361,6 @@ void TimeTracker::Query_OneMonth(std::unique_ptr<Result>& result, std::any param
 			desc_str = std::string((const char*)desc);
 		AddEntry(boost::posix_time::from_time_t(start), boost::posix_time::from_time_t(end), desc_str, id);
     }
+
+    SerializeEntriesForOneMonth(today.year(), today.month().as_number());
 }

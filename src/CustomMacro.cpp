@@ -874,7 +874,7 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
         return;
     }
 
-	if (AntiLock::Get()->toggle_key == pressed_keys)
+	if (AntiLock::Get()->is_enabled && AntiLock::Get()->toggle_key == pressed_keys)
 	{
 		AntiLock::Get()->Toggle();
 		return;

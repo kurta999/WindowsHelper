@@ -21,6 +21,23 @@ public:
     boost::posix_time::ptime end;
     std::string desc;
     int sql_id;
+    bool is_overlap;
+};
+
+class TimeEntrySerialized
+{
+public:
+
+
+	boost::gregorian::date date;
+	boost::posix_time::time_duration start;
+	boost::posix_time::time_duration end;
+    boost::posix_time::time_duration work_duration;
+    boost::posix_time::time_duration total_duration_per_day;
+	TimeEntry* entry;
+    bool is_overlap{ false };
+    bool is_invalid{ false };
+    bool is_white{ false };
 };
 
 class MonthlyTimeEntry
@@ -28,9 +45,10 @@ class MonthlyTimeEntry
 public:
     MonthlyTimeEntry() = default;
 
-    int total_hours{ 0 };
+    int total_worktime { 0 };  /* Seconds */
 
     std::vector<std::unique_ptr<TimeEntry>> entries;
+    std::map<int, std::vector<std::unique_ptr<TimeEntrySerialized>>> serialized_entries;  /* [day] = TimeEntrySerialized */
 };
 
 class TimeTracker
@@ -43,6 +61,7 @@ public:
     void Init();
 
     void LoadEntriesForOneMonth(int year, int month);
+    void UpdateEntries();
 
     TimeEntry* AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment = "", int sqlid = 0);
 	void EditEntry(TimeEntry* entry, boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment = "");
@@ -54,12 +73,17 @@ public:
 	void SetHourlyRate(int rate) { hourly_rate = rate; }
 	int GetHourlyRate() { return hourly_rate; }
 
-private:
     int CalculateMapDateOffset(boost::posix_time::ptime start);
 
+private:
+
     void Query_OneMonth(std::unique_ptr<Result>& result, std::any param);
+    void SerializeEntriesForOneMonth(int year, int month);
+    void ReorganizeSerializedEntries(std::map<int, std::vector<std::unique_ptr<TimeEntrySerialized>>>& serialized_entries);
 
     std::map<int, std::unique_ptr<MonthlyTimeEntry>> m_Entries;  /* [year + month] = MonthlyTimeEntry */
+
+    boost::gregorian::date today;
 
     // !\brief Pointer to database
     std::unique_ptr<IDatabase> m_db{ nullptr };

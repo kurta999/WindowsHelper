@@ -22,6 +22,7 @@ public:
     TimeTrackerGrid(wxWindow* parent);
 
     void AddRow(TimeEntry* entry);
+    void AddRowSerialized(TimeEntrySerialized* entry);
     void ClearRows();
 
     wxGrid* m_grid = nullptr;
@@ -47,6 +48,8 @@ public:
     void RefreshPanel();
 
 private:
+    TimeEntry* lastTimeEntry = nullptr;
+    const std::vector<int> m_defaultSizes = { 70, 50, 50, 400, 50, 135 };
 
     void HandleElapsedTime();
     void HandleInit();
@@ -54,8 +57,16 @@ private:
     bool is_working{ false };
     bool is_inited{ false };
 
+    void OnSize(wxSizeEvent& event);
     void OnCellValueChanged(wxGridEvent& ev);
     void OnCellRightClick(wxGridEvent& ev);
+
+    std::vector<double> m_columnRatios;
+
+    void AutoSizeGrid(bool initialFit);
+    void StoreColumnRatios();
+    void ApplyColumnRatios();
+    void AdjustColumns();
 
 	wxDECLARE_EVENT_TABLE();
 };

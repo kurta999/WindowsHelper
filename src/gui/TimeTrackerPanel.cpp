@@ -3,11 +3,32 @@
 wxBEGIN_EVENT_TABLE(TimeTrackerPanel, wxPanel)
 EVT_GRID_CELL_CHANGED(TimeTrackerPanel::OnCellValueChanged)
 EVT_GRID_CELL_RIGHT_CLICK(TimeTrackerPanel::OnCellRightClick)
+EVT_SIZE(TimeTrackerPanel::OnSize)
 wxEND_EVENT_TABLE()
+
+std::string SecondsToDecimalHours(long total_seconds) 
+{
+    double decimal_hours = static_cast<double>(total_seconds) / 3600.0;
+
+    std::stringstream ss;
+    ss << std::fixed << std::setprecision(2) << decimal_hours;
+
+    // Replace decimal point with comma if needed (European format)
+    std::string result = ss.str();
+    size_t dot_pos = result.find('.');
+    if (dot_pos != std::string::npos) 
+    {
+        result[dot_pos] = ',';
+    }
+
+    return result;
+}
 
 TimeTrackerGrid::TimeTrackerGrid(wxWindow* parent)
 {
-    m_grid = new wxGrid(parent, wxID_ANY, wxDefaultPosition, wxSize(1024, 600), 0);
+    m_grid = new wxGrid(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, 0);
+    m_grid->SetMinSize(wxSize(1024, 768));
+    m_grid->SetMaxSize(wxSize(2048, 2048));
 
     // Grid
     m_grid->CreateGrid(1, TimeTrackerCol::TimeTracker_Max);
@@ -42,11 +63,14 @@ TimeTrackerGrid::TimeTrackerGrid(wxWindow* parent)
     m_grid->HideRowLabels();
 
     m_grid->SetColSize(TimeTrackerCol::TimeTracker_Date, 70);
-    m_grid->SetColSize(TimeTrackerCol::TimeTracker_Start, 100);
-    m_grid->SetColSize(TimeTrackerCol::TimeTracker_End, 100);
+    m_grid->SetColSize(TimeTrackerCol::TimeTracker_Start, 50);
+    m_grid->SetColSize(TimeTrackerCol::TimeTracker_End, 50);
     m_grid->SetColSize(TimeTrackerCol::TimeTracker_Comment, 400);
-    m_grid->SetColSize(TimeTrackerCol::TimeTracker_Hours, 100);
+    m_grid->SetColSize(TimeTrackerCol::TimeTracker_Hours, 50);
     m_grid->SetColSize(TimeTrackerCol::TimeTracker_TotalWork, 135);
+
+    m_grid->AutoSizeRows();
+    m_grid->AutoSizeColumns();
 }
 
 void TimeTrackerGrid::AddRow(TimeEntry* entry)
@@ -66,14 +90,11 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry)
     // If the date changes, set the total hours for the previous day
     if (currentDate != lastSetDate)
     {
-        if (cnt > 0) // Ensure we don't set total hours for the first row
-        {
-            wxString totalHoursStr = wxString::Format("%02lld:%02lld:%02lld",
-                totalDurationForDay.hours(),
-                totalDurationForDay.minutes(),
-                totalDurationForDay.seconds());
-            m_grid->SetCellValue(wxGridCellCoords(cnt - 1, TimeTrackerCol::TimeTracker_TotalWork), totalHoursStr);
-        }
+        wxString totalHoursStr = wxString::Format("%02lld:%02lld:%02lld",
+            totalDurationForDay.hours(),
+            totalDurationForDay.minutes(),
+            totalDurationForDay.seconds());
+        m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_TotalWork), totalHoursStr);
 
         // Reset the total duration for the new day
         totalDurationForDay = boost::posix_time::time_duration(0, 0, 0);
@@ -133,6 +154,70 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry)
     cnt++;
 }
 
+void TimeTrackerGrid::AddRowSerialized(TimeEntrySerialized* entry)
+{
+    int num_rows = m_grid->GetNumberRows();
+    if (num_rows <= cnt)
+        m_grid->AppendRows(1);
+
+    if (!entry->date.is_not_a_date())
+    {
+		wxString dateStr = wxString::Format("%04d-%02d-%02d",
+			static_cast<int>(entry->date.year()),
+			static_cast<int>(entry->date.month().as_number()),
+			static_cast<int>(entry->date.day()));
+		m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Date), dateStr);
+    }
+
+    wxString timeStartStr = wxString::Format("%02lld:%02lld", entry->start.hours(), entry->start.minutes());
+    m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Start), timeStartStr);
+
+    // Set the end time
+    wxString timeEndStr = wxString::Format("%02lld:%02lld", entry->end.hours(), entry->end.minutes());
+    m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_End), timeEndStr);
+
+	auto entryDuration = entry->end - entry->start;
+    if (entryDuration.hours() < 0)
+        entryDuration = boost::posix_time::time_duration(0, 0, 0);
+    wxString timeDiffStr = wxString::Format("%02lld:%02lld", entryDuration.hours(), entryDuration.minutes());
+    m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Hours), timeDiffStr);
+
+	if (entry->total_duration_per_day != boost::posix_time::time_duration(0, 0, 0))
+	{
+		wxString totalHoursStr = wxString::Format("%02lld:%02lld:%02lld",
+			entry->total_duration_per_day.hours(),
+			entry->total_duration_per_day.minutes(),
+			entry->total_duration_per_day.seconds());
+		m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_TotalWork), totalHoursStr);
+	}
+	else
+	{
+		m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_TotalWork), "");
+	}
+	m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Comment), entry->entry->desc);
+	
+
+    if (!entry->is_overlap)
+    {
+        wxColor rowColor = entry->is_white ? wxColor(255, 255, 255) : wxColor(230, 230, 230);
+        for (int col = 0; col < TimeTrackerCol::TimeTracker_Max; ++col)
+        {
+            m_grid->SetCellBackgroundColour(cnt, col, rowColor);
+        }
+    }
+    else
+    {
+		wxColor rowColor = wxColor(255, 0, 0);
+		for (int col = 0; col < TimeTrackerCol::TimeTracker_Max; ++col)
+		{
+			m_grid->SetCellBackgroundColour(cnt, col, rowColor);
+		}
+    }
+
+	grid_to_entry[cnt] = entry->entry;
+	cnt++;
+}
+
 void TimeTrackerGrid::ClearRows()
 {
 	m_grid->ClearGrid();
@@ -148,7 +233,7 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
 
     static_box_grid = new wxStaticBoxSizer(wxHORIZONTAL, this, "&Time Tracker");
     static_box_grid->GetStaticBox()->SetFont(static_box_grid->GetStaticBox()->GetFont().Bold());
-    static_box_grid->GetStaticBox()->SetForegroundColour(*wxRED);
+    static_box_grid->GetStaticBox()->SetForegroundColour(wxColor(94, 242, 134));
 
     tracker_grid = new TimeTrackerGrid(this);
 
@@ -159,8 +244,6 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
     m_StartButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
             std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-
-            static TimeEntry* lastTimeEntry = nullptr;
             if (!is_working)
             {
                 auto time = boost::posix_time::second_clock::local_time();
@@ -168,18 +251,24 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
                 lastTimeEntry = time_entry;
 
                 tracker_grid->AddRow(time_entry);
+                time_tracker->UpdateEntries();
+                RefreshPanel();
 
                 m_StartButton->SetBackgroundColour(*wxRED);
                 m_StartButton->SetLabelText("Stop");
-                m_TimeCounter->Show();
+                //m_TimeCounter->Show();
+                m_TimeCounter->SetForegroundColour(wxColor(242, 141, 68));
             }
             else
             {
 				time_tracker->EditEntry(lastTimeEntry, lastTimeEntry->start, boost::posix_time::second_clock::local_time(), lastTimeEntry->desc);
+                time_tracker->UpdateEntries();
+                RefreshPanel();
 
                 m_StartButton->SetBackgroundColour(wxNullColour);
                 m_StartButton->SetLabelText("Start");
-				m_TimeCounter->Hide();
+				//m_TimeCounter->Hide();
+                m_TimeCounter->SetForegroundColour(*wxBLACK);
 
                 lastTimeEntry = nullptr;
             }
@@ -191,17 +280,18 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
 
 	m_TimeCounter = new wxStaticText(this, wxID_ANY, "00:00:00", wxDefaultPosition, wxSize(100, -1), 0);
 	m_TimeCounter->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
-	m_TimeCounter->SetForegroundColour(*wxGREEN);
+	m_TimeCounter->SetForegroundColour(*wxBLACK);
 	m_TimeCounter->SetToolTip("Elapsed time since the last entry");
     v_sizer->Add(m_TimeCounter);
     h_sizer->Add(v_sizer);
 
-    static_box_grid->Add(tracker_grid->m_grid, 0, wxALL, 5);
+    //AutoSizeGrid(true);
+    static_box_grid->Add(tracker_grid->m_grid);
     bSizer1->Add(static_box_grid, wxSizerFlags(0).Top());
     bSizer1->Add(h_sizer);
 
-    m_TimeCounter->Hide();
-    SetSizer(bSizer1);
+    //m_TimeCounter->Hide();
+    SetSizerAndFit(bSizer1);
     Layout();
 }
 
@@ -219,21 +309,82 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
     std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
 	switch (ev.GetCol())
 	{
+        case TimeTrackerCol::TimeTracker_Date:
+        {
+			std::string date_str = tracker_grid->m_grid->GetCellValue(wxGridCellCoords(ev.GetRow(), TimeTrackerCol::TimeTracker_Date)).ToStdString();
+			static const boost::regex date_regex("^([0-9]{4})-([0-1][0-9])-([0-3][0-9])$");
+            if (boost::regex_match(date_str, date_regex))
+            {
+                try
+
+                {
+                    // Extract year, month, and day
+                    size_t dash_pos1 = date_str.find('-');
+                    size_t dash_pos2 = date_str.find('-', dash_pos1 + 1);
+                    int year = std::stoi(date_str.substr(0, dash_pos1));
+                    int month = std::stoi(date_str.substr(dash_pos1 + 1, dash_pos2 - dash_pos1 - 1));
+                    int day = std::stoi(date_str.substr(dash_pos2 + 1));
+                    // Create a new date object
+                    boost::gregorian::date new_date(year, month, day);
+                    // Update entry->start and entry->end with the new date
+                    boost::posix_time::time_duration start_time = entry->start.time_of_day();
+                    boost::posix_time::time_duration end_time = entry->end.time_of_day();
+                    entry->start = boost::posix_time::ptime(new_date, start_time);
+                    entry->end = boost::posix_time::ptime(new_date, end_time);
+                    DBG("Final date and time: %s\n", boost::posix_time::to_simple_string(entry->start).c_str());
+
+                    time_tracker->SaveEntry(it->second);
+                    time_tracker->UpdateEntries();
+                    RefreshPanel();
+                }
+                catch (...)
+                {
+
+                    // Silently ignore invalid entries (e.g., stoi fails)
+                    // or invalid date (e.g., 2023-02-30)
+                }
+            }
+            break;
+        }
         case TimeTrackerCol::TimeTracker_Start:
         {
             std::string start_str = tracker_grid->m_grid->GetCellValue(wxGridCellCoords(ev.GetRow(), TimeTrackerCol::TimeTracker_Start)).ToStdString();
-            entry->start = boost::posix_time::time_from_string(start_str);
+            static const boost::regex hhmm_regex("^([0-1]?[0-9]|2[0-3]):([0-5][0-9])$");
+            if (boost::regex_match(start_str, hhmm_regex))
+            {
+                try
+                {
+                    // Extract hours and minutes
+                    size_t colon_pos = start_str.find(':');
+                    int hours = std::stoi(start_str.substr(0, colon_pos));
+                    int minutes = std::stoi(start_str.substr(colon_pos + 1));
+
+                    // Get the original date from entry->end
+                    const boost::gregorian::date original_date = entry->start.date();
+
+                    // Create a new time_duration (hh:mm:00)
+                    boost::posix_time::time_duration new_time(hours, minutes, 0);
+
+                    // Update entry->end with the original date + new time
+                    entry->start = boost::posix_time::ptime(original_date, new_time);
+
+                    DBG("Final date and time: %s\n", boost::posix_time::to_simple_string(entry->start).c_str());
+                }
+                catch (...)
+                {
+                    // Silently ignore invalid entries (e.g., stoi fails)
+                }
+            }
 
             time_tracker->SaveEntry(it->second);
+            time_tracker->UpdateEntries();
             RefreshPanel();
             break;
         }
         case TimeTrackerCol::TimeTracker_End:
         {
             std::string end_str = tracker_grid->m_grid->GetCellValue(wxGridCellCoords(ev.GetRow(), TimeTrackerCol::TimeTracker_End)).ToStdString();
-
             static const boost::regex hhmm_regex("^([0-1]?[0-9]|2[0-3]):([0-5][0-9])$");
-
             if (boost::regex_match(end_str, hhmm_regex)) 
             {
                 try 
@@ -251,6 +402,8 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
 
                     // Update entry->end with the original date + new time
                     entry->end = boost::posix_time::ptime(original_date, new_time);
+
+                    DBG("Final date and time: %s\n", boost::posix_time::to_simple_string(entry->end).c_str());
                 }
                 catch (...) 
                 {
@@ -259,6 +412,7 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
             }
 
             time_tracker->SaveEntry(it->second);
+            time_tracker->UpdateEntries();
             RefreshPanel();
             break;
         }
@@ -268,6 +422,8 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
             it->second->desc = str_comment;
 
 			time_tracker->SaveEntry(it->second);
+            time_tracker->UpdateEntries();
+            RefreshPanel();
             break;
         }
 	    default:
@@ -291,6 +447,7 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
                 std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
 
 				time_tracker->AddEntry(boost::posix_time::second_clock::local_time(), boost::posix_time::second_clock::local_time(), "fasz");
+                time_tracker->UpdateEntries();
                 RefreshPanel();
                 break;
             }
@@ -300,6 +457,7 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
                 std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
 
 				time_tracker->RemoveEntry(tracker_grid->grid_to_entry[row]);
+                time_tracker->UpdateEntries();
 				RefreshPanel();
                 break;
             }
@@ -321,15 +479,12 @@ void TimeTrackerPanel::On10MsTimer()
 
 void TimeTrackerPanel::HandleElapsedTime()
 {
-    if (tracker_grid->grid_to_entry.empty())
+    if (tracker_grid->grid_to_entry.empty() || !is_working)
         return;
-
-    // Get the last entry
-    auto lastEntry = tracker_grid->grid_to_entry.rbegin()->second;
 
     // Calculate the time difference
     auto now = boost::posix_time::second_clock::local_time();
-    auto duration = now - lastEntry->end;
+    auto duration = now - lastTimeEntry->end;
 
     // Format the duration into hh:mm:ss
     int hours = duration.hours();
@@ -350,12 +505,181 @@ void TimeTrackerPanel::HandleInit()
 		return;
 
     std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-	for (auto& [key, entry] : time_tracker->GetEntries())
+
+	int offset = time_tracker->CalculateMapDateOffset(boost::posix_time::second_clock::local_time());
+    const auto& entries = time_tracker->GetEntries();
+
+	auto it = entries.find(offset);
+
+	if (it == entries.end())
+		return;
+	auto& serialized_entries = it->second->serialized_entries;
+	for (auto& entry : serialized_entries)
 	{
-		for (auto& entry : entry->entries)
+		for (auto& serialized_entry : entry.second)
 		{
-			tracker_grid->AddRow(entry.get());
+			tracker_grid->AddRowSerialized(serialized_entry.get());
 		}
 	}
-	is_inited = true;    
+
+	float hours = it->second->total_worktime / 3600.0f;
+    wxString total_work = wxString::Format("%.2f / %.2f", hours, hours * time_tracker->GetHourlyRate());
+	is_inited = true;  
+    tracker_grid->m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_TotalWork, total_work);
+
+    AdjustColumns();
+}
+
+int GetNumberVisibleRows(wxGrid* grid) {  
+   if (!grid)  
+       return 0;  
+
+   int clientHeight = grid->GetClientSize().GetHeight();  
+   int rowHeight = grid->GetDefaultRowSize();  
+
+   if (rowHeight == 0)  
+       return 0;  
+
+   return clientHeight / rowHeight;  
+}  
+
+void TimeTrackerPanel::AutoSizeGrid(bool initialFit)
+{
+    tracker_grid->m_grid->Freeze();
+
+    if (initialFit) {
+        // First-time setup - fit columns to content
+        tracker_grid->m_grid->AutoSizeColumns(false);
+        StoreColumnRatios();
+
+        // Calculate total width needed
+        int totalWidth = 0;
+        for (int col = 0; col < tracker_grid->m_grid->GetNumberCols(); ++col) {
+            totalWidth += tracker_grid->m_grid->GetColSize(col);
+        }
+
+        // Add margins for labels and scrollbars
+        totalWidth += tracker_grid->m_grid->GetRowLabelSize() + 5;
+
+        // Set initial size
+        wxSize newSize(
+            wxMin(totalWidth, GetClientSize().GetWidth() - 5),
+            -1 // Keep current height
+        );
+        tracker_grid->m_grid->SetSize(newSize);
+    }
+
+    ApplyColumnRatios();
+    tracker_grid->m_grid->AutoSizeRows();
+    tracker_grid->m_grid->Thaw();
+    Layout();
+}
+
+void TimeTrackerPanel::StoreColumnRatios()
+{
+    m_columnRatios.clear();
+    int totalWidth = 0;
+
+    // Calculate total width first
+    for (int col = 0; col < tracker_grid->m_grid->GetNumberCols(); ++col) {
+        totalWidth += tracker_grid->m_grid->GetColSize(col);
+    }
+
+    // Store ratios
+    for (int col = 0; col < tracker_grid->m_grid->GetNumberCols(); ++col) {
+        if (totalWidth > 0) {
+            m_columnRatios.push_back(static_cast<double>(tracker_grid->m_grid->GetColSize(col)) / totalWidth);
+        }
+        else {
+            m_columnRatios.push_back(1.0 / tracker_grid->m_grid->GetNumberCols());
+        }
+    }
+}
+
+void TimeTrackerPanel::ApplyColumnRatios()
+{
+    if (m_columnRatios.empty() || m_columnRatios.size() != static_cast<size_t>(tracker_grid->m_grid->GetNumberCols())) {
+        return;
+    }
+
+    int availableWidth = tracker_grid->m_grid->GetClientSize().GetWidth() - tracker_grid->m_grid->GetRowLabelSize();
+    if (availableWidth <= 0) return;
+
+    tracker_grid->m_grid->Freeze();
+
+    // Apply ratios
+    for (int col = 0; col < tracker_grid->m_grid->GetNumberCols(); ++col) {
+        int newWidth = static_cast<int>(availableWidth * m_columnRatios[col]);
+        tracker_grid->m_grid->SetColSize(col, wxMax(newWidth, 70)); // Minimum 30px width
+    }
+
+    tracker_grid->m_grid->Thaw();
+}
+
+void TimeTrackerPanel::AdjustColumns()
+{
+    Freeze();
+
+    const int scrollbarWidth = wxSystemSettings::GetMetric(wxSYS_VSCROLL_X);
+    const int rowLabelWidth = tracker_grid->m_grid->GetRowLabelSize();
+    const int borderWidth = 2;
+
+    // Calculate available width
+    int availableWidth = GetClientSize().GetWidth() - rowLabelWidth - borderWidth;
+
+    // If vertical scrollbar might appear
+    if (tracker_grid->m_grid->GetNumberRows() > GetNumberVisibleRows(tracker_grid->m_grid)) {
+        availableWidth -= scrollbarWidth;
+    }
+
+    if (availableWidth <= 0) {
+        Thaw();
+        return;
+    }
+
+    // Calculate total of default sizes
+    int totalDefault = 0;
+    for (int size : m_defaultSizes) {
+        totalDefault += size;
+    }
+
+    // Distribute space
+    int remainingWidth = availableWidth;
+    int colsProcessed = 0;
+
+    for (int col = 0; col < TimeTracker_Max; col++) {
+        // For all columns except last, calculate proportional width
+        if (col < TimeTracker_Max - 1) {
+            double ratio = static_cast<double>(m_defaultSizes[col]) / totalDefault;
+            int newWidth = static_cast<int>(availableWidth * ratio);
+            newWidth = wxMax(newWidth, 30); // Minimum width
+
+            tracker_grid->m_grid->SetColSize(col, newWidth);
+            remainingWidth -= newWidth;
+        }
+        // Last column gets remaining space
+        else {
+            tracker_grid->m_grid->SetColSize(col, wxMax(remainingWidth, 30));
+        }
+        colsProcessed++;
+    }
+
+    Thaw();
+    Refresh();
+}
+
+void TimeTrackerPanel::OnSize(wxSizeEvent& event)
+{
+    event.Skip(); // Important for proper layout handling
+
+    // Only resize if we have column ratios stored
+    if (!m_columnRatios.empty()) {
+        ApplyColumnRatios();
+    }
+
+    SetSize(event.GetSize());
+    tracker_grid->m_grid->SetMinSize(event.GetSize() - wxSize(50, 120));
+
+    // Adjust grid height based on content if needed
+    AdjustColumns();
 }

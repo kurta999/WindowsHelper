@@ -120,6 +120,10 @@ void MyFrame::OnSize(wxSizeEvent& event)
 	wxSize a = event.GetSize();
 	if(main_panel)
 	{
+		ctrl->Freeze();
+		ctrl->SetSize(a);
+		ctrl->Thaw();
+
 		if(main_panel)
 			main_panel->SetSize(a);
 		if(escape_panel)
