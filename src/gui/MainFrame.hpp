@@ -9,6 +9,7 @@
 #include "CmdExecutorPanel.hpp"
 #include "DidPanel.hpp"
 #include "AlarmPanel.hpp"
+#include "TimeTrackerPanel.hpp"
 
 #include <wx/wx.h>
 #include <wx/spinctrl.h>
@@ -52,6 +53,7 @@ enum PopupMsgIds : uint8_t
 	AlarmSetup,
 	AlarmTriggered,
 	SelectedLogsCopied,
+	AntiLockToggled,
 };
 
 class MyFrame : public wxFrame
@@ -82,6 +84,7 @@ public:
 	CanPanel* can_panel = nullptr;
 	ModbusMasterPanel* modbus_master_panel = nullptr;
 	AlarmPanel* alarm_panel = nullptr;
+	TimeTrackerPanel* timesheet_panel = nullptr;
 	DidPanel* did_panel = nullptr;
 	LogPanel* log_panel = nullptr;
 	wxAuiNotebook* ctrl = nullptr;

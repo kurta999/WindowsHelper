@@ -151,6 +151,8 @@ void MyFrame::OnSize(wxSizeEvent& event)
 		}
 		if(alarm_panel)
 			alarm_panel->SetSize(a);
+		if(timesheet_panel)
+			timesheet_panel->SetSize(a);
 		if(cmd_panel)
 			cmd_panel->SetSize(a);
 		if(did_panel)
@@ -255,7 +257,9 @@ void MyFrame::On10msTimer(wxTimerEvent& event)
 	if(modbus_master_panel)
 		modbus_master_panel->On10MsTimer();
 	if(alarm_panel)
-		alarm_panel->On10MsTimer();
+		alarm_panel->On10MsTimer();	
+	if(timesheet_panel)
+		timesheet_panel->On10MsTimer();
 
 	Logger::Get()->Tick();
 }
@@ -476,6 +480,8 @@ MyFrame::MyFrame(const wxString& title)
 		modbus_master_panel = new ModbusMasterPanel(this);
 	if (used_pages.alarm_panel)
 		alarm_panel = new AlarmPanel(this);
+	if (used_pages.time_tracker)
+		timesheet_panel = new TimeTrackerPanel(this);
 	if(used_pages.log)
 		log_panel = new LogPanel(this);
 	Logger::Get()->AppendPreinitedEntries();
@@ -500,7 +506,9 @@ MyFrame::MyFrame(const wxString& title)
 	if(used_pages.modbus_master)
 		ctrl->AddPage(modbus_master_panel, "ModbusMaster", false, wxArtProvider::GetBitmap(wxART_PRINT, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	if (used_pages.alarm_panel)
-		ctrl->AddPage(alarm_panel, "AlarmPanel", false, wxArtProvider::GetBitmap(wxART_TICK_MARK, wxART_OTHER, FromDIP(wxSize(16, 16))));
+		ctrl->AddPage(alarm_panel, "AlarmPanel", false, wxArtProvider::GetBitmap(wxART_TICK_MARK, wxART_OTHER, FromDIP(wxSize(16, 16))));	
+	if (used_pages.time_tracker)
+		ctrl->AddPage(timesheet_panel, "Timesheet", false, wxArtProvider::GetBitmap(wxART_PLUS, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	if(used_pages.log)
 		ctrl->AddPage(log_panel, "Log", false, wxArtProvider::GetBitmap(wxART_TIP, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	ctrl->Thaw();
@@ -742,6 +750,15 @@ void MyFrame::HandleNotifications()
 				{
 					const std::string name = std::any_cast<decltype(name)>(ret[1]);
 					ShowNotificaiton(wxString::Format("Alarm executed - %s", name), wxString::Format("Alarm has been executed"), 3, wxICON_INFORMATION, [this](wxCommandEvent& event)
+						{
+
+						});
+					break;
+				}
+				case AntiLockToggled:
+				{
+					const std::string name = std::any_cast<bool>(ret[1]) ? "On" : "Off";
+					ShowNotificaiton(wxString::Format("Antilock state - %s", name), wxString::Format("Antilock state has been changed"), 3, wxICON_INFORMATION, [this](wxCommandEvent& event)
 						{
 
 						});

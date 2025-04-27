@@ -22,6 +22,7 @@ public:
     TimeTrackerGrid(wxWindow* parent);
 
     void AddRow(TimeEntry* entry);
+    void ClearRows();
 
     wxGrid* m_grid = nullptr;
 
@@ -40,10 +41,21 @@ public:
     wxStaticBoxSizer* static_box_grid = nullptr;
 
     wxButton* m_StartButton = nullptr;
+    wxStaticText* m_TimeCounter = nullptr;
+
+    void On10MsTimer();
+    void RefreshPanel();
+
 private:
+
+    void HandleElapsedTime();
+    void HandleInit();
+
     bool is_working{ false };
+    bool is_inited{ false };
 
     void OnCellValueChanged(wxGridEvent& ev);
+    void OnCellRightClick(wxGridEvent& ev);
 
 	wxDECLARE_EVENT_TABLE();
 };

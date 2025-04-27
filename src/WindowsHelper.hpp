@@ -10,6 +10,7 @@
 #include "DidHandler.hpp"
 #include "ModbusHandler.hpp"
 #include "Alarms.hpp"
+#include "TimeTracker.hpp"
 
 class MyApp : public wxApp
 {
@@ -33,4 +34,5 @@ public:
     std::unique_ptr<DidHandler> did_handler;
     std::unique_ptr<ModbusEntryHandler> modbus_handler;
     std::unique_ptr<AlarmEntryHandler> alarm_entry;
+    std::unique_ptr<TimeTracker> time_tracker;
 };

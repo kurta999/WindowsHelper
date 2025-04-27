@@ -17,6 +17,9 @@ public:
     // !\brief Generate writable string from exclusions
     const std::string SaveExclusions() const;
 
+	// !\brief Toggle antilock
+    void Toggle();
+
     // !\brief Process for antilock
     void Process();
 
@@ -31,6 +34,9 @@ public:
 
     // !\brief Antilock timeout [s]
     uint32_t timeout = 300;
+
+	// !\brief Toggle key
+	std::string toggle_key = "G15";
 
     // !\brief Is screen saver enabled
     bool is_screensaver = false;

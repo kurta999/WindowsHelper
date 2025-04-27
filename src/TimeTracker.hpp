@@ -44,7 +44,15 @@ public:
 
     void LoadEntriesForOneMonth(int year, int month);
 
-    TimeEntry* AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment = "");
+    TimeEntry* AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment = "", int sqlid = 0);
+	void EditEntry(TimeEntry* entry, boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment = "");
+    void SaveEntry(TimeEntry* entry);
+    void RemoveEntry(TimeEntry* entry);
+
+    std::map<int, std::unique_ptr<MonthlyTimeEntry>>& GetEntries() { return m_Entries; }
+
+	void SetHourlyRate(int rate) { hourly_rate = rate; }
+	int GetHourlyRate() { return hourly_rate; }
 
 private:
     int CalculateMapDateOffset(boost::posix_time::ptime start);

@@ -327,6 +327,9 @@
     <ClInclude Include="src\TimeTracker.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\gui\TimeTrackerPanel.hpp">
+      <Filter>Header Files\gui</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="libs\enumser\enumser.cpp">
@@ -526,6 +529,9 @@
     </ClCompile>
     <ClCompile Include="src\TimeTracker.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gui\TimeTrackerPanel.cpp">
+      <Filter>Source Files\gui</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>

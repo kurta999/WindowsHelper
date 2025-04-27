@@ -73,4 +73,6 @@ enum
 	ID_ModbusEditFavourites,
 	ID_AlarmTrigger,
 	ID_AlarmCancel,
+	ID_TimesheetAdd,
+	ID_TimesheetDelete,
 };

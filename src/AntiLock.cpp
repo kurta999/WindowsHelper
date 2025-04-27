@@ -180,6 +180,14 @@ bool AntiLock::IsAnExclusion(const std::string& p) const
     return false;
 }
 
+void AntiLock::Toggle()
+{
+	is_suspended = !is_suspended;
+    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    std::lock_guard lock(frame->mtx);
+    frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::AntiLockToggled), is_suspended });
+}
+
 void AntiLock::Process()
 {
     //LOG(LogLevel::Normal, "first");

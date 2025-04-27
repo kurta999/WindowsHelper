@@ -874,6 +874,12 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
         return;
     }
 
+	if (AntiLock::Get()->toggle_key == pressed_keys)
+	{
+		AntiLock::Get()->Toggle();
+		return;
+	}
+
     auto ExecuteGlobalMacro = [this, &directly_execute_alarm]()
     {
         if(macros.empty())

@@ -149,6 +149,7 @@ void Settings::LoadFile()
         {
             AntiLock::Get()->is_enabled = utils::stob(pt.get_child("AntiLock").find("Enable")->second.data());
             AntiLock::Get()->timeout = utils::stoi<uint32_t>(pt.get_child("AntiLock").find("Timeout")->second.data());
+            AntiLock::Get()->toggle_key = pt.get_child("AntiLock").find("ToggleKey")->second.data();
             AntiLock::Get()->is_screensaver = utils::stob(pt.get_child("AntiLock").find("StartScreenSaver")->second.data());
             AntiLock::Get()->LoadExclusions(pt.get_child("AntiLock").find("Exclusions")->second.data());
         }
@@ -186,6 +187,9 @@ void Settings::LoadFile()
         uint32_t val2 = utils::stoi<decltype(val1)>(pt.get_child("Graph").find("Graph2HoursBack")->second.data());
         DatabaseLogic::Get()->SetGraphHours(1, val2);
 
+        std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
+        time_tracker->SetHourlyRate(utils::stoi<int>(pt.get_child("TimeTracker").find("HourlyRate")->second.data()));
+
         const std::string& pages_str = pt.get_child("App").find("UsedPages")->second.data();
         used_pages = ParseUsedPagesFromString(pages_str);
     }
@@ -212,6 +216,7 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
 
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
     std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
+    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
     std::ofstream out(SETTINGS_FILE_PATH, std::ofstream::binary);
     out << "# Possible macro keywords: \n";
     out << "# BIND_NAME[binding name] = Set the name if macro. Should be used as first\n";
@@ -358,6 +363,7 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     out << "[AntiLock]\n";
     out << "Enable = " << AntiLock::Get()->is_enabled << "\n";
     out << "Timeout = " << AntiLock::Get()->timeout << " # Seconds\n";
+	out << "ToggleKey = " << AntiLock::Get()->toggle_key << "\n";
     out << "StartScreenSaver = " << AntiLock::Get()->is_screensaver << "\n";
     out << "Exclusions = " << AntiLock::Get()->SaveExclusions() << '\n';
     out << "\n";
@@ -423,6 +429,8 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     out << "[Graph]\n";
     out << "Graph1HoursBack = " << DatabaseLogic::Get()->GetGraphHours(0) << " # One day\n";
     out << "Graph2HoursBack = " << DatabaseLogic::Get()->GetGraphHours(1) << " # One week\n";
+    out << "[TimeTracker]\n";
+    out << "HourlyRate = " << time_tracker->GetHourlyRate() << "\n";
 }
 
 void Settings::Init()
@@ -452,6 +460,8 @@ UsedPages Settings::ParseUsedPagesFromString(const std::string& in)
         pages.modbus_master = 1;
     if(boost::icontains(in, "AlarmPanel"))
         pages.alarm_panel = 1;
+    if(boost::icontains(in, "TimeTracker"))
+        pages.time_tracker = 1;
     if(boost::icontains(in, "Log"))
         pages.log = 1;
     return pages;
@@ -477,7 +487,9 @@ std::string Settings::ParseUsedPagesToString(UsedPages& in)
     if(in.modbus_master)
         pages += "ModbusMaster, ";
     if(in.alarm_panel)
-        pages += "AlarmPanel, ";
+        pages += "AlarmPanel, ";    
+    if(in.time_tracker)
+        pages += "TimeTracker, ";
     if(in.log)
         pages += "Log, ";
     if(pages.size() > 2)

@@ -58,7 +58,7 @@ void TimeTracker::LoadEntriesForOneMonth(int year, int month)
     db_stream.SendQueryAndFetch(sql, std::bind(&TimeTracker::Query_OneMonth, this, std::placeholders::_1, std::placeholders::_2), 0);
 }
 
-TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment)
+TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment, int sqlid)
 {
     DBStream db_stream(db_name, m_db);
     if (!db_stream)
@@ -67,23 +67,85 @@ TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_ti
         return nullptr;
     }
 
-    char table_query[] = "CREATE TABLE IF NOT EXISTS time_table(\
+    if (sqlid == 0)
+    {
+        char table_query[] = "CREATE TABLE IF NOT EXISTS time_table(\
 id integer primary key,\
 start   INT NOT NULL,\
 end     INT     NOT NULL,\
 comment VARCHAR(256)  NOT NULL);";
-    db_stream.ExecuteQuery(table_query);
-    const std::string query = std::format("INSERT INTO time_table(start, end, comment) VALUES({}, 0, '{}')", secondsSinceEpoch(start), comment);
-    m_LastId = db_stream.ExecuteQueryAndGetLastId(query);
-    printf("");
+        db_stream.ExecuteQuery(table_query);
+        const std::string query = std::format("INSERT INTO time_table(start, end, comment) VALUES({}, 0, '{}')", secondsSinceEpoch(start), comment);
+        m_LastId = db_stream.ExecuteQueryAndGetLastId(query);
+        sqlid = m_LastId;
+    }
+    else
+    {
 
-    std::unique_ptr<TimeEntry> entry = std::make_unique<TimeEntry>(start, end, comment, m_LastId);
+    }
+
+    std::unique_ptr<TimeEntry> entry = std::make_unique<TimeEntry>(start, end, comment, sqlid);
 
     int map_key = CalculateMapDateOffset(start);
     auto [it, inserted] = m_Entries.try_emplace(map_key, std::make_unique<MonthlyTimeEntry>());
 
     it->second->entries.push_back(std::move(entry));
     return it->second->entries.back().get();
+}
+
+void TimeTracker::EditEntry(TimeEntry* entry, boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment)
+{
+	if (entry == nullptr)
+		return;
+	DBStream db_stream(db_name, m_db);
+	if (!db_stream)
+	{
+		LOG(LogLevel::Critical, "Failed to open the database for measurements!");
+		return;
+	}
+	std::string query = std::format("UPDATE time_table SET start = {}, end = {}, comment = '{}' WHERE id = {}",
+		secondsSinceEpoch(start), secondsSinceEpoch(end), comment, entry->sql_id);
+	db_stream.ExecuteQuery(query);
+	entry->start = start;
+	entry->end = end;
+	entry->desc = comment;
+}
+
+void TimeTracker::SaveEntry(TimeEntry* entry)
+{
+	if (entry == nullptr)
+		return;
+	DBStream db_stream(db_name, m_db);
+	if (!db_stream)
+	{
+		LOG(LogLevel::Critical, "Failed to open the database for measurements!");
+		return;
+	}
+    std::string query = std::format("UPDATE time_table SET start = {}, end = {}, comment = '{}' WHERE id = {}",
+        secondsSinceEpoch(entry->start), secondsSinceEpoch(entry->end), entry->desc, entry->sql_id);
+    db_stream.ExecuteQuery(query);
+}
+
+void TimeTracker::RemoveEntry(TimeEntry* entry)
+{
+	if (entry == nullptr)
+		return;
+	DBStream db_stream(db_name, m_db);
+	if (!db_stream)
+	{
+		LOG(LogLevel::Critical, "Failed to open the database for measurements!");
+		return;
+	}
+	std::string query = std::format("DELETE FROM time_table WHERE id = {}", entry->sql_id);
+	db_stream.ExecuteQuery(query);
+	int map_key = CalculateMapDateOffset(entry->start);
+	auto it = m_Entries.find(map_key);
+	if (it != m_Entries.end())
+	{
+		auto& entries = it->second->entries;
+		entries.erase(std::remove_if(entries.begin(), entries.end(),
+			[entry](const std::unique_ptr<TimeEntry>& e) { return e.get() == entry; }), entries.end());
+	}
 }
 
 int TimeTracker::CalculateMapDateOffset(boost::posix_time::ptime start)
@@ -105,11 +167,13 @@ void TimeTracker::Query_OneMonth(std::unique_ptr<Result>& result, std::any param
             break;
 
         int id = result->GetColumnInt(0);
-        int start = result->GetColumnInt(2);
-        int end = result->GetColumnInt(3);
-        const uint8_t* desc = result->GetColumnText(4);
+        int start = result->GetColumnInt(1);
+        int end = result->GetColumnInt(2);
+        const uint8_t* desc = result->GetColumnText(3);
 
-
-        //AddEntry();
+        std::string desc_str;
+        if(desc != NULL)
+			desc_str = std::string((const char*)desc);
+		AddEntry(boost::posix_time::from_time_t(start), boost::posix_time::from_time_t(end), desc_str, id);
     }
 }
