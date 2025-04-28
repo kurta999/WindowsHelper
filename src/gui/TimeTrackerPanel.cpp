@@ -274,7 +274,7 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
 
     static_box_grid = new wxStaticBoxSizer(wxHORIZONTAL, this, "&Time Tracker");
     static_box_grid->GetStaticBox()->SetFont(static_box_grid->GetStaticBox()->GetFont().Bold());
-    static_box_grid->GetStaticBox()->SetForegroundColour(wxColor(94, 242, 134));
+    static_box_grid->GetStaticBox()->SetForegroundColour(wxColor(4, 120, 35));
 
     tracker_grid = new TimeTrackerGrid(this);
 

@@ -41,7 +41,7 @@ void MyFrame::OnAbout(wxCommandEvent& event)
 	wxMessageBox(wxString("WindowsHelper") + platform + " v" + COMMIT_TAG + " (" + COMMIT_ID + ")" + "\n\n"
 "MIT License\n\
 \n\
-Copyright (c) 2021 - 2025 Attila Kiss \"kurta999\"\n\
+Copyright (c) 2021 - 2025 Attila Kiss \"kurta999\" <nmsstulaj@gmail.com>\n\
 \n\
 Permission is hereby granted, free of charge, to any person obtaining a copy\n\
 of this software and associated documentation files (the \"Software\"), to deal\n\

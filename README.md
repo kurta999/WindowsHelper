@@ -17,6 +17,7 @@ If the project is useful for you and you're able, please consider small amount o
 2. **Command excutor** - Bind specific commands (cmds) to GUI buttons with parameters support, which is then excuted on GUI button click - see more info below
 3. **TerminalHotkey** - Hotkey for terminal, like in Linux. Can be launched from Windows Explorer with current path as starting directory and from Desktop
 4. **File explorer opener** - Open file explorer by sending a specific TCP packet to this application
+4. **TimeTracker** - Track work times by starting and stopping a counter over GUI or by a special key on the keyboard. The work times can be edited over GUI and stored in sqlite3 database.
 
 ### 3. For Personal use:
 1. **CustomMacro** - Connect a second keyboard and binding macros to it's keys - full GUI support for macro editing with macro recorder
@@ -221,6 +222,10 @@ Sleep 500
 **Modbus Master**
 
 ![Alt text](/github_screens/modbus_master.png?raw=true "Modbus Master")
+
+**Worktime Tracker**
+
+![Alt text](/github_screens/timesheet.png?raw=true "Worktime tracker")
 
 **Command executor**
 
