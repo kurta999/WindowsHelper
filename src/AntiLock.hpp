@@ -2,6 +2,14 @@
 
 #include "utils/CSingleton.hpp"
 
+enum
+{
+    e_ANTILOCK_SCROLL = 1,
+    e_ANTILOCK_NUM = 2,
+    e_ANTILOCK_MOUSE = 4,
+    e_ANTILOCK_ALL = e_ANTILOCK_SCROLL | e_ANTILOCK_NUM | e_ANTILOCK_MOUSE
+};
+
 class AntiLock : public CSingleton < AntiLock >
 {
     friend class CSingleton < AntiLock >;
@@ -16,6 +24,10 @@ public:
 
     // !\brief Generate writable string from exclusions
     const std::string SaveExclusions() const;
+
+	void LoadModes(const std::string& input);
+
+	const std::string SaveModes();
 
 	// !\brief Toggle antilock
     void Toggle();
@@ -69,4 +81,6 @@ private:
 
     // !\brief Last execution time
     uint32_t m_LastExecution = 0;
+
+    uint8_t m_Modes = e_ANTILOCK_SCROLL;
 };

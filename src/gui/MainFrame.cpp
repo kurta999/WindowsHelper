@@ -451,7 +451,7 @@ MyFrame::MyFrame(const wxString& title)
 	menuHelp->Append(ID_Help, "&Read help\tCtrl-H", "Read description about this program")->SetBitmap(wxArtProvider::GetBitmap(wxART_HELP, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	wxMenuBar* menuBar = new wxMenuBar;
 	menuBar->Append(menuFile, "&File");
-	menuBar->Append(menuCan, "&CAN");
+	menuBar->Append(menuCan, "&Edit");
 	menuBar->Append(menuHelp, "&Help");
 	SetMenuBar(menuBar);
 

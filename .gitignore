@@ -59,7 +59,6 @@ logfile.txt
 output.txt
 struct_in.txt
 struct_out.txt
-settings.ini
 
 # Graphs
 Graphs/Temperature.html

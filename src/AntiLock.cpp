@@ -26,6 +26,35 @@ const std::string AntiLock::SaveExclusions() const
     return exclusions;
 }
 
+void AntiLock::LoadModes(const std::string& input)
+{
+    uint8_t modes = e_ANTILOCK_SCROLL;
+    if (boost::icontains(input, "scroll"))
+		modes |= e_ANTILOCK_SCROLL;
+	if (boost::icontains(input, "num"))
+		modes |= e_ANTILOCK_NUM;
+	if (boost::icontains(input, "mouse"))
+		modes |= e_ANTILOCK_MOUSE;
+	if (boost::icontains(input, "all"))
+		modes = e_ANTILOCK_ALL;
+    m_Modes = modes;
+}
+
+const std::string AntiLock::SaveModes()
+{
+    std::string ret;
+    if (m_Modes & e_ANTILOCK_SCROLL)
+        ret += "ScrollLock, ";
+    if (m_Modes & e_ANTILOCK_NUM)
+        ret += "NumLock, ";
+    if (m_Modes & e_ANTILOCK_MOUSE)
+        ret += "Mouse, ";
+
+    if (ret.size() > 2)
+        ret.pop_back(), ret.pop_back();
+    return ret;
+}
+
 bool AntiLock::IsSessionActive() const
 {
 #ifdef _WIN32
@@ -89,63 +118,64 @@ void AntiLock::SimulateUserActivity()
         return;
 
     std::string log_string = "AntiLock executed: ";
-    POINT pos;
-    GetCursorPos(&pos);
-    m_StepForward = !m_StepForward;
-    if(m_StepForward)
+    if (m_Modes & e_ANTILOCK_MOUSE)
     {
-        m_LastStep.x = utils::random_mt(5, 300);
-        m_LastStep.y = utils::random_mt(5, 300);
+        if (utils::random_mt(1, 20) == 2)
+        {
+            POINT pos;
+            GetCursorPos(&pos);
+            m_StepForward = !m_StepForward;
+            if (m_StepForward)
+            {
+                m_LastStep.x = utils::random_mt(5, 300);
+                m_LastStep.y = utils::random_mt(5, 300);
 
-        pos.x += m_LastStep.x;
-        pos.y += m_LastStep.y;
-    }
-    else
-    {
-        pos.x -= (m_LastStep.x - utils::random_mt(1, 50));
-        pos.y -= (m_LastStep.y - utils::random_mt(1, 50));
-    }
+                pos.x += m_LastStep.x;
+                pos.y += m_LastStep.y;
+            }
+            else
+            {
+                pos.x -= (m_LastStep.x - utils::random_mt(1, 50));
+                pos.y -= (m_LastStep.y - utils::random_mt(1, 50));
+            }
 
-    SetCursorPos(pos.x, pos.y);
-    ShowCursor(TRUE);
+            SetCursorPos(pos.x, pos.y);
+            ShowCursor(TRUE);
 
-    if(utils::random_mt(1, 3) == 2)
-    {
-        INPUT input = { 0 };
-        input.type = INPUT_KEYBOARD;
-        input.ki.wVk = VK_SCROLL;
-        input.ki.dwFlags = 0; // 0 = press
-        SendInput(1, &input, sizeof(INPUT));
-        input.ki.dwFlags = KEYEVENTF_KEYUP;
-        SendInput(1, &input, sizeof(INPUT));
-
-        log_string += "VK_SCROLL, ";
+            log_string += "MOUSE, ";
+        }
     }
 
-    if(utils::random_mt(1, 5) == 2)
+    if (m_Modes & e_ANTILOCK_SCROLL)
     {
-        INPUT input = { 0 };
-        input.type = INPUT_KEYBOARD;
-        input.ki.wVk = VK_NUMLOCK;
-        input.ki.dwFlags = 0; // 0 = press
-        SendInput(1, &input, sizeof(INPUT));
-        input.ki.dwFlags = KEYEVENTF_KEYUP;
-        SendInput(1, &input, sizeof(INPUT));
+        if (utils::random_mt(1, 3) == 2)
+        {
+            INPUT input = { 0 };
+            input.type = INPUT_KEYBOARD;
+            input.ki.wVk = VK_SCROLL;
+            input.ki.dwFlags = 0; // 0 = press
+            SendInput(1, &input, sizeof(INPUT));
+            input.ki.dwFlags = KEYEVENTF_KEYUP;
+            SendInput(1, &input, sizeof(INPUT));
 
-        log_string += "VK_NUMLOCK, ";
+            log_string += "VK_SCROLL, ";
+        }
     }
 
-    if(utils::random_mt(1, 5) == 2)
+    if (m_Modes & e_ANTILOCK_NUM)
     {
-        INPUT input = { 0 };
-        input.type = INPUT_MOUSE;
-        input.ki.wVk = MOUSEEVENTF_WHEEL;
-        input.ki.dwFlags = 0; // 0 = press
-        SendInput(1, &input, sizeof(INPUT));
-        //input.ki.dwFlags = KEYEVENTF_KEYUP;
-        //SendInput(1, &input, sizeof(INPUT));
+        if (utils::random_mt(1, 5) == 2)
+        {
+            INPUT input = { 0 };
+            input.type = INPUT_KEYBOARD;
+            input.ki.wVk = VK_NUMLOCK;
+            input.ki.dwFlags = 0; // 0 = press
+            SendInput(1, &input, sizeof(INPUT));
+            input.ki.dwFlags = KEYEVENTF_KEYUP;
+            SendInput(1, &input, sizeof(INPUT));
 
-        log_string += "MOUSEEVENTF_WHEEL";
+            log_string += "VK_NUMLOCK, ";
+        }
     }
 #else
 
