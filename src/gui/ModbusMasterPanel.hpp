@@ -123,13 +123,15 @@ private:
 class ModbusItemPanel
 {
 public:
-    ModbusItemPanel(wxWindow* parent, const wxString& header_name, ModbusItemType& items, bool is_read_only);
+	ModbusItemPanel(wxWindow* parent, const wxString& header_name, ModbusItemType& items, bool is_read_only);
 
 	void AddItem(std::unique_ptr<ModbusItem>& e);
-    void UpdatePanel();
-    void UpdateChangesOnly(std::vector<uint8_t>& changed_rows);
+	void UpdatePanel();
+	void UpdateChangesOnly(std::vector<uint8_t>& changed_rows);
+	void RefreshItemValues(bool is_clear);
+	void UpdateItem(int has_value, int num_row, ModbusItem* item);
 
-    wxGrid* m_grid = nullptr;
+	wxGrid* m_grid = nullptr;
 	wxStaticBoxSizer* static_box = nullptr;
 	ModbusItemType& m_items;
 	std::map<uint16_t, ModbusItem*> grid_to_entry;  /* Helper map for storing an additional ID to CanRxData */
@@ -140,7 +142,7 @@ private:
 
 	//void OnSize(wxSizeEvent& evt);
 
-    //wxDECLARE_EVENT_TABLE();
+	//wxDECLARE_EVENT_TABLE();
 };
 
 class ModbusDataPanel : public wxPanel
@@ -173,12 +175,18 @@ private:
 	wxButton* m_StopButton = nullptr;
 	wxSpinCtrl* m_PollingRate = nullptr;
 	wxSpinCtrl* m_ResponseTimeout = nullptr;
+	wxButton* m_Clear = nullptr;
 	wxTextCtrl* m_TcpIp = nullptr;
 	wxSpinCtrl* m_TcpPort = nullptr;
 	wxSpinCtrl* m_ComPort = nullptr;
 	wxCheckBox* m_UseTcp = nullptr;
+	wxTextCtrl* m_DefaultBranch = nullptr;
+	wxButton* m_ExportButton = nullptr;
+	wxButton* m_ImportButton = nullptr;
 	wxStaticText* m_ConnectionStatus = nullptr;
+	wxStaticText* m_LastErrorText = nullptr;
 	wxTipWindow* tip = nullptr;
+
 
 	wxDECLARE_EVENT_TABLE();
 };

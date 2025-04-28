@@ -4,8 +4,10 @@ constexpr int NUM_EVENTLOG_ENTRIES = 8;
 constexpr int EVENTLOG_ENTRY_SIZE = 9;
 constexpr int EVENTLOG_BUFFER_SIZE = NUM_EVENTLOG_ENTRIES * EVENTLOG_ENTRY_SIZE;
 
+constexpr int MAX_INLINE_TIMEOUT_PACKETS = 15;
+
 bool XmlModbusEnteryLoader::Load(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-    ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries)
+    ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries, uint32_t branch)
 {
     bool ret = true;
     boost::property_tree::ptree pt;
@@ -36,7 +38,7 @@ bool XmlModbusEnteryLoader::Load(const std::filesystem::path& path, uint8_t& sla
             }
             if(v.first == "NumInput")
             {
-                num_entries.Input = v.second.get_value<size_t>(0);
+                num_entries.inputRegisters = v.second.get_value<size_t>(0);
                 continue;
             }            
             if(v.first == "InputStatusOffset")
@@ -151,11 +153,13 @@ bool XmlModbusEnteryLoader::Load(const std::filesystem::path& path, uint8_t& sla
                     boost::optional<bool> is_bold;
                     boost::optional<float> is_scale;
                     boost::optional<std::string> is_font_face;
+                    boost::optional<std::string> branch_str;
                     utils::xml::ReadChildIfexists<std::string>(m, "Color", color);
                     utils::xml::ReadChildIfexists<std::string>(m, "BackgroundColor", bg_color);
                     utils::xml::ReadChildIfexists<float>(m, "Scale", is_scale);
                     utils::xml::ReadChildIfexists<bool>(m, "Bold", is_bold);
                     utils::xml::ReadChildIfexists<std::string>(m, "FontFace", is_font_face);
+                    utils::xml::ReadChildIfexists<std::string>(m, "Branch", branch_str);
 
                     std::optional<uint32_t> color_;
                     std::optional<uint32_t> bg_color_;
@@ -240,8 +244,11 @@ bool XmlModbusEnteryLoader::Load(const std::filesystem::path& path, uint8_t& sla
                                 boost::algorithm::replace_all(description, "\\n", "\n");  /* Fix for newlines */
                             }
 
-                            mapping.try_emplace(offset, std::make_unique<ModbusMap>(std::move(name), bitfield_type, len, min_val, max_val, std::move(description),
-                                color, bg_color, is_bold, scale));
+                            auto ptr_map = std::make_unique<ModbusMap>(std::move(name), bitfield_type, len, min_val, max_val, std::move(description),
+                                color, bg_color, is_bold, scale);
+
+
+                            mapping.try_emplace(offset, std::move(ptr_map));
                             calculated_size += len;
 
                         }
@@ -249,8 +256,27 @@ bool XmlModbusEnteryLoader::Load(const std::filesystem::path& path, uint8_t& sla
 
                     std::unique_ptr<ModbusItem> ptr = std::make_unique<ModbusItem>(name, fav_level, *offset, register_value_type, val_format, description, mapping, 0, 0, last_val,
                         color_, bg_color_, is_bold_, is_scale_, is_font_face_);
+
+                    uint8_t is_in_curr_branch = 0;
+                    if (branch_str)
+                    {
+                        std::vector<std::string> branch_list;
+                        boost::split(branch_list, *branch_str, [](char input) { return input == ','; }, boost::algorithm::token_compress_on);
+
+                        for (auto& i : branch_list)
+                        {
+                            ptr->branches |= ModbusEntryHandler::getBranchIDByName(i);
+                        }
+
+                        if (ptr->branches & branch)
+                            is_in_curr_branch = 1;
+                    }
+
                     *offset += ptr->GetSize();
                     item->push_back(std::move(ptr));
+
+
+
                 }
             }
         }
@@ -261,8 +287,8 @@ bool XmlModbusEnteryLoader::Load(const std::filesystem::path& path, uint8_t& sla
             num_entries.inputStatus = register_offset_input_status;
         if (num_entries.holdingRegisters == 0xFFFF)
             num_entries.holdingRegisters = register_offset_holding;
-        if (num_entries.Input == 0xFFFF)
-            num_entries.Input = register_offset_input;
+        if (num_entries.inputRegisters == 0xFFFF)
+            num_entries.inputRegisters = register_offset_input;
     }
     catch(const boost::property_tree::xml_parser_error& e)
     {
@@ -287,7 +313,7 @@ bool XmlModbusEnteryLoader::Save(const std::filesystem::path& path, uint8_t& sla
     root_node.add("NumCoils", num_entries.coils);
     root_node.add("NumInputStatus", num_entries.inputStatus);
     root_node.add("NumHoldingRegisters", num_entries.holdingRegisters);
-    root_node.add("NumInput", num_entries.Input);
+    root_node.add("NumInput", num_entries.inputRegisters);
     root_node.add("SlaveAddress", slave_id);
 
     ModbusItemType* items[] = { &coils, &input_status, &holding, &input };
@@ -367,6 +393,203 @@ bool XmlModbusEnteryLoader::Save(const std::filesystem::path& path, uint8_t& sla
     return ret;
 }
 
+void ModbusEntryHandler::ClearValues()
+{
+    for (auto& i : m_coils)
+    {
+        i->m_Value = 0;
+        i->m_fValue = 0.0f;
+    }
+    for (auto& i : m_inputStatus)
+    {
+        i->m_Value = 0;
+        i->m_fValue = 0.0f;
+    }
+    for (auto& i : m_Holding)
+    {
+        i->m_Value = 0;
+        i->m_fValue = 0.0f;
+    }
+    for (auto& i : m_Input)
+    {
+        i->m_Value = 0;
+        i->m_fValue = 0.0f;
+    }
+}
+
+void ModbusEntryHandler::ExportValues(std::filesystem::path& path)
+{
+    std::string out;
+    out += "Coils\n";
+    for (auto& i : m_coils)
+    {
+        out += std::format("{}: {}\n", i->m_Name, i->m_Value != 0);
+    }
+    out += "Input Status\n";
+    for (auto& i : m_inputStatus)
+    {
+        out += std::format("{}: {}\n", i->m_Name, i->m_Value != 0);
+    }
+    out += "Holding Registers\n";
+    for (auto& i : m_Holding)
+    {
+        out += std::format("{}: {}\n", i->m_Name, i->m_Type == MBT_FLOAT ? i->m_fValue : i->m_Value);
+    }
+    out += "Input Registers\n";
+    for (auto& i : m_Input)
+    {
+        out += std::format("{}: {}\n", i->m_Name, i->m_Type == MBT_FLOAT ? i->m_fValue : i->m_Value);
+    }
+
+    std::ofstream file(path);
+    if (file)
+    {
+        file << out;
+        file.flush();
+    }
+    else
+    {
+        LOG(LogLevel::Error, "Failed to open file for saving modbus values: {}", path.generic_string());
+    }
+}
+
+void ModbusEntryHandler::ImportValues(const std::filesystem::path& path)
+{
+    std::ifstream file(path);
+    if (!file)
+    {
+        LOG(LogLevel::Error, "Failed to open file for loading modbus values: {}", path.generic_string());
+        return;
+    }
+
+    std::string line;
+    enum class Section
+    {
+        None, Coils, InputStatus, HoldingRegisters, InputRegisters
+    };
+    Section currentSection = Section::None;
+
+    while (std::getline(file, line))
+    {
+        if (line == "Coils")
+        {
+            currentSection = Section::Coils;
+            continue;
+        }
+        if (line == "Input Status")
+        {
+            currentSection = Section::InputStatus;
+            continue;
+        }
+        if (line == "Holding Registers")
+        {
+            currentSection = Section::HoldingRegisters;
+            continue;
+        }
+        if (line == "Input Registers")
+        {
+            currentSection = Section::InputRegisters;
+            continue;
+        }
+
+        std::istringstream iss(line);
+        std::string name;
+        std::string valueStr;
+        if (std::getline(iss, name, ':') && iss >> valueStr)
+        {
+            name = boost::algorithm::trim_copy(name);
+            bool isFloat = valueStr.find('.') != std::string::npos;
+            bool isBool = valueStr.find("true") != std::string::npos || valueStr.find("false") != std::string::npos;
+            uint64_t value = isFloat || isBool ? 0 : std::stoull(valueStr);
+            float fValue = isFloat && !isBool ? std::stof(valueStr) : 0.0f;
+
+            if (isBool)
+            {
+                value = valueStr.find("true") != std::string::npos;
+            }
+
+            switch (currentSection)
+            {
+            case Section::Coils:
+            {
+                int id = 0;
+                for (auto& i : m_coils)
+                {
+                    if (i->m_Name == name && i->m_Value != value)
+                    {
+                        i->m_Value = value;
+                        EditCoil(id, value);
+                        break;
+                    }
+                    id++;
+                }
+                break;
+            }
+            case Section::HoldingRegisters:
+            {
+                int id = 0;
+                for (auto& i : m_Holding)
+                {
+                    if (i->m_Name == name)
+                    {
+                        if (i->m_Type == ModbusBitfieldType::MBT_FLOAT && i->m_fValue != fValue)
+                        {
+                            i->m_fValue = fValue;
+                            EditHolding(id, fValue);  /* TODO: it won'T work, float has to be casted to uint64_t properly */
+                        }
+                        else if (i->m_Value != value)
+                        {
+                            i->m_Value = value;
+                            EditHolding(id, value);
+                        }
+                        break;
+                    }
+                    id++;
+                }
+                break;
+            }
+            case Section::None:
+            {
+                break;
+            }
+            }
+        }
+    }
+
+    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    ModbusItemPanel* panel_holding = frame->modbus_master_panel->data_panel->m_holding;
+    if (panel_holding)
+    {
+        for (auto& i : m_Holding)
+        {
+            for (int j = 0; j < panel_holding->m_items.size(); j++)
+            {
+                if (panel_holding->m_items[j]->m_Name == i->m_Name)
+                {
+                    panel_holding->UpdateItem(0, j, i.get());
+                    break;
+                }
+            }
+        }
+    }
+
+    ModbusItemPanel* panel_coil = frame->modbus_master_panel->data_panel->m_coil;
+    if (panel_coil)
+    {
+        for (auto& i : m_Holding)
+        {
+            for (int j = 0; j < panel_coil->m_items.size(); j++)
+            {
+                if (panel_coil->m_items[j]->m_Name == i->m_Name)
+                {
+                    panel_coil->UpdateItem(0, j, i.get());
+                    break;
+                }
+            }
+        }
+    }
+}
+
 ModbusBitfieldType XmlModbusEnteryLoader::GetTypeFromString(const std::string_view& input)
 {
     auto ret = std::find_if(m_ModbusBitfieldTypeMap.cbegin(), m_ModbusBitfieldTypeMap.cend(), [&input](const auto& item) { return item.second == input; });
@@ -402,7 +625,7 @@ ModbusEntryHandler::~ModbusEntryHandler()
 
 void ModbusEntryHandler::Init()
 {
-    m_ModbusEntryLoader.Load(m_DefaultConfigName, m_slaveId, m_coils, m_inputStatus, m_Holding, m_Input, m_numEntries);
+    m_ModbusEntryLoader.Load(m_DefaultConfigName, m_slaveId, m_coils, m_inputStatus, m_Holding, m_Input, m_numEntries, m_used_branch);
 
     is_recoding = auto_recording;  /* Toggle auto recording */
 }
@@ -769,7 +992,13 @@ void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, Modbu
 
         if(coil_pos_in_vec < items.size())
         {
-            if (items[coil_pos_in_vec]->m_Type == ModbusBitfieldType::MBT_UI16)
+            if (!(items[coil_pos_in_vec]->branches & m_used_branch))
+            {
+                coil_pos_in_vec++;
+                continue;
+            }
+
+            if (items[coil_pos_in_vec]->m_Type == ModbusBitfieldType::MBT_UI16 || items[coil_pos_in_vec]->m_Type == ModbusBitfieldType::MBT_I16)
             {
                 if (items[coil_pos_in_vec]->m_Value != *i)
                 {
@@ -777,7 +1006,7 @@ void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, Modbu
                     changed_rows.push_back(coil_pos_in_vec);
                 }
             }
-            else if (items[coil_pos_in_vec]->m_Type == ModbusBitfieldType::MBT_UI32)
+            else if (items[coil_pos_in_vec]->m_Type == ModbusBitfieldType::MBT_UI32 || items[coil_pos_in_vec]->m_Type == ModbusBitfieldType::MBT_I32)
             {
                 auto it = i + 1;
                 if (it == reg.end())
@@ -825,6 +1054,14 @@ void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, Modbu
 
     if(panel)
         panel->UpdateChangesOnly(changed_rows);
+    else
+    {
+        for (auto& i : items)
+        {
+            i->m_fValue = 0.0f;
+            i->m_Value = 0.0f;
+        }
+    }
 
     rx_frame_cnt++;
 }
@@ -890,11 +1127,11 @@ void ModbusEntryHandler::HandlePolling()
         tx_frame_cnt++;
     }
 
-    if (m_numEntries.Input > 0)
+    if (m_numEntries.inputRegisters > 0)
     {
-        std::expected<std::vector<uint16_t>, ModbusError> reg = m_Serial->ReadInputRegister(m_slaveId, m_numEntries.inputOffset, m_numEntries.Input);
+        std::expected<std::vector<uint16_t>, ModbusError> reg = m_Serial->ReadInputRegister(m_slaveId, m_numEntries.inputOffset, m_numEntries.inputRegisters);
         if(reg.has_value() && !reg->empty())
-            HandleRegisterReading(*reg, m_Input, m_numEntries.Input, panel_inputReg);
+            HandleRegisterReading(*reg, m_Input, m_numEntries.inputRegisters, panel_inputReg);
         else
             err_frame_cnt++;
         /*
@@ -982,6 +1219,7 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
                 try
                 {
                     GetSerial().Close();
+                    LOG(LogLevel::Notification, "Closing modbus connection");
                 }
                 catch (boost::system::system_error&)
                 {
@@ -997,6 +1235,10 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
         {
             if (!GetSerial().IsOpen() && !m_isOpenInProgress)
             {
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+
+                LOG(LogLevel::Notification, "Opening modbus connection");
+
                 m_isOpenInProgress = true;
                 GetSerial().Open();
                 m_isOpenInProgress = false;
@@ -1011,6 +1253,13 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
                 HandlePolling();
                 HandleWrites();
 
+                if (GetSerial().GetTimeoutPackets() > MAX_INLINE_TIMEOUT_PACKETS)
+                {
+                    LOG(LogLevel::Error, "Modbus connection lost");
+                    GetSerial().Close();
+                    GetSerial().ResetTimeoutPackets();
+                }
+
                 {
                     std::unique_lock lock(m);
                     auto now = std::chrono::system_clock::now();
@@ -1019,4 +1268,34 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
             }
         }
     }
+}
+
+const std::map<uint32_t, std::string> ModbusEntryHandler::gModbusBranches = {
+    {0, "unknown"},
+    {1, "branch_1"},
+    {2, "branch_2"}
+};
+
+// Function to get the branch name by ID
+std::string ModbusEntryHandler::getBranchNameByID(uint32_t id)
+{
+    auto it = gModbusBranches.find(id);
+    if (it != gModbusBranches.end())
+    {
+        return it->second;
+    }
+    return gModbusBranches.at(0); // Return the "unknown" branch if not found
+}
+
+// Function to get the branch ID by name
+uint32_t ModbusEntryHandler::getBranchIDByName(const std::string& name)
+{
+    for (const auto& pair : gModbusBranches)
+    {
+        if (pair.second == name)
+        {
+            return pair.first;
+        }
+    }
+    return 0; // Return 0 if the name is not found
 }

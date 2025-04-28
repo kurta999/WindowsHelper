@@ -4,14 +4,18 @@
 #include <string>
 #include <expected>
 #include <semaphore>
+#include <boost/circular_buffer.hpp>
+#include <vector>
+#include <expected>
+#include <map>
+#include "utils/AsyncSerial.hpp"
+#include "SerialPortBase.hpp"
+#include "IModbusEntry.hpp"
 
 enum class ModbusError
 {
     WrongId,
 };
-
-#define MODBUS_LOG_DIR_RX 0
-#define MODBUS_LOG_DIR_TX 1
 
 class ModbusMasterSerialPort : public SerialPortBase
 {
@@ -32,10 +36,14 @@ public:
     std::expected<std::vector<uint16_t>, ModbusError> ReadHoldingRegisters(uint8_t slave_id, uint16_t read_offset, uint16_t read_count);
     std::expected<std::vector<uint8_t>, ModbusError> WriteHoldingRegister(uint8_t slave_id, uint16_t write_offset, uint16_t write_count, std::vector<uint16_t> buffer);
     std::expected<std::vector<uint16_t>, ModbusError> ReadInputRegister(uint8_t slave_id, uint16_t read_offset, uint16_t read_count);
+    std::expected<std::vector<uint16_t>, ModbusError> ReadInputRegisters(uint8_t slave_id, uint16_t read_offset, uint16_t read_count);
 
     void SetHelper(IModbusHelper* helper) { m_Helper = helper; }
 
     uint16_t m_ResponseTimeout = 5000;
+
+    size_t GetTimeoutPackets() { return timeout_packets;  }
+    void ResetTimeoutPackets() { timeout_packets = 0; }
 
 private:
 
@@ -98,6 +106,8 @@ private:
     bool m_LastDataCrcOk = true;
 
     uint16_t sequence_id = 0;
+
+    size_t timeout_packets = 0;
 
     IModbusHelper* m_Helper = nullptr;
 };

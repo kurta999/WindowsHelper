@@ -54,6 +54,7 @@ enum PopupMsgIds : uint8_t
 	AlarmTriggered,
 	SelectedLogsCopied,
 	AntiLockToggled,
+	WorktimeToggled,
 };
 
 class MyFrame : public wxFrame

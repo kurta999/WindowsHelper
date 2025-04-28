@@ -768,6 +768,27 @@ void MyFrame::HandleNotifications()
 						});
 					break;
 				}
+				case WorktimeToggled:
+				{
+					const std::string name = std::any_cast<bool>(ret[1]) ? "Started" : "Stopped";
+					boost::posix_time::time_duration duration = std::any_cast<boost::posix_time::time_duration>(ret[2]);
+					std::string strDetails;
+
+					if (duration != boost::posix_time::time_duration(0, 0, 0))
+					{
+						strDetails = wxString::Format("Worktime has been %s\nDuration: %02lld:%02lld:%02lld", name, duration.hours(), duration.minutes(), duration.seconds());
+					}
+					else
+					{
+						strDetails = wxString::Format("Worktime has been %s", name);
+					}
+
+					ShowNotificaiton(wxString::Format("Worktime - %s", name), strDetails, 3, wxICON_INFORMATION, [this](wxCommandEvent& event)
+						{
+
+						});
+					break;
+				}
 			}
 		}
 		catch(const std::exception& e)

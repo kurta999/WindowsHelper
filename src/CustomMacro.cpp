@@ -880,6 +880,15 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
 		return;
 	}
 
+    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
+    if (time_tracker->GetToggleKey() == pressed_keys)
+    {
+        MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+        if(frame)
+		    frame->timesheet_panel->ToggleWorktime();
+        return;
+    }
+
     auto ExecuteGlobalMacro = [this, &directly_execute_alarm]()
     {
         if(macros.empty())

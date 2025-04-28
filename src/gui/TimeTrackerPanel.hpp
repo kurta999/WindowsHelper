@@ -47,6 +47,8 @@ public:
     void On10MsTimer();
     void RefreshPanel();
 
+    void ToggleWorktime();
+
 private:
     TimeEntry* lastTimeEntry = nullptr;
     const std::vector<int> m_defaultSizes = { 70, 50, 50, 400, 50, 135 };

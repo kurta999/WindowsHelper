@@ -73,6 +73,11 @@ public:
 	void SetHourlyRate(int rate) { hourly_rate = rate; }
 	int GetHourlyRate() { return hourly_rate; }
 
+    void SetToggleKey(const std::string& key) { toggle_key = key; }
+    const std::string GetToggleKey() { return toggle_key; }
+
+    int GetLastId() { return m_LastId; }
+
     int CalculateMapDateOffset(boost::posix_time::ptime start);
 
 private:
@@ -92,6 +97,8 @@ private:
     std::future<void> m_graph_future;
 
     int hourly_rate = 10;
+
+    std::string toggle_key = "G14";
 
     int m_LastId = 0;
 

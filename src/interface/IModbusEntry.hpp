@@ -16,7 +16,7 @@ class NumModbusEntries
 public:
     size_t coils = 0xFFFF;
     size_t inputStatus = 0xFFFF;
-    size_t Input = 0xFFFF;
+    size_t inputRegisters = 0xFFFF;
     size_t holdingRegisters = 0xFFFF;
 
     uint16_t coilsOffset;
@@ -129,6 +129,8 @@ public:
     // !\brief Font face
     std::string m_font_face;
 
+    uint32_t branches = 0;
+
 };
 
 
@@ -140,9 +142,9 @@ public:
     virtual ~IModbusEntryLoader() = default;
 
     virtual bool Load(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) = 0;
+        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries, uint32_t branch) = 0;
     virtual bool Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) const = 0;
+        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entriesh) const = 0;
 };
 
 class IModbusHelper

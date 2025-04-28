@@ -226,6 +226,47 @@ void TimeTrackerGrid::ClearRows()
 	cnt = 0;
 }
 
+void TimeTrackerPanel::ToggleWorktime()
+{
+	boost::posix_time::time_duration duration = boost::posix_time::time_duration(0, 0, 0);
+    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
+    if (!is_working)
+    {
+        auto time = boost::posix_time::second_clock::local_time();
+        TimeEntry* time_entry = time_tracker->AddEntry(time, time, "");
+        lastTimeEntry = time_entry;
+
+        tracker_grid->AddRow(time_entry);
+        time_tracker->UpdateEntries();
+        RefreshPanel();
+
+        m_StartButton->SetBackgroundColour(*wxRED);
+        m_StartButton->SetLabelText("Stop");
+        //m_TimeCounter->Show();
+        m_TimeCounter->SetForegroundColour(wxColor(242, 141, 68));
+    }
+    else
+    {
+        time_tracker->EditEntry(lastTimeEntry, lastTimeEntry->start, boost::posix_time::second_clock::local_time(), lastTimeEntry->desc);
+        time_tracker->UpdateEntries();
+        RefreshPanel();
+
+        m_StartButton->SetBackgroundColour(wxNullColour);
+        m_StartButton->SetLabelText("Start");
+        //m_TimeCounter->Hide();
+        m_TimeCounter->SetForegroundColour(*wxBLACK);
+
+		duration = lastTimeEntry->end - lastTimeEntry->start;
+        lastTimeEntry = nullptr;
+    }
+
+    is_working = !is_working;
+
+    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    std::lock_guard lock(frame->mtx);
+    frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::WorktimeToggled), is_working, duration });
+}
+
 TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
     wxPanel(parent, wxID_ANY)
 {
@@ -243,37 +284,7 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
     m_StartButton->SetToolTip("Start working hours calculation)");
     m_StartButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-            if (!is_working)
-            {
-                auto time = boost::posix_time::second_clock::local_time();
-                TimeEntry* time_entry = time_tracker->AddEntry(time, time, "fasz");
-                lastTimeEntry = time_entry;
-
-                tracker_grid->AddRow(time_entry);
-                time_tracker->UpdateEntries();
-                RefreshPanel();
-
-                m_StartButton->SetBackgroundColour(*wxRED);
-                m_StartButton->SetLabelText("Stop");
-                //m_TimeCounter->Show();
-                m_TimeCounter->SetForegroundColour(wxColor(242, 141, 68));
-            }
-            else
-            {
-				time_tracker->EditEntry(lastTimeEntry, lastTimeEntry->start, boost::posix_time::second_clock::local_time(), lastTimeEntry->desc);
-                time_tracker->UpdateEntries();
-                RefreshPanel();
-
-                m_StartButton->SetBackgroundColour(wxNullColour);
-                m_StartButton->SetLabelText("Start");
-				//m_TimeCounter->Hide();
-                m_TimeCounter->SetForegroundColour(*wxBLACK);
-
-                lastTimeEntry = nullptr;
-            }
-
-            is_working = !is_working;
+            ToggleWorktime();
         });
     v_sizer->Add(m_StartButton);
     v_sizer->AddSpacer(10);
@@ -446,7 +457,7 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
                 int row = ev.GetRow();
                 std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
 
-				time_tracker->AddEntry(boost::posix_time::second_clock::local_time(), boost::posix_time::second_clock::local_time(), "fasz");
+				time_tracker->AddEntry(boost::posix_time::second_clock::local_time(), boost::posix_time::second_clock::local_time(), "");
                 time_tracker->UpdateEntries();
                 RefreshPanel();
                 break;
@@ -496,6 +507,14 @@ void TimeTrackerPanel::HandleElapsedTime()
     if (m_TimeCounter)
     {
         m_TimeCounter->SetLabel(formattedTime);
+    }
+
+    if (duration.total_seconds() % 60 == 0)
+    {
+        std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
+        time_tracker->EditEntry(lastTimeEntry, lastTimeEntry->start, boost::posix_time::second_clock::local_time(), lastTimeEntry->desc);
+        time_tracker->UpdateEntries();
+        RefreshPanel();
     }
 }
 

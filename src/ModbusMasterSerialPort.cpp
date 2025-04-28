@@ -1,4 +1,4 @@
-#include "pch.hpp"
+﻿#include "pch.hpp"
 
 constexpr uint32_t RX_QUEUE_MAX_SIZE = 1000;
 
@@ -7,6 +7,7 @@ constexpr auto SERIAL_PORT_EXCEPTION_TIMEOUT = 1000ms;
 constexpr auto RESPONSE_TIMEOUT = 5000ms;
 
 constexpr size_t MAX_HOLDING_REG_ONCE = 120;
+constexpr size_t MAX_TIMEOUT_PACKETS = 50;  /* How many packets should timeout before the connection will close */
 
 //std::binary_semaphore m_RxSem{ 0 };
 
@@ -28,7 +29,7 @@ template <typename In> inline void WriteToByteBuffer(std::vector<uint8_t>& vec, 
 
 ModbusMasterSerialPort::ModbusMasterSerialPort()
 {
-
+    
 }
 
 ModbusMasterSerialPort::~ModbusMasterSerialPort()
@@ -41,10 +42,7 @@ ModbusMasterSerialPort::~ModbusMasterSerialPort()
 bool ModbusMasterSerialPort::WaitForResponse()
 {
     std::unique_lock lock{ m_RecvMutex };
-    bool ret = m_RecvCv.wait_for(lock, *m_stopToken, std::chrono::milliseconds(m_ResponseTimeout), [this]()
-        {
-            return m_RecvData.size() > 0;
-        });
+    bool ret = m_RecvCv.wait_for(lock, *m_stopToken, std::chrono::milliseconds(m_ResponseTimeout), [this]() { return m_RecvData.size() > 0; });
     return ret;
 }
 
@@ -59,22 +57,30 @@ ModbusMasterSerialPort::ResponseStatus ModbusMasterSerialPort::NotifyAndWaitForR
     if(cv_ret)
     {
         if(IsTcp())
+        {
             m_LastDataCrcOk = true;
 
-        if(m_Helper)
+            uint16_t length = m_RecvData[4] << 8 | m_RecvData[5] & 0xFF;
+            if(length != m_RecvData.size() - 6)  /* Invalid PDU length */
+            {
+				m_LastDataCrcOk = false;
+			}
+        }
+
+        if (m_Helper)
         {
             std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
 
             std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            if(modbus_handler && modbus_handler->is_recoding)
+            if (modbus_handler && modbus_handler->is_recoding)
             {
                 std::scoped_lock lock{ modbus_handler->m };
                 ModbusErorrType error_type = m_LastDataCrcOk ? ModbusErorrType::MB_ERR_OK : ModbusErorrType::MB_ERR_CRC;
-                uint8_t fc = 0;
+                uint8_t fc = 0; 
                 if(!IsTcp() && m_RecvData.size() > 1)
-                    fc = m_RecvData[1];
+					fc = m_RecvData[1];
                 else if(IsTcp() && m_RecvData.size() > 7)
-                    fc = m_RecvData[7];
+					fc = m_RecvData[7];
                 size_t len = !IsTcp() ? m_RecvData.size() : m_RecvData.size() - 6;
 
                 modbus_handler->m_LogEntries.emplace_back(std::make_unique<ModbusLogEntry>(MODBUS_LOG_DIR_RX, fc, error_type,
@@ -82,6 +88,7 @@ ModbusMasterSerialPort::ResponseStatus ModbusMasterSerialPort::NotifyAndWaitForR
             }
         }
 
+        timeout_packets = 0;
         if(!m_LastDataCrcOk)
         {
             ret = ResponseStatus::CrcError;
@@ -98,9 +105,9 @@ ModbusMasterSerialPort::ResponseStatus ModbusMasterSerialPort::NotifyAndWaitForR
 
                     std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
                     std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-                    //if(!gIsAppInited) return ret;
+                    if(!wxGetApp().is_init_finished) return ret;
 
-                    if(modbus_handler && modbus_handler->is_recoding)
+                    if (modbus_handler && modbus_handler->is_recoding)
                     {
                         uint8_t fc = 0xFF;
                         if(!IsTcp() && m_RecvData.size() > 1)
@@ -121,23 +128,24 @@ ModbusMasterSerialPort::ResponseStatus ModbusMasterSerialPort::NotifyAndWaitForR
     }
     else
     {
-        //if(!gIsAppInited) return ret;
+        if(!wxGetApp().is_init_finished) return ret;
 
         std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
         std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-        if(modbus_handler && modbus_handler->is_recoding)
+        if (modbus_handler && modbus_handler->is_recoding)
         {
             uint8_t fc = m_SentData.size() > 2 ? static_cast<uint8_t>(m_SentData[1]) : 0xFF;
             modbus_handler->m_LogEntries.emplace_back(std::make_unique<ModbusLogEntry>(MODBUS_LOG_DIR_RX, fc,
                 ModbusErorrType::MB_ERR_TIMEOUT, m_SentData.data(), m_SentData.size(), t1));
         }
+        timeout_packets++;
     }
     return ret;
 }
 
 void ModbusMasterSerialPort::AddCrcToFrame(std::vector<uint8_t>& vec)
 {
-    if(!IsTcp())
+    if (!IsTcp())
     {
         uint16_t crc = utils::crc16_modbus(vec.data(), vec.size());
         vec.push_back(crc & 0xFF);
@@ -151,12 +159,12 @@ void ModbusMasterSerialPort::AddCrcToFrame(std::vector<uint8_t>& vec)
 
 void ModbusMasterSerialPort::SetupHeader(std::vector<uint8_t>& vec, uint8_t slave_id, uint16_t fcode, uint16_t len)
 {
-    if(IsTcp())
+    if (IsTcp())
     {
         WriteToByteBuffer<uint16_t>(vec, sequence_id);  /* Transaction ID*/
         WriteToByteBuffer<uint16_t>(vec, 0x0);  /* Protocol ID - always 00*/
         WriteToByteBuffer<uint16_t>(vec, len + 2);  /* Length*/
-        WriteToByteBuffer<uint8_t>(vec, slave_id);
+        WriteToByteBuffer<uint8_t>(vec, slave_id);  
         WriteToByteBuffer<uint8_t>(vec, fcode);
 
         sequence_id++;
@@ -168,11 +176,11 @@ void ModbusMasterSerialPort::SetupHeader(std::vector<uint8_t>& vec, uint8_t slav
     }
 }
 
-void ModbusMasterSerialPort::DoCleanup(std::vector<uint8_t>& recv_data)
+void ModbusMasterSerialPort::DoCleanup(std::vector<uint8_t>&recv_data)
 {
-    if(IsTcp())
+    if (IsTcp()) 
     {
-        if(recv_data.size() > 3)
+        if (recv_data.size() > 3)
         {
             recv_data.erase(recv_data.begin(), recv_data.begin() + 3);  /* Erase Transaction ID & Protocol ID*/
             recv_data.erase(recv_data.begin() + 2, recv_data.begin() + 5);  /* Erase Transaction ID & Protocol ID*/
@@ -187,7 +195,7 @@ std::expected<std::vector<uint8_t>, ModbusError> ModbusMasterSerialPort::ReadCoi
     WriteToByteBuffer(vec, read_offset);
     WriteToByteBuffer(vec, read_count);
     AddCrcToFrame(vec);
-
+    
     std::vector<uint8_t> ret;
     auto response = NotifyAndWaitForResponse(vec);
     //m_RxSem.acquire();
@@ -283,16 +291,16 @@ std::expected<std::vector<uint16_t>, ModbusError> ModbusMasterSerialPort::ReadHo
 
     std::vector<uint16_t> ret;
     auto response = NotifyAndWaitForResponse(vec);
-    DoCleanup(m_RecvData);
     //m_RxSem.acquire();
     if(response == ResponseStatus::Ok)
     {
+        DoCleanup(m_RecvData);
         if(m_RecvData.size() > 3)
         {
             uint8_t num_bytes = m_RecvData[2];
             for(int i = 3; i != m_RecvData.size(); i += 2)
             {
-                if(i + 1 >= m_RecvData.size())
+                if (i + 1 >= m_RecvData.size())
                     break;
                 uint16_t reg = m_RecvData[i + 1] & 0xFF | m_RecvData[i] << 8;
                 ret.push_back(reg);
@@ -309,12 +317,12 @@ std::expected<std::vector<uint16_t>, ModbusError> ModbusMasterSerialPort::ReadHo
     std::vector<uint16_t> result;
     size_t remaining = read_count;
     uint16_t offset = read_offset;
-    while(remaining > 0)
+    while (remaining > 0)
     {
         size_t step = std::min<uint16_t>(remaining, MAX_HOLDING_REG_ONCE);
 
         auto tmp = ReadHoldingRegister(slave_id, offset, step);
-        if(tmp.has_value() && !tmp->empty())
+        if (tmp.has_value() && !tmp->empty())
         {
             offset += step;
             remaining -= step;
@@ -401,23 +409,49 @@ std::expected<std::vector<uint16_t>, ModbusError> ModbusMasterSerialPort::ReadIn
             }
         }
     }
+    else
+    {
+        DBG("response fail\n");
+    }
     m_RecvData.clear();
     //m_RxSem.release();
     return ret;
+}
+
+std::expected<std::vector<uint16_t>, ModbusError> ModbusMasterSerialPort::ReadInputRegisters(uint8_t slave_id, uint16_t read_offset, uint16_t read_count)
+{
+    std::vector<uint16_t> result;
+    size_t remaining = read_count;
+    uint16_t offset = read_offset;
+    while(remaining > 0)
+    {
+        size_t step = std::min<uint16_t>(remaining, MAX_HOLDING_REG_ONCE);
+
+        auto tmp = ReadInputRegister(slave_id, offset, step);
+        if(tmp.has_value() && !tmp->empty())
+        {
+            offset += step;
+            remaining -= step;
+
+            result.insert(result.end(), tmp->begin(), tmp->end());
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        else
+        {
+            DBG("eventlog fail\n");
+            break;
+        }
+    }
+    //m_RxSem.release();
+    return result;
 }
 
 void ModbusMasterSerialPort::Init()
 {
     if(is_enabled)
     {
-        auto recv_f = [this](const char* data, unsigned int len) -> void
-            {
-                OnUartDataReceived(data, len);
-            };
-        auto send_f = [this](CallbackAsyncSerial& serial_port) -> void
-            {
-                OnDataSent(serial_port);
-            };
+        auto recv_f = [this](const char* data, unsigned int len) -> void { OnUartDataReceived(data, len); };
+        auto send_f = [this](CallbackAsyncSerial& serial_port) -> void { OnDataSent(serial_port); };
         InitInternal("ModbusMasterSerialPort", SERIAL_PORT_TIMEOUT, SERIAL_PORT_EXCEPTION_TIMEOUT, recv_f, send_f, 0, false);
     }
     else
@@ -431,9 +465,10 @@ void ModbusMasterSerialPort::OnUartDataReceived(const char* data, unsigned int l
     //LOG(LogLevel::Verbose, "OnUartDataReceived");
     //std::scoped_lock lock{ m_RecvMutex };
 
-    if(/*m_RecvData.empty() && */len > 2)
+    //DBG("uart data: %d\n", len);
+    if (/*m_RecvData.empty() && */len > 2)
     {
-        if(IsTcp())
+        if (IsTcp())
             m_RecvData.assign(data, data + len);
         else
             m_RecvData.assign(data, data + (len - 2));
@@ -445,10 +480,10 @@ void ModbusMasterSerialPort::OnUartDataReceived(const char* data, unsigned int l
 
     if(!m_RecvData.empty())
     {
-        if(!IsTcp())
+        if (!IsTcp())
         {
             uint16_t crc = utils::crc16_modbus((void*)data, len - 2);
-            if(crc == (uint16_t)(data[len - 1] << 8 | data[len - 2] & 0xFF))
+            if (crc == (uint16_t)(data[len - 1] << 8 | data[len - 2] & 0xFF))
             {
                 m_LastDataCrcOk = true;
             }
@@ -473,12 +508,12 @@ void ModbusMasterSerialPort::OnDataSent(CallbackAsyncSerial& serial_port)
         if(m_Helper)
         {
             std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
-
+            
             std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
             if(modbus_handler && modbus_handler->is_recoding)
             {
                 std::scoped_lock lock{ modbus_handler->m };
-                if(modbus_handler->m_LogEntries.size() >= modbus_handler->max_recorded_entries)
+                if (modbus_handler->m_LogEntries.size() >= modbus_handler->max_recorded_entries)
                     modbus_handler->m_LogEntries.clear();
 
                 uint8_t fc = 0;
@@ -488,7 +523,7 @@ void ModbusMasterSerialPort::OnDataSent(CallbackAsyncSerial& serial_port)
                     fc = m_SentData[7];
 
                 size_t len = !IsTcp() ? data_size : data_size - 6;
-                modbus_handler->m_LogEntries.emplace_back(std::make_unique<ModbusLogEntry>(MODBUS_LOG_DIR_TX, fc,
+                modbus_handler->m_LogEntries.emplace_back(std::make_unique<ModbusLogEntry>(MODBUS_LOG_DIR_TX, fc, 
                     ModbusErorrType::MB_ERR_OK, m_SentData.data(), len, t1));
             }
         }

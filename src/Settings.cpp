@@ -99,7 +99,6 @@ void Settings::LoadFile()
 
         std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
         modbus_handler->SetEnabled(utils::stob(pt.get_child("ModbusMaster").find("Enable")->second.data()));
-#if 0
         modbus_handler->GetSerial().SetTcp(pt.get_child("ModbusMaster").find("ConnectionType")->second.data() == "TCP");
         modbus_handler->GetSerial().SetTcpIp(pt.get_child("ModbusMaster").find("TcpIp")->second.data());
         modbus_handler->GetSerial().SetTcpPort(utils::stoi<uint16_t>(pt.get_child("ModbusMaster").find("TcpPort")->second.data()));
@@ -110,7 +109,8 @@ void Settings::LoadFile()
         modbus_handler->ToggleAutoSend(utils::stob(pt.get_child("ModbusMaster").find("AutoSend")->second.data()));
         modbus_handler->ToggleAutoRecord(utils::stob(pt.get_child("ModbusMaster").find("AutoRecord")->second.data()));
         modbus_handler->SetMaxRecordedEntries(utils::stoi<size_t>(pt.get_child("ModbusMaster").find("MaxRecordedEntries")->second.data()));
-#endif
+        modbus_handler->SetDefaultBranch(pt.get_child("ModbusMaster").find("Branch")->second.data());
+
         minimize_on_exit = utils::stob(pt.get_child("App").find("MinimizeOnExit")->second.data());
         minimize_on_startup = utils::stob(pt.get_child("App").find("MinimizeOnStartup")->second.data());
         Logger::Get()->SetLogLevelAsString(pt.get_child("App").find("DefaultLogLevel")->second.data());
@@ -189,6 +189,7 @@ void Settings::LoadFile()
 
         std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
         time_tracker->SetHourlyRate(utils::stoi<int>(pt.get_child("TimeTracker").find("HourlyRate")->second.data()));
+        time_tracker->SetToggleKey(pt.get_child("TimeTracker").find("WorktimeCounterKey")->second.data());
 
         const std::string& pages_str = pt.get_child("App").find("UsedPages")->second.data();
         used_pages = ParseUsedPagesFromString(pages_str);
@@ -431,6 +432,7 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     out << "Graph2HoursBack = " << DatabaseLogic::Get()->GetGraphHours(1) << " # One week\n";
     out << "[TimeTracker]\n";
     out << "HourlyRate = " << time_tracker->GetHourlyRate() << "\n";
+    out << "WorktimeCounterKey = " << time_tracker->GetToggleKey() << "\n";
 }
 
 void Settings::Init()

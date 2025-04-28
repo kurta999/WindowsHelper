@@ -175,7 +175,7 @@ void ModbusItemPanel::UpdateChangesOnly(std::vector<uint8_t>& changed_rows)
 
     int last_row = 0xFF;
     int skipped_rows = 0;
-    for(auto& i : changed_rows)
+    for (auto& i : changed_rows)
     {
         int num_row = m_grid->GetNumberRows() + skipped_rows;
         if (i == 0xFF) continue;
@@ -193,43 +193,63 @@ void ModbusItemPanel::UpdateChangesOnly(std::vector<uint8_t>& changed_rows)
             skipped_rows++;
         }
 
-       // m_grid->SetRowLabelValue(num_row, wxString::Format("%d", num_row));
-        if (i != 0xFF)  /* Update value */
+        // m_grid->SetRowLabelValue(num_row, wxString::Format("%d", num_row));
+
+        UpdateItem(i, num_row, m_items[i].get());
+
+        last_row = num_row;
+        m_grid->Update();
+    }
+}
+
+void ModbusItemPanel::RefreshItemValues(bool is_clear)
+{
+    int num_rows = m_grid->GetNumberRows();
+    for (int i = 0; i != num_rows; i++)
+    {
+        auto& item = grid_to_entry[i];
+        if (item)
         {
-            //m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Name), m_items[i]->m_Name);
+            UpdateItem(is_clear ? 0xFF : 0, i, item);
+        }
+    }
+}
 
-            if (m_items[i]->m_Type == ModbusBitfieldType::MBT_FLOAT)
-            {
-                m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%.3f", m_items[i]->m_fValue));
-            }
-            else
-            {
-                if (m_items[i]->m_Format == ModbusValueFormat::MVF_DEC)
-                {
-                    m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%lld", m_items[i]->m_Value));
-                }
-                else if (m_items[i]->m_Format == ModbusValueFormat::MVF_HEX)
-                {
-                    m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%llx", m_items[i]->m_Value));
-                }
-                else if (m_items[i]->m_Format == ModbusValueFormat::MVF_BIN)
-                {
-                    m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%llx", m_items[i]->m_Value));  /* TODO */
-                }
-            }
+void ModbusItemPanel::UpdateItem(int has_value, int num_row, ModbusItem* item)
+{
+    if (has_value != 0xFF)  /* Update value */
+    {
+        //m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Name), m_items[i]->m_Name);
 
-            m_grid->SetReadOnly(num_row, ModbusGridCol::Modbus_Value, m_isReadOnly);
+        if (item->m_Type == ModbusBitfieldType::MBT_FLOAT)
+        {
+            m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%.3f", item->m_fValue));
         }
         else
         {
-            m_grid->SetReadOnly(num_row, ModbusGridCol::Modbus_Name, true);
-            m_grid->SetReadOnly(num_row, ModbusGridCol::Modbus_Value, true);
-
-            m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Name), "-");
-            m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), "-");
+            if (item->m_Format == ModbusValueFormat::MVF_DEC)
+            {
+                m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%lld", item->m_Value));
+            }
+            else if (item->m_Format == ModbusValueFormat::MVF_HEX)
+            {
+                m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%llx", item->m_Value));
+            }
+            else if (item->m_Format == ModbusValueFormat::MVF_BIN)
+            {
+                m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%llx", item->m_Value));  /* TODO */
+            }
         }
-        last_row = num_row;
-        m_grid->Update();
+
+        m_grid->SetReadOnly(num_row, ModbusGridCol::Modbus_Value, m_isReadOnly);
+    }
+    else
+    {
+        m_grid->SetReadOnly(num_row, ModbusGridCol::Modbus_Name, true);
+        m_grid->SetReadOnly(num_row, ModbusGridCol::Modbus_Value, true);
+
+        //m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Name), "-");
+        m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), "0");
     }
 }
 
@@ -238,7 +258,6 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
 {
     std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     m_StyleEditDialog = new ModbusDataEditDialog(this);
-    m_BitfieldEditor = new ModbusBitEditorDialog(this);
 
     if (modbus_handler->m_numEntries.coils)
         m_coil = new ModbusItemPanel(this, wxString::Format("Coil Status - %lld", modbus_handler->m_numEntries.coils), modbus_handler->m_coils, false);
@@ -246,19 +265,19 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
         m_input = new ModbusItemPanel(this, wxString::Format("Input Status - %lld", modbus_handler->m_numEntries.inputStatus), modbus_handler->m_inputStatus, true);
     if (modbus_handler->m_numEntries.holdingRegisters)
         m_holding = new ModbusItemPanel(this, wxString::Format("Holding Registers - %lld", modbus_handler->m_numEntries.holdingRegisters), modbus_handler->m_Holding, false);
-    if (modbus_handler->m_numEntries.Input)
-        m_inputReg = new ModbusItemPanel(this, wxString::Format("Input Registers - %lld", modbus_handler->m_numEntries.Input), modbus_handler->m_Input, true);
+    if (modbus_handler->m_numEntries.inputRegisters)
+        m_inputReg = new ModbusItemPanel(this, wxString::Format("Input Registers - %lld", modbus_handler->m_numEntries.inputRegisters), modbus_handler->m_Input, true);
 
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
     m_hSizer = new wxBoxSizer(wxHORIZONTAL);
 
-    if(modbus_handler->m_numEntries.coils)
+    if (modbus_handler->m_numEntries.coils)
         m_hSizer->Add(m_coil->static_box);
     if (modbus_handler->m_numEntries.inputStatus)
         m_hSizer->Add(m_input->static_box);
     if (modbus_handler->m_numEntries.holdingRegisters)
         m_hSizer->Add(m_holding->static_box);
-    if (modbus_handler->m_numEntries.Input)
+    if (modbus_handler->m_numEntries.inputRegisters)
         m_hSizer->Add(m_inputReg->static_box);
 
     v_sizer->Add(m_hSizer);
@@ -273,11 +292,13 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
             uint16_t tcp_port = m_TcpPort->GetValue();
             uint16_t com_port = m_ComPort->GetValue();
             bool is_tcp = m_UseTcp->IsChecked();
+            wxString default_branch = m_DefaultBranch->GetValue();
 
             modbus_handler->GetSerial().SetTcpIp(tcp_ip.ToStdString());
             modbus_handler->GetSerial().SetTcpPort(tcp_port);
             modbus_handler->GetSerial().SetComPort(com_port);
             modbus_handler->GetSerial().SetTcp(is_tcp);
+            modbus_handler->SetDefaultBranch(default_branch.ToStdString());
             modbus_handler->SetPollingStatus(true);
         });
     h_sizer2->Add(m_StartButton);
@@ -322,8 +343,26 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
             int new_value = event.GetValue();
             modbus_handler->GetSerial().m_ResponseTimeout = new_value;
         });
-
     h_sizer2->Add(m_ResponseTimeout);
+    h_sizer2->AddSpacer(30);
+
+    m_Clear = new wxButton(this, wxID_ANY, wxT("Clear"), wxDefaultPosition, wxDefaultSize, 0);
+    m_Clear->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+        {
+            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
+            modbus_handler->ClearValues();
+
+            if (m_coil)
+                m_coil->RefreshItemValues(true);
+            if (m_input)
+                m_input->RefreshItemValues(true);
+            if (m_holding)
+                m_holding->RefreshItemValues(true);
+            if (m_inputReg)
+                m_inputReg->RefreshItemValues(true);
+        });
+    h_sizer2->Add(m_Clear);
+
     v_sizer->Add(h_sizer2);
     v_sizer->AddSpacer(5);
 
@@ -356,6 +395,48 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
 
     v_sizer->Add(h_sizer3);
 
+    wxBoxSizer* h_sizer3_2 = new wxBoxSizer(wxHORIZONTAL);
+    h_sizer3_2->Add(new wxStaticText(this, wxID_ANY, "Branch:"));
+    h_sizer3_2->AddSpacer(5);
+    m_DefaultBranch = new wxTextCtrl(this, wxID_ANY, "");
+    m_DefaultBranch->SetLabelText(modbus_handler->GetDefaultBranch());
+    h_sizer3_2->Add(m_DefaultBranch);
+
+    h_sizer3_2->AddSpacer(10);
+    m_ExportButton = new wxButton(this, wxID_ANY, wxT("Export"), wxDefaultPosition, wxDefaultSize, 0);
+    m_ExportButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+        {
+            wxFileDialog saveFileDialog(this, "Export to file", "", "",
+                "Text files (*.txt)|*.txt|All files (*.*)|*.*", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+
+            if (saveFileDialog.ShowModal() == wxID_CANCEL)
+                return;
+
+            wxString path = saveFileDialog.GetPath();
+            std::filesystem::path file_path = path.ToStdString();
+            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
+            modbus_handler->ExportValues(file_path);
+        });
+    h_sizer3_2->Add(m_ExportButton);
+
+    m_ImportButton = new wxButton(this, wxID_ANY, wxT("Import"), wxDefaultPosition, wxDefaultSize, 0);
+    m_ImportButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+        {
+            wxFileDialog openFileDialog(this, "Import from file", "", "",
+                "Text files (*.txt)|*.txt|All files (*.*)|*.*", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+
+            if (openFileDialog.ShowModal() == wxID_CANCEL)
+                return;
+
+            wxString path = openFileDialog.GetPath();
+            std::filesystem::path file_path = path.ToStdString();
+            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
+            modbus_handler->ImportValues(file_path);
+        });
+    h_sizer3_2->Add(m_ImportButton);
+
+    v_sizer->Add(h_sizer3_2);
+
     wxBoxSizer* h_sizer4 = new wxBoxSizer(wxHORIZONTAL);
     m_ConnectionStatus = new wxStaticText(this, wxID_ANY, "Status: N/A");
     h_sizer4->Add(m_ConnectionStatus);
@@ -363,7 +444,6 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
 
     SetSizer(v_sizer);
     Show();
-
 }
 
 void ModbusDataPanel::OnCellValueChanged(wxGridEvent& ev)

@@ -37,7 +37,7 @@ bool MyApp::OnInit()
 
     if(!wxTaskBarIcon::IsAvailable())
         LOG(LogLevel::Warning, "There appears to be no system tray support in your current environment. This app may not behave as expected.");
-    MyFrame* frame = new MyFrame(wxT("CustomKeyboard"));
+    MyFrame* frame = new MyFrame(wxT("WindowsHelper"));
     SetTopWindow(frame);
     is_init_finished = true;
     TerminalHotkey::Get()->UpdateHotkeyRegistration();

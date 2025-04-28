@@ -3,13 +3,33 @@
 #include "IModbusEntry.hpp"
 #include <map>
 
+typedef enum
+{
+    MB_ERR_OK,
+    MB_ERR_CRC,
+    MB_ERR_TIMEOUT,
+    MB_ERR_ILLEGAL_FUNCTION = 129,
+    MB_ERR_ILLEGAL_DATA_ADDRESS = 130,
+    MB_ERR_ILLEGAL_DATA_VALUE = 131,
+    MB_ERR_SLAVE_DEVICE_FAILURE = 132,
+    MB_ERR_ACK = 133,
+    MB_ERR_SLAVE_DEVICE_BUSY = 134,
+    MB_ERR_NAK,
+    MB_ERR_MEMORY_PARITY_ERROR,
+    MB_ERR_GATEWAY_UNAVAILABLE = 143,
+    MB_ERR_GATEWAY_TARGET_FAILED = 144,
+} ModbusErorrType;
+
+#define MODBUS_LOG_DIR_RX 0
+#define MODBUS_LOG_DIR_TX 1
+
 class XmlModbusEnteryLoader : public IModbusEntryLoader
 {
 public:
     virtual ~XmlModbusEnteryLoader() = default;
 
     bool Load(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) override;
+        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries, uint32_t branch) override;
     bool Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
         ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) const override;
 
@@ -35,23 +55,6 @@ private:
     };
 
 };
-
-typedef enum
-{
-    MB_ERR_OK,
-    MB_ERR_CRC,
-    MB_ERR_TIMEOUT,
-    MB_ERR_ILLEGAL_FUNCTION = 129,
-    MB_ERR_ILLEGAL_DATA_ADDRESS = 130,
-    MB_ERR_ILLEGAL_DATA_VALUE = 131,
-    MB_ERR_SLAVE_DEVICE_FAILURE = 132,
-    MB_ERR_ACK = 133,
-    MB_ERR_SLAVE_DEVICE_BUSY = 134,
-    MB_ERR_NAK,
-    MB_ERR_MEMORY_PARITY_ERROR,
-    MB_ERR_GATEWAY_UNAVAILABLE = 143,
-    MB_ERR_GATEWAY_TARGET_FAILED = 144,
-} ModbusErorrType;
 
 class ModbusLogEntry
 {
@@ -95,6 +98,17 @@ public:
 
     // !\brief Save content of predefined registers
     void Save();
+
+    // !\brief Clear values
+    void ClearValues();
+
+    // !\brief Export modbus values to a file
+    // !\param path [in] File path
+    void ExportValues(std::filesystem::path& path);
+
+    // !\brief Import modbus values from a file
+    // !\param path [in] File path
+    void ImportValues(const std::filesystem::path& path);
 
     // !\brief Set modbus helper GUI
     // !\param helper [in] Pointer to modbus helper
@@ -174,6 +188,18 @@ public:
     // !\return Max recorded entries
     size_t GetMaxRecordedEntries() { return max_recorded_entries; }
 
+    // !\brief Set default branch
+    // !\param branch [in] Default branch
+    void SetDefaultBranch(const std::string& branch)
+    {
+        m_DefaultBranch = branch;
+        m_used_branch = getBranchIDByName(branch);
+    }
+
+    // !\brief Get default branch
+    // !\return Default branch
+    const std::string& GetDefaultBranch() { return m_DefaultBranch; }
+
     // !\brief Edit coil
     // !\param id [in] Coil Register ID
     // !\param value [in] Boolean value for given coil
@@ -245,6 +271,10 @@ public:
 
     // !\brief Max recorded entries
     size_t max_recorded_entries = 30000;
+
+    std::string m_DefaultBranch = "default";
+
+    uint16_t m_used_branch = 0;
 
     // !\brief Get Start time
     std::chrono::steady_clock::time_point GetStartTime() { return start_time; }
@@ -328,4 +358,9 @@ private:
 
     // !\brief Modbus helper for GUI communication
     IModbusHelper* m_helper = nullptr;
+
+public:
+    static std::string getBranchNameByID(uint32_t id);
+    static uint32_t getBranchIDByName(const std::string& name);
+    static const std::map<uint32_t, std::string> gModbusBranches;
 };
