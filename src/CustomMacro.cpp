@@ -538,6 +538,7 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
 
     constexpr const char* seq_separator = "+";
 
+    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
     if(PrintScreenSaver::Get()->screenshot_key == key_code)
     {
         LOG(LogLevel::Warning, "Key \"{}\" is already assigned to PrintScreenSaver!");
@@ -553,6 +554,16 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
         LOG(LogLevel::Warning, "Key \"{}\" is already assigned to BringToForeground!");
         return;
     }
+	if (time_tracker->GetToggleKey() == key_code)
+	{
+		LOG(LogLevel::Warning, "Key \"{}\" is already assigned to TimeTracker!", key_code);
+		return;
+	}
+	if (AntiLock::Get()->toggle_key == key_code)
+	{
+		LOG(LogLevel::Warning, "Key \"{}\" is already assigned to AntiLock!", key_code);
+		return;
+	}
 
     size_t pos = 1;
     while(pos < str.length() - 1)

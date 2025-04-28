@@ -51,6 +51,7 @@ public:
 
 private:
     TimeEntry* lastTimeEntry = nullptr;
+	boost::posix_time::ptime lastTimeEntryStart;
     const std::vector<int> m_defaultSizes = { 70, 50, 50, 400, 50, 135 };
 
     void HandleElapsedTime();

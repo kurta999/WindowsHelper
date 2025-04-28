@@ -329,7 +329,7 @@ void MainPanel::UpdateKeybindings()
 			box->SetForegroundColour(*wxRED);
 		};
 
-
+	std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
 	auto it = key_map.find(PrintScreenSaver::Get()->screenshot_key);
 	if(it != key_map.end())
 	{
@@ -344,6 +344,16 @@ void MainPanel::UpdateKeybindings()
 	if(it != key_map.end())
 	{
 		MarkFunctionalKey(it->second, "TOGGLE");
+	}	
+	it = key_map.find(AntiLock::Get()->toggle_key);
+	if(it != key_map.end())
+	{
+		MarkFunctionalKey(it->second, "ANTILOCK");
+	}
+	it = key_map.find(time_tracker->GetToggleKey());
+	if (it != key_map.end())
+	{
+		MarkFunctionalKey(it->second, "WORK_START");
 	}
 
 	if(CorsairHid::Get()->GetDeviceType() == CorsairDeviceType::NONE)

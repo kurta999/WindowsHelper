@@ -235,6 +235,7 @@ void TimeTrackerPanel::ToggleWorktime()
         auto time = boost::posix_time::second_clock::local_time();
         TimeEntry* time_entry = time_tracker->AddEntry(time, time, "");
         lastTimeEntry = time_entry;
+		lastTimeEntryStart = time_entry->start;
 
         tracker_grid->AddRow(time_entry);
         time_tracker->UpdateEntries();
@@ -495,7 +496,7 @@ void TimeTrackerPanel::HandleElapsedTime()
 
     // Calculate the time difference
     auto now = boost::posix_time::second_clock::local_time();
-    auto duration = now - lastTimeEntry->end;
+    auto duration = now - lastTimeEntryStart;
 
     // Format the duration into hh:mm:ss
     int hours = duration.hours();
