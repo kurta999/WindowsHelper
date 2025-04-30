@@ -215,7 +215,7 @@ void AntiLock::Toggle()
 	is_suspended = !is_suspended;
     MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
     std::lock_guard lock(frame->mtx);
-    frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::AntiLockToggled), is_suspended });
+    frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::AntiLockToggled), !is_suspended });
 }
 
 void AntiLock::Process()
@@ -247,7 +247,7 @@ void AntiLock::Process()
                         if(!IsAnExclusion(window_title))
                         {
                             //LOG(LogLevel::Normal, "IsAnExclusion");
-                            if(IsSessionActive())
+                            if(IsSessionActive() && !m_IsAutomaticPause)
                             {
                                 //LOG(LogLevel::Normal, "IsSessionActive");
                                 if(GetTickCount() - m_LastExecution > timeout * 1000)
@@ -255,6 +255,7 @@ void AntiLock::Process()
 									//LOG(LogLevel::Normal, "GetTickCount() - m_LastExecution > 1000");
 									m_LastExecution = GetTickCount();
 									SimulateUserActivity();
+									m_ExecutionList.push_back(m_LastExecution);
 								}
                             }
                         }
@@ -268,4 +269,44 @@ void AntiLock::Process()
 		}
 #endif
 	}
+}
+
+void AntiLock::ProcessPause()
+{
+    if (is_enabled)
+    {
+        if (m_LastExecution != 0 && m_ActivitySimulationStart == 0)
+        {
+            m_ActivitySimulationStart = GetTickCount();
+
+            m_RandomTimePause = utils::random_mt(45, 90) * 1000 * 60;
+            m_RandomTimePauseDuration = utils::random_mt(10, 20) *  1000 * 60;
+            LOG(LogLevel::Normal, "AntiLock: Activity simulation started, pause: {} min, duration: {} min", m_RandomTimePause / 1000 / 60, m_RandomTimePauseDuration / 1000 / 60);
+        }
+        else if (!m_ExecutionList.empty() && GetTickCount() - m_ExecutionList.back() > timeout * 1000 * 3 && m_ActivitySimulationStart != 0 && !m_IsAutomaticPause) /* Simulation interrupted - break */
+        {
+            m_ActivitySimulationStart = 0;
+            m_ExecutionList.clear();
+            LOG(LogLevel::Normal, "AntiLock: Activity simulation ended");
+        }
+
+        if (m_ActivitySimulationStart != 0 && !m_IsAutomaticPause)
+        {
+            if (GetTickCount() - m_ActivitySimulationStart > m_RandomTimePause)
+            {
+                m_IsAutomaticPause = true;
+                m_AutomaticPauseTick = GetTickCount();
+                LOG(LogLevel::Normal, "AntiLock: Automatic pause started");
+            }
+        }
+
+        if (m_IsAutomaticPause && GetTickCount() - m_AutomaticPauseTick > m_RandomTimePauseDuration)
+        {
+            m_IsAutomaticPause = false;
+            m_ActivitySimulationStart = 0;
+            m_LastExecution = 0;
+            m_AutomaticPauseTick = 0;
+            LOG(LogLevel::Normal, "AntiLock: Automatic pause finished");
+        }
+    }
 }

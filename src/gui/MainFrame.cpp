@@ -272,6 +272,7 @@ void MyFrame::On100msTimer(wxTimerEvent& event)
 {
 	HandleDebugPanelUpdate();
 	AntiLock::Get()->Process();
+	AntiLock::Get()->ProcessPause();
 	HandleNotifications();
 	HandleBackupProgressDialog();
 	HandleCryptoPriceUpdate();
@@ -762,7 +763,7 @@ void MyFrame::HandleNotifications()
 				case AntiLockToggled:
 				{
 					const std::string name = std::any_cast<bool>(ret[1]) ? "On" : "Off";
-					ShowNotificaiton(wxString::Format("Antilock state - %s", name), wxString::Format("Antilock state has been changed"), 3, wxICON_INFORMATION, [this](wxCommandEvent& event)
+					ShowNotificaiton(wxString::Format("State - %s", name), wxString::Format("Antilock state has been changed"), 3, wxICON_INFORMATION, [this](wxCommandEvent& event)
 						{
 
 						});

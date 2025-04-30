@@ -217,14 +217,14 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
                 it->second->total_worktime += serialized_entry.total_duration_per_day.total_seconds();
                 processed_days.insert(day_number);
 
-				DBG("duration %d: %d:%d:%d\n", day_number, serialized_entry.total_duration_per_day.hours(), serialized_entry.total_duration_per_day.minutes(), serialized_entry.total_duration_per_day.seconds());
+				//DBG("duration %d: %d:%d:%d\n", day_number, serialized_entry.total_duration_per_day.hours(), serialized_entry.total_duration_per_day.minutes(), serialized_entry.total_duration_per_day.seconds());
             }
             else
             {
                 // Leave total_duration_per_day as default (blank) for other entries
                 serialized_entry.total_duration_per_day = boost::posix_time::time_duration();
             }
-
+            /*
 			if (!serialized_entry.date.is_not_a_date())
 			    DBG("date: %d: %d-%d-%d\n", day_number, serialized_entry.date.year(), serialized_entry.date.month().as_number(), serialized_entry.date.day());
 			DBG("start %d: %d:%d:%d\n", day_number, serialized_entry.start.hours(), serialized_entry.start.minutes(), serialized_entry.start.seconds());
@@ -232,7 +232,7 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
 			if (serialized_entry.total_duration_per_day != boost::posix_time::time_duration(0, 0, 0))
                 DBG("total hours: %d: %d:%d:%d\n", day_number, serialized_entry.total_duration_per_day.hours(), serialized_entry.total_duration_per_day.minutes(), serialized_entry.total_duration_per_day.seconds());
 			DBG("----\n\n");
-
+            */
             it->second->serialized_entries[day_number].push_back(
                 std::make_unique<TimeEntrySerialized>(serialized_entry));
         }

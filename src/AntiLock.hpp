@@ -33,7 +33,10 @@ public:
     void Toggle();
 
     // !\brief Process for antilock
-    void Process();
+    void Process();    
+    
+    // !\brief Process2 for antilock
+    void ProcessPause();
 
     // !\brief Return last activity time
     uint32_t GetLastActivityTime() const { return m_LastActivityTime;  }
@@ -80,7 +83,20 @@ private:
     uint32_t m_LastActivityTime = 0;
 
     // !\brief Last execution time
+
     uint32_t m_LastExecution = 0;
 
+    uint32_t m_ActivitySimulationStart = 0;
+
+    bool m_IsAutomaticPause = false;
+
+    uint32_t m_AutomaticPauseTick = 0;
+
+	uint32_t m_RandomTimePause = 0;
+
+    uint32_t m_RandomTimePauseDuration = 0;
+
     uint8_t m_Modes = e_ANTILOCK_SCROLL;
+
+    std::vector<uint32_t> m_ExecutionList;
 };
