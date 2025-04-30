@@ -63,6 +63,7 @@ private:
     void OnSize(wxSizeEvent& event);
     void OnCellValueChanged(wxGridEvent& ev);
     void OnCellRightClick(wxGridEvent& ev);
+    void OnKeyDown(wxKeyEvent& evt);
 
     std::vector<double> m_columnRatios;
 

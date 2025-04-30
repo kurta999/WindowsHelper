@@ -3,6 +3,7 @@
 wxBEGIN_EVENT_TABLE(TimeTrackerPanel, wxPanel)
 EVT_GRID_CELL_CHANGED(TimeTrackerPanel::OnCellValueChanged)
 EVT_GRID_CELL_RIGHT_CLICK(TimeTrackerPanel::OnCellRightClick)
+EVT_CHAR_HOOK(TimeTrackerPanel::OnKeyDown)
 EVT_SIZE(TimeTrackerPanel::OnSize)
 wxEND_EVENT_TABLE()
 
@@ -471,6 +472,47 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
 				time_tracker->RemoveEntry(tracker_grid->grid_to_entry[row]);
                 time_tracker->UpdateEntries();
 				RefreshPanel();
+                break;
+            }
+        }
+    }
+}
+
+void TimeTrackerPanel::OnKeyDown(wxKeyEvent& evt)
+{
+    if (evt.ControlDown())
+    {
+        switch (evt.GetKeyCode())
+        {
+            case 'C':
+            {
+                wxWindow* focus = wxWindow::FindFocus();
+                if (focus == tracker_grid->m_grid)
+                {
+                    wxArrayInt rows = tracker_grid->m_grid->GetSelectedRows();
+                    if (rows.empty()) return;
+
+                    wxString str_to_copy;
+                    for (auto& row : rows)
+                    {
+                        for (uint8_t col = 0; col < TimeTrackerCol::TimeTracker_Max; col++)
+                        {
+                            str_to_copy += tracker_grid->m_grid->GetCellValue(row, col);
+                            str_to_copy += '\t';
+                        }
+                        str_to_copy += '\n';
+                    }
+                    if (str_to_copy.Last() == '\n')
+                        str_to_copy.RemoveLast();
+
+                    if (wxTheClipboard->Open())
+                    {
+                        wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
+                        wxTheClipboard->Close();
+                        MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+                        frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::SelectedLogsCopied) });
+                    }
+                }
                 break;
             }
         }
