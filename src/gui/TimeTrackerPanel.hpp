@@ -43,8 +43,13 @@ public:
 
     wxButton* m_StartButton = nullptr;
     wxStaticText* m_TimeCounter = nullptr;
+    wxStaticText* m_WeekNumber = nullptr;
+    wxStaticText* m_WorkingDaysSk = nullptr;
+    wxStaticText* m_WorkingDaysHu = nullptr;
+    wxStaticText* m_WorkingDaysAt = nullptr;
 
     void On10MsTimer();
+    void UpdateWorkingDays();
     void RefreshPanel();
 
     void ToggleWorktime();
@@ -56,6 +61,9 @@ private:
 
     void HandleElapsedTime();
     void HandleInit();
+
+    void UpdateCurrentWeekNumber();
+    wxString FormatCurrentWeekNumber();
 
     bool is_working{ false };
     bool is_inited{ false };

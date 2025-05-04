@@ -139,29 +139,6 @@ MainPanel::MainPanel(wxFrame* parent)
 			CryptoPrice::Get()->UpdatePrices(true);
 		});
 
-	m_WorkingDaysSk = new wxStaticText(this, wxID_ANY, "Working Days: ", wxDefaultPosition, wxSize(-1, -1), 0);
-	m_WorkingDaysSk->Wrap(-1);
-	m_WorkingDaysSk->SetFont(wxFont(12, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
-	m_WorkingDaysSk->SetForegroundColour(wxColor(217, 28, 201));
-	bSizer1->Add(m_WorkingDaysSk, 0, wxALL, 5);
-	m_WorkingDaysHu = new wxStaticText(this, wxID_ANY, "Working Days: ", wxDefaultPosition, wxSize(-1, -1), 0);
-	m_WorkingDaysHu->Wrap(-1);
-	m_WorkingDaysHu->SetFont(wxFont(12, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
-	m_WorkingDaysHu->SetForegroundColour(wxColor(217, 28, 201));
-	bSizer1->Add(m_WorkingDaysHu, 0, wxALL, 5);
-	m_WorkingDaysAu = new wxStaticText(this, wxID_ANY, "Working Days: ", wxDefaultPosition, wxSize(-1, -1), 0);
-	m_WorkingDaysAu->Wrap(-1);
-	m_WorkingDaysAu->SetFont(wxFont(12, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
-	m_WorkingDaysAu->SetForegroundColour(wxColor(217, 28, 201));
-	bSizer1->Add(m_WorkingDaysAu, 0, wxALL, 5);
-	UpdateWorkingDays();
-
-	m_WeekNumber = new wxStaticText(this, wxID_ANY, FormatCurrentWeekNumber(), wxDefaultPosition, wxSize(-1, -1), 0);
-	m_WeekNumber->SetToolTip("Week number in the year");
-	m_WeekNumber->SetForegroundColour(*wxBLUE);
-	m_WeekNumber->SetFont(wxFont(12, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
-	bSizer1->Add(m_WeekNumber, 0, wxALL, 5);
-
 	split_sizer->Add(bSizer1, wxSizerFlags(0).Top());
 
 #define ADD_KEY(display_text, internal_name, key_name) \
@@ -492,34 +469,4 @@ void MainPanel::UpdateCryptoPrices(float eth_buy, float eth_sell, float btc_buy,
 		m_EthPrice->SetLabelText(wxString::Format("ETH: N/A - N/A", eth_buy, eth_sell));
 		m_BtcPrice->SetLabelText(wxString::Format("BTC: N/A - N/A", btc_buy, btc_sell));
 	}
-	UpdateCurrentWeekNumber();
-}
-
-void MainPanel::UpdateWorkingDays()
-{
-	WorkingDays::Get()->Update();
-	m_WorkingDaysSk->SetLabelText(wxString::Format("Working days SK: %d [%d] - (%d)", WorkingDays::Get()->m_WorkingDaysSlovakia, WorkingDays::Get()->m_WorkingDaysSlovakia * 8,
-		WorkingDays::Get()->m_HolidaysSlovakia));
-	m_WorkingDaysSk->SetToolTip(wxString::Format("Holidays:\n%s", WorkingDays::Get()->m_HolidaysStrSlovakia));
-
-	m_WorkingDaysHu->SetLabelText(wxString::Format("Working days HU: %d [%d] - (%d)", WorkingDays::Get()->m_WorkingDaysHungary, WorkingDays::Get()->m_WorkingDaysHungary * 8,
-		WorkingDays::Get()->m_HolidaysHungary));
-	m_WorkingDaysHu->SetToolTip(wxString::Format("Holidays:\n%s", WorkingDays::Get()->m_HolidaysStrHungary));
-
-	m_WorkingDaysAu->SetLabelText(wxString::Format("Working days AU: %d [%d] - (%d)", WorkingDays::Get()->m_WorkingDaysAustria, WorkingDays::Get()->m_WorkingDaysAustria * 8,
-		WorkingDays::Get()->m_HolidaysAustria));
-	m_WorkingDaysAu->SetToolTip(wxString::Format("Holidays:\n%s", WorkingDays::Get()->m_HolidaysStrAustria));
-}
-
-wxString MainPanel::FormatCurrentWeekNumber()
-{
-	boost::gregorian::date current_date(boost::gregorian::day_clock::local_day());
-	int week_number = current_date.week_number();
-	wxString week_str = wxString::Format("Week: %d", week_number);
-	return week_str;
-}
-
-void MainPanel::UpdateCurrentWeekNumber()
-{
-	m_WeekNumber->SetLabelText(FormatCurrentWeekNumber());
 }

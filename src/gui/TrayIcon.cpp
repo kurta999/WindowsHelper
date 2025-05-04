@@ -122,7 +122,7 @@ void TrayIcon::OnReload(wxCommandEvent& WXUNUSED(event))
 	LOG(LogLevel::Verbose, "reload 3");
 	mainFrame->main_panel->UpdateKeybindings();
 	LOG(LogLevel::Verbose, "reload 3-2");
-	mainFrame->main_panel->UpdateWorkingDays();
+	mainFrame->timesheet_panel->UpdateWorkingDays();
 	LOG(LogLevel::Verbose, "reload 4");
 	mainFrame->can_panel->RefreshSubpanels();
 	LOG(LogLevel::Verbose, "reload 6");

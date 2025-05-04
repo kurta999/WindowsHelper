@@ -12,7 +12,6 @@ public:
 	void UpdateKeybindings();
 	void UpdateStatuses();
 	void UpdateCryptoPrices(float eth_buy, float eth_sell, float btc_buy, float btc_sell);
-	void UpdateWorkingDays();
 
 	wxButton* m_RefreshButton = nullptr;
 	wxButton* m_ResetButton = nullptr;
@@ -38,15 +37,9 @@ public:
 	wxSpinCtrl* m_GraphStartHours2 = nullptr;
 	wxStaticText* m_EthPrice = nullptr;
 	wxStaticText* m_BtcPrice = nullptr;
-	wxStaticText* m_WorkingDaysSk = nullptr;
-	wxStaticText* m_WorkingDaysHu = nullptr;
-	wxStaticText* m_WorkingDaysAu = nullptr;
 	wxButton* m_RefreshCrypto = nullptr;
-	wxStaticText* m_WeekNumber = nullptr;
 
 private:
-	void UpdateCurrentWeekNumber();
-	wxString FormatCurrentWeekNumber();
 
 	std::map<std::string, wxStaticBox*> key_map;
 	wxStaticText* m_CorsairDeviceName = nullptr;

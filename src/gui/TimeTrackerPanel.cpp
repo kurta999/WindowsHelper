@@ -284,7 +284,6 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
 
     tracker_grid = new TimeTrackerGrid(this);
 
-    wxBoxSizer* h_sizer = new wxBoxSizer(wxHORIZONTAL);
     wxBoxSizer* v_sizer = new wxBoxSizer(wxHORIZONTAL);
     m_StartButton = new wxButton(this, wxID_ANY, "Start", wxDefaultPosition, wxDefaultSize);
     m_StartButton->SetToolTip("Start working hours calculation)");
@@ -300,12 +299,44 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
 	m_TimeCounter->SetForegroundColour(*wxBLACK);
 	m_TimeCounter->SetToolTip("Elapsed time since the last entry");
     v_sizer->Add(m_TimeCounter);
-    h_sizer->Add(v_sizer);
 
-    //AutoSizeGrid(true);
+    wxBoxSizer* v_sizer_2 = new wxBoxSizer(wxHORIZONTAL);
+    m_WeekNumber = new wxStaticText(this, wxID_ANY, FormatCurrentWeekNumber(), wxDefaultPosition, wxSize(-1, -1), 0);
+    m_WeekNumber->SetToolTip("Week number in the year");
+    m_WeekNumber->SetForegroundColour(*wxBLUE);
+    m_WeekNumber->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
+    v_sizer_2->Add(m_WeekNumber);
+    v_sizer_2->AddSpacer(14);
+
+    m_WorkingDaysSk = new wxStaticText(this, wxID_ANY, "SK", wxDefaultPosition, wxSize(-1, -1), 0);
+    m_WorkingDaysSk->SetToolTip("Working days - Total days [hours] (holidays)");
+    m_WorkingDaysSk->Wrap(-1);
+    m_WorkingDaysSk->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
+    m_WorkingDaysSk->SetForegroundColour(wxColor(232, 9, 210));
+    v_sizer_2->Add(m_WorkingDaysSk);
+    v_sizer_2->AddSpacer(5);
+
+    m_WorkingDaysHu = new wxStaticText(this, wxID_ANY, "HU", wxDefaultPosition, wxSize(-1, -1), 0);
+    m_WorkingDaysHu->SetToolTip("Working days - Total days [hours] (holidays)");
+    m_WorkingDaysHu->Wrap(-1);
+    m_WorkingDaysHu->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
+    m_WorkingDaysHu->SetForegroundColour(wxColor(232, 9, 210));
+    v_sizer_2->Add(m_WorkingDaysHu);
+    v_sizer_2->AddSpacer(5);
+
+    m_WorkingDaysAt = new wxStaticText(this, wxID_ANY, "AT", wxDefaultPosition, wxSize(-1, -1), 0);
+    m_WorkingDaysAt->SetToolTip("Working days - Total days [hours] (holidays)");
+    m_WorkingDaysAt->Wrap(-1);
+    m_WorkingDaysAt->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
+    m_WorkingDaysAt->SetForegroundColour(wxColor(232, 9, 210));
+    v_sizer_2->Add(m_WorkingDaysAt);
+    UpdateWorkingDays();
+
     static_box_grid->Add(tracker_grid->m_grid);
     bSizer1->Add(static_box_grid, wxSizerFlags(0).Top());
-    bSizer1->Add(h_sizer);
+    bSizer1->Add(v_sizer);
+    bSizer1->AddSpacer(20);
+    bSizer1->Add(v_sizer_2);
 
     //m_TimeCounter->Hide();
     SetSizerAndFit(bSizer1);
@@ -473,6 +504,12 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
                 int row = ev.GetRow();
                 std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
 
+                if (lastTimeEntry == tracker_grid->grid_to_entry[row])
+                {
+                    wxMessageDialog(this, "Given entry can't be removed\nStop the worktime counter, then try again!", "Error", wxOK).ShowModal();
+                    return;
+                }
+
 				time_tracker->RemoveEntry(tracker_grid->grid_to_entry[row]);
                 time_tracker->UpdateEntries();
 				RefreshPanel();
@@ -608,6 +645,37 @@ void TimeTrackerPanel::HandleInit()
     tracker_grid->m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_TotalWork, total_work);
 
     AdjustColumns();
+}
+
+void TimeTrackerPanel::UpdateWorkingDays()
+{
+    WorkingDays::Get()->Update();
+    m_WorkingDaysSk->SetLabelText(wxString::Format("SK: %d [%d] - (%d)", WorkingDays::Get()->m_WorkingDaysSlovakia, WorkingDays::Get()->m_WorkingDaysSlovakia * 8,
+        WorkingDays::Get()->m_HolidaysSlovakia));
+    m_WorkingDaysSk->SetToolTip(wxString::Format("Holidays:\n%s", WorkingDays::Get()->m_HolidaysStrSlovakia));
+
+    m_WorkingDaysHu->SetLabelText(wxString::Format("HU: %d [%d] - (%d)", WorkingDays::Get()->m_WorkingDaysHungary, WorkingDays::Get()->m_WorkingDaysHungary * 8,
+        WorkingDays::Get()->m_HolidaysHungary));
+    m_WorkingDaysHu->SetToolTip(wxString::Format("Holidays:\n%s", WorkingDays::Get()->m_HolidaysStrHungary));
+
+    m_WorkingDaysAt->SetLabelText(wxString::Format("AT: %d [%d] - (%d)", WorkingDays::Get()->m_WorkingDaysAustria, WorkingDays::Get()->m_WorkingDaysAustria * 8,
+        WorkingDays::Get()->m_HolidaysAustria));
+    m_WorkingDaysAt->SetToolTip(wxString::Format("Holidays:\n%s", WorkingDays::Get()->m_HolidaysStrAustria));
+
+    UpdateCurrentWeekNumber();
+}
+
+wxString TimeTrackerPanel::FormatCurrentWeekNumber()
+{
+    boost::gregorian::date current_date(boost::gregorian::day_clock::local_day());
+    int week_number = current_date.week_number();
+    wxString week_str = wxString::Format("Week: %d", week_number);
+    return week_str;
+}
+
+void TimeTrackerPanel::UpdateCurrentWeekNumber()
+{
+    m_WeekNumber->SetLabelText(FormatCurrentWeekNumber());
 }
 
 int GetNumberVisibleRows(wxGrid* grid) {  
