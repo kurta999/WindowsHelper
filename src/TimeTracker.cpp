@@ -107,6 +107,8 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
     boost::gregorian::date date(year, month, 1);
     boost::posix_time::ptime month_start(date);
     int offset = CalculateMapDateOffset(month_start);
+    if (m_Entries.empty())
+        return;
     auto it = m_Entries.find(offset);
 
     it->second->serialized_entries.clear();
@@ -183,13 +185,13 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
         boost::gregorian::date current_date; // Initially invalid
         for (auto& entry : it->second->entries)
         {
-            TimeEntrySerialized serialized_entry;
+            bool is_set_date = false;
             boost::gregorian::date entry_date = entry->start.date();
 
             // Set date only if it's different from current date
             if (entry_date != current_date)
             {
-                serialized_entry.date = entry_date;
+                is_set_date = true;
                 current_date = entry_date;
 
 				is_white = !is_white; // Alternate color for each day
@@ -201,20 +203,25 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
 
             is_first = false;
 
-            serialized_entry.start = entry->start.time_of_day();
-            serialized_entry.end = entry->end.time_of_day();
-            serialized_entry.work_duration = entry->end - entry->start;
-            serialized_entry.is_overlap = entry->is_overlap;
-			serialized_entry.is_white = is_white;
-			serialized_entry.entry = entry.get();
+            std::unique_ptr<TimeEntrySerialized> serialized_entry =
+                std::make_unique<TimeEntrySerialized>(entry->start.time_of_day(), entry->end.time_of_day(), entry->end - entry->start, entry.get());
 
-            int day_number = entry_date.day();
-
-            // Only set total hours if we haven't processed this day yet
-            if (processed_days.find(day_number) == processed_days.end() && !entry->is_overlap)
+            if (is_set_date)
             {
-                serialized_entry.total_duration_per_day = day_totals[day_number];
-                it->second->total_worktime += serialized_entry.total_duration_per_day.total_seconds();
+                serialized_entry->date = entry_date;
+            }
+
+			serialized_entry->is_white = is_white;
+            if (serialized_entry->start > serialized_entry->end)
+            {
+                serialized_entry->is_time_bad = true;
+            }
+
+            const int day_number = entry_date.day();
+            if (processed_days.find(day_number) == processed_days.end() && !entry->is_overlap)  // Only set total hours if we haven't processed this day yet
+            {
+                serialized_entry->total_duration_per_day = day_totals[day_number];
+                it->second->total_worktime += serialized_entry->total_duration_per_day.total_seconds();
                 processed_days.insert(day_number);
 
 				//DBG("duration %d: %d:%d:%d\n", day_number, serialized_entry.total_duration_per_day.hours(), serialized_entry.total_duration_per_day.minutes(), serialized_entry.total_duration_per_day.seconds());
@@ -222,7 +229,7 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
             else
             {
                 // Leave total_duration_per_day as default (blank) for other entries
-                serialized_entry.total_duration_per_day = boost::posix_time::time_duration();
+                serialized_entry->total_duration_per_day = boost::posix_time::time_duration();
             }
             /*
 			if (!serialized_entry.date.is_not_a_date())
@@ -233,8 +240,7 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
                 DBG("total hours: %d: %d:%d:%d\n", day_number, serialized_entry.total_duration_per_day.hours(), serialized_entry.total_duration_per_day.minutes(), serialized_entry.total_duration_per_day.seconds());
 			DBG("----\n\n");
             */
-            it->second->serialized_entries[day_number].push_back(
-                std::make_unique<TimeEntrySerialized>(serialized_entry));
+            it->second->serialized_entries[day_number].push_back(std::move(serialized_entry));
         }
     }
 

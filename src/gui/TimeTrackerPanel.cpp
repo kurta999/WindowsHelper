@@ -197,10 +197,14 @@ void TimeTrackerGrid::AddRowSerialized(TimeEntrySerialized* entry)
 	}
 	m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Comment), entry->entry->desc);
 	
-
-    if (!entry->is_overlap)
+    if (!entry->entry->is_overlap)
     {
-        wxColor rowColor = entry->is_white ? wxColor(255, 255, 255) : wxColor(230, 230, 230);
+        wxColor rowColor = entry->is_white ? wxColor(255, 255, 255) : wxColor(230, 230, 230);  /* WHITE -> GRAY */
+        if (entry->is_time_bad)
+        {
+            rowColor = wxColor(242, 121, 7);  /* ORANGE */
+        }
+
         for (int col = 0; col < TimeTrackerCol::TimeTracker_Max; ++col)
         {
             m_grid->SetCellBackgroundColour(cnt, col, rowColor);
@@ -208,7 +212,7 @@ void TimeTrackerGrid::AddRowSerialized(TimeEntrySerialized* entry)
     }
     else
     {
-		wxColor rowColor = wxColor(255, 0, 0);
+		wxColor rowColor = wxColor(255, 0, 0);  /* RED */
 		for (int col = 0; col < TimeTrackerCol::TimeTracker_Max; ++col)
 		{
 			m_grid->SetCellBackgroundColour(cnt, col, rowColor);
@@ -407,8 +411,8 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
                     int hours = std::stoi(end_str.substr(0, colon_pos));
                     int minutes = std::stoi(end_str.substr(colon_pos + 1));
 
-                    // Get the original date from entry->end
-                    const boost::gregorian::date original_date = entry->end.date();
+                    // Get the original date from entry->start
+                    const boost::gregorian::date original_date = entry->start.date();
 
                     // Create a new time_duration (hh:mm:00)
                     boost::posix_time::time_duration new_time(hours, minutes, 0);
@@ -517,6 +521,7 @@ void TimeTrackerPanel::OnKeyDown(wxKeyEvent& evt)
             }
         }
     }
+    evt.Skip();
 }
 
 void TimeTrackerPanel::RefreshPanel()
@@ -555,7 +560,20 @@ void TimeTrackerPanel::HandleElapsedTime()
     if (duration.total_seconds() % 60 == 0)
     {
         std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-        time_tracker->EditEntry(lastTimeEntry, lastTimeEntry->start, boost::posix_time::second_clock::local_time(), lastTimeEntry->desc);
+        auto now_time = boost::posix_time::second_clock::local_time();
+        if (lastTimeEntry->start.date() == now_time.date())
+        {
+            time_tracker->EditEntry(lastTimeEntry, lastTimeEntry->start, boost::posix_time::second_clock::local_time(), lastTimeEntry->desc);
+        }
+        else  /* If it's overlapping to next day, save old one and start a new one */
+        {
+            TimeEntry* time_entry = time_tracker->AddEntry(now_time, now_time, std::format("%s #2", lastTimeEntry->desc));
+            lastTimeEntry = time_entry;
+            lastTimeEntryStart = time_entry->start;
+
+            tracker_grid->AddRow(time_entry);
+        }
+
         time_tracker->UpdateEntries();
         RefreshPanel();
     }

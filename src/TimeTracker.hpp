@@ -21,13 +21,18 @@ public:
     boost::posix_time::ptime end;
     std::string desc;
     int sql_id;
-    bool is_overlap;
+    bool is_overlap{ false };
 };
 
 class TimeEntrySerialized
 {
 public:
+    TimeEntrySerialized(boost::posix_time::time_duration _start, boost::posix_time::time_duration _end, 
+        boost::posix_time::time_duration _work_duration, TimeEntry* _entry) :
+        start(_start), end(_end), work_duration(_work_duration), entry(_entry)
+    {
 
+    }
 
 	boost::gregorian::date date;
 	boost::posix_time::time_duration start;
@@ -37,6 +42,7 @@ public:
 	TimeEntry* entry;
     bool is_overlap{ false };
     bool is_invalid{ false };
+    bool is_time_bad{ false };
     bool is_white{ false };
 };
 
