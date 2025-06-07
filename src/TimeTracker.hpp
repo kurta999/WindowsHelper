@@ -66,6 +66,7 @@ public:
     // !\brief Initialize sensors
     void Init();
 
+    void LoadEntries(int year, int month);
     void LoadEntriesForOneMonth(int year, int month);
     void UpdateEntries();
 
@@ -86,6 +87,15 @@ public:
 
     int CalculateMapDateOffset(boost::posix_time::ptime start);
 
+    void SetActualYearMonth(int year, int month)
+    {
+        m_Year = year;
+        m_Month = month;
+    }
+
+    int m_Year = 0;
+
+    int m_Month = 0;
 private:
 
     void Query_OneMonth(std::unique_ptr<Result>& result, std::any param);
@@ -93,7 +103,6 @@ private:
     void ReorganizeSerializedEntries(std::map<int, std::vector<std::unique_ptr<TimeEntrySerialized>>>& serialized_entries);
 
     std::map<int, std::unique_ptr<MonthlyTimeEntry>> m_Entries;  /* [year + month] = MonthlyTimeEntry */
-
     boost::gregorian::date today;
 
     // !\brief Pointer to database

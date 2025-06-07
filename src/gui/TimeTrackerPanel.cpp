@@ -226,7 +226,8 @@ void TimeTrackerGrid::AddRowSerialized(TimeEntrySerialized* entry)
 void TimeTrackerGrid::ClearRows()
 {
 	m_grid->ClearGrid();
-	m_grid->DeleteRows(0, m_grid->GetNumberRows());
+    if(m_grid->GetNumberRows())
+	    m_grid->DeleteRows(0, m_grid->GetNumberRows());
 	grid_to_entry.clear();
 	cnt = 0;
 }
@@ -284,6 +285,68 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
 
     tracker_grid = new TimeTrackerGrid(this);
 
+    // Month choice
+    wxBoxSizer* v_sizer_0 = new wxBoxSizer(wxHORIZONTAL);
+    wxArrayString months;
+    months.Add("January");
+    months.Add("February");
+    months.Add("March");
+    months.Add("April");
+    months.Add("May");
+    months.Add("June");
+    months.Add("July");
+    months.Add("August");
+    months.Add("September");
+    months.Add("October");
+    months.Add("November");
+    months.Add("December");
+
+    m_WorktimeMonth = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, months);
+    m_WorktimeMonth->SetSelection(0); // Default to January
+    v_sizer_0->Add(m_WorktimeMonth);
+
+    wxArrayString years;
+    years.Add("2023");
+    years.Add("2024");
+    years.Add("2025");
+    m_WorktimeYear = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, years);
+    m_WorktimeYear->SetStringSelection("2024");
+    v_sizer_0->Add(m_WorktimeYear);
+
+    m_RefreshButton = new wxButton(this, wxID_ANY, "Refresh");
+    v_sizer_0->Add(m_RefreshButton);
+    m_RefreshButton->Bind(wxEVT_BUTTON, [=](wxCommandEvent&)
+        {
+            wxString month_str = m_WorktimeMonth->GetStringSelection();
+            wxString year_str = m_WorktimeYear->GetStringSelection();
+
+            long month_int = m_WorktimeMonth->GetSelection() + 1;
+            long year_int = -1;
+
+            bool validMonth = 1;
+            bool validYear = year_str.ToLong(&year_int);
+
+            // Additional optional range checks
+            if (!validMonth || month_int < 0 || month_int > 12) {
+                wxMessageBox("Invalid month selected. Please choose a valid numeric month (1-12).", "Error", wxICON_ERROR);
+                return;
+            }
+
+            if (!validYear || year_int < 1900 || year_int > 2100) {
+                wxMessageBox("Invalid year selected. Please choose a valid year (e.g. 2023).", "Error", wxICON_ERROR);
+                return;
+            }
+
+            std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
+            time_tracker->SetActualYearMonth(year_int, month_int);
+            RefreshPanel();
+            time_tracker->LoadEntries(year_int, month_int);
+            RefreshPanel();
+        });
+
+
+    bSizer1->Add(v_sizer_0);
+
     wxBoxSizer* v_sizer = new wxBoxSizer(wxHORIZONTAL);
     m_StartButton = new wxButton(this, wxID_ANY, "Start", wxDefaultPosition, wxDefaultSize);
     m_StartButton->SetToolTip("Start working hours calculation)");
@@ -337,6 +400,11 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
     bSizer1->Add(v_sizer);
     bSizer1->AddSpacer(20);
     bSizer1->Add(v_sizer_2);
+
+
+    m_WorkingDaysSk->Hide();
+    m_WorkingDaysHu->Hide();
+    m_WorkingDaysAt->Hide();
 
     //m_TimeCounter->Hide();
     SetSizerAndFit(bSizer1);
@@ -623,13 +691,20 @@ void TimeTrackerPanel::HandleInit()
 
     std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
 
-	int offset = time_tracker->CalculateMapDateOffset(boost::posix_time::second_clock::local_time());
+    boost::gregorian::date date(time_tracker->m_Year, time_tracker->m_Month, 1);
+    boost::posix_time::ptime posixt(date);  // time defaults to 00:00:00
+
+	int offset = time_tracker->CalculateMapDateOffset(posixt);
     const auto& entries = time_tracker->GetEntries();
 
 	auto it = entries.find(offset);
 
-	if (it == entries.end())
-		return;
+    if (it == entries.end())
+    {
+        is_inited = true;
+        return;
+    }
+
 	auto& serialized_entries = it->second->serialized_entries;
 	for (auto& entry : serialized_entries)
 	{

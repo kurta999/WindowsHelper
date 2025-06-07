@@ -47,6 +47,9 @@ public:
     wxStaticText* m_WorkingDaysSk = nullptr;
     wxStaticText* m_WorkingDaysHu = nullptr;
     wxStaticText* m_WorkingDaysAt = nullptr;
+    wxChoice* m_WorktimeMonth = nullptr;
+	wxChoice* m_WorktimeYear = nullptr;
+	wxButton* m_RefreshButton = nullptr;
 
     void On10MsTimer();
     void UpdateWorkingDays();

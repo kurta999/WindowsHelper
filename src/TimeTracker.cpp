@@ -28,11 +28,21 @@ void TimeTracker::Init()
     //AddEntry(boost::posix_time::second_clock::local_time(), "fasz");
     
     today = boost::posix_time::second_clock::local_time().date();
-    int current_year = today.year();
-    int current_month = today.month();
+    int current_year = 2025;
+    int current_month = 05;
+    m_Year = current_year;
+    m_Month = current_month;
 
+    m_Entries.clear();
     LoadEntriesForOneMonth(current_year, current_month);
 	SerializeEntriesForOneMonth(current_year, current_month);
+}
+
+void TimeTracker::LoadEntries(int year, int month)
+{
+    m_Entries.clear();
+    LoadEntriesForOneMonth(year, month);
+    SerializeEntriesForOneMonth(year, month);
 }
 
 void TimeTracker::LoadEntriesForOneMonth(int year, int month)
@@ -56,7 +66,7 @@ void TimeTracker::LoadEntriesForOneMonth(int year, int month)
         return;
     }
 
-    db_stream.SendQueryAndFetch(sql, std::bind(&TimeTracker::Query_OneMonth, this, std::placeholders::_1, std::placeholders::_2), 0);
+    db_stream.SendQueryAndFetch(sql, std::bind(&TimeTracker::Query_OneMonth, this, std::placeholders::_1, std::placeholders::_2), std::pair<int, int>(year, month));
 }
 
 void TimeTracker::UpdateEntries()
@@ -277,6 +287,7 @@ comment VARCHAR(256)  NOT NULL);";
     std::unique_ptr<TimeEntry> entry = std::make_unique<TimeEntry>(start, end, comment, sqlid);
 
     int map_key = CalculateMapDateOffset(start);
+	printf("Adding entry with map key: %d\n", map_key);
     auto [it, inserted] = m_Entries.try_emplace(map_key, std::make_unique<MonthlyTimeEntry>());
 
     it->second->entries.push_back(std::move(entry));
@@ -348,25 +359,29 @@ int TimeTracker::CalculateMapDateOffset(boost::posix_time::ptime start)
     return year * 100 + month;  // Format as YYYYMM
 }
 
-void TimeTracker::Query_OneMonth(std::unique_ptr<Result>& result, std::any param)
-{
-    int cols = result->GetColumnCount();
-    while (!m_destructing)
-    {
-        bool is_ok = result->StepNext();
-        if (!is_ok)
-            break;
+void TimeTracker::Query_OneMonth(std::unique_ptr<Result>& result, std::any param)  
+{  
+    int cols = result->GetColumnCount();  
+    while (!m_destructing)  
+    {  
+        bool is_ok = result->StepNext();  
+        if (!is_ok)  
+            break;  
 
-        int id = result->GetColumnInt(0);
-        int start = result->GetColumnInt(1);
-        int end = result->GetColumnInt(2);
-        const uint8_t* desc = result->GetColumnText(3);
+        int id = result->GetColumnInt(0);  
+        int start = result->GetColumnInt(1);  
+        int end = result->GetColumnInt(2);  
+        const uint8_t* desc = result->GetColumnText(3);  
 
-        std::string desc_str;
-        if(desc != NULL)
-			desc_str = std::string((const char*)desc);
-		AddEntry(boost::posix_time::from_time_t(start), boost::posix_time::from_time_t(end), desc_str, id);
-    }
+        std::string desc_str;  
+        if (desc != NULL)  
+            desc_str = std::string((const char*)desc);  
+        AddEntry(boost::posix_time::from_time_t(start), boost::posix_time::from_time_t(end), desc_str, id);  
+    }  
 
-    SerializeEntriesForOneMonth(today.year(), today.month().as_number());
+    // Corrected std::any_cast usage  
+    auto yearmonth = std::any_cast<std::pair<int, int>>(param);  
+    int year = yearmonth.first;  
+    int month = yearmonth.second;  
+    SerializeEntriesForOneMonth(year, month);  
 }
