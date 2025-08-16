@@ -24,6 +24,21 @@ public:
     bool is_overlap{ false };
 };
 
+class TimeGroupEntry
+{
+public:
+    TimeGroupEntry(const std::string& _name, uint32_t _color, int _sql_id) :
+        name(_name), color(_color), sql_id(_sql_id)
+    {
+
+    }
+
+    std::string name;
+    uint32_t color;
+    int sql_id;
+    bool is_overlap{ false };
+};
+
 class TimeEntrySerialized
 {
 public:
@@ -68,6 +83,7 @@ public:
 
     void LoadEntries(int year, int month);
     void LoadEntriesForOneMonth(int year, int month);
+    void LoadGroups();
     void UpdateEntries();
 
     TimeEntry* AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment = "", int sqlid = 0);
@@ -103,6 +119,7 @@ private:
     void ReorganizeSerializedEntries(std::map<int, std::vector<std::unique_ptr<TimeEntrySerialized>>>& serialized_entries);
 
     std::map<int, std::unique_ptr<MonthlyTimeEntry>> m_Entries;  /* [year + month] = MonthlyTimeEntry */
+    std::map<int, std::unique_ptr<TimeGroupEntry>> m_Groups;  /* [year + month] = MonthlyTimeEntry */
     boost::gregorian::date today;
 
     // !\brief Pointer to database

@@ -1,7 +1,5 @@
 #include "pch.hpp"
 
-#include "pch.hpp"
-
 constexpr const char* db_name = "time_db.db";
 
 uint64_t secondsSinceEpoch(const boost::posix_time::ptime& time)
@@ -28,8 +26,8 @@ void TimeTracker::Init()
     //AddEntry(boost::posix_time::second_clock::local_time(), "fasz");
     
     today = boost::posix_time::second_clock::local_time().date();
-    int current_year = 2025;
-    int current_month = 05;
+    int current_year = today.year();
+    int current_month = today.month();
     m_Year = current_year;
     m_Month = current_month;
 
@@ -62,54 +60,36 @@ void TimeTracker::LoadEntriesForOneMonth(int year, int month)
     DBStream db_stream(db_name, m_db);
     if (!db_stream)
     {
-        LOG(LogLevel::Critical, "Failed to open the database for measurements!");
+        LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
         return;
     }
 
     db_stream.SendQueryAndFetch(sql, std::bind(&TimeTracker::Query_OneMonth, this, std::placeholders::_1, std::placeholders::_2), std::pair<int, int>(year, month));
 }
 
-void TimeTracker::UpdateEntries()
+void TimeTracker::LoadGroups()
 {
-    SerializeEntriesForOneMonth(today.year(), today.month());
+    m_Groups.clear();
+    DBStream db_stream(db_name, m_db);
+    if (!db_stream)
+    {
+        LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
+        return;
+    }
+
+    char table_query[] = "CREATE TABLE IF NOT EXISTS time_groups(\
+id integer primary key\
+name VARCHAR(256)  NOT NULL,\
+color   INT NOT NULL,\
+is_paid     INT     NOT NULL);";
+    db_stream.ExecuteQuery(table_query);
+    const std::string query = std::format("INSERT INTO time_groups(name, color, is_paid) VALUES('{}', 0, 1) SELECT '' AS name, 0 AS color, 0 AS is_paid WHERE NOT EXISTS (SELECT 1 FROM time_groups);", "Work");
+    db_stream.ExecuteQuery(query);
 }
 
-void TimeTracker::ReorganizeSerializedEntries(std::map<int, std::vector<std::unique_ptr<TimeEntrySerialized>>>& serialized_entries)
+void TimeTracker::UpdateEntries()
 {
-    return;
-    for (auto& [key, entries] : serialized_entries)
-    {
-        // Step 1: Sort by date (descending), then start time (ascending)
-        std::sort(entries.begin(), entries.end(),
-            [](const std::unique_ptr<TimeEntrySerialized>& a, const std::unique_ptr<TimeEntrySerialized>& b)
-            {
-                if (a->date != b->date)
-                    return a->date > b->date; // Newest date first
-                return a->start < b->start;    // Earlier start time first within the same day
-            });
-
-        // Step 2: Correct the date visibility
-        boost::gregorian::date last_seen_date;
-        bool is_first_entry_for_day = true;
-
-        for (auto& entry : entries)
-        {
-            if (entry->date != last_seen_date)
-            {
-                last_seen_date = entry->date;
-                is_first_entry_for_day = true;
-            }
-
-            if (is_first_entry_for_day)
-            {
-                is_first_entry_for_day = false;
-            }
-            else
-            {
-                entry->date = boost::gregorian::date{};
-            }
-        }
-    }
+    SerializeEntriesForOneMonth(m_Year, m_Month);
 }
 
 void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
@@ -169,7 +149,7 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
                     DBG("  Entry 1: %s - %s\n",
                         boost::posix_time::to_simple_string(entries[i]->start).c_str(),
                         boost::posix_time::to_simple_string(entries[i]->end).c_str());
-                    DBG("  Entry 2: %s - %s\n",
+					DBG("  Entry 2: %s - %s\n",
                         boost::posix_time::to_simple_string(entries[j]->start).c_str(),
                         boost::posix_time::to_simple_string(entries[j]->end).c_str());
                     DBG("----\n");
@@ -253,9 +233,6 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
             it->second->serialized_entries[day_number].push_back(std::move(serialized_entry));
         }
     }
-
-	// Step 3: Reorganize serialized entries
-	//ReorganizeSerializedEntries(it->second->serialized_entries);
 }
 
 TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment, int sqlid)
@@ -263,7 +240,7 @@ TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_ti
     DBStream db_stream(db_name, m_db);
     if (!db_stream)
     {
-        LOG(LogLevel::Critical, "Failed to open the database for measurements!");
+        LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
         return nullptr;
     }
 
@@ -302,7 +279,7 @@ void TimeTracker::EditEntry(TimeEntry* entry, boost::posix_time::ptime start, bo
 	DBStream db_stream(db_name, m_db);
 	if (!db_stream)
 	{
-		LOG(LogLevel::Critical, "Failed to open the database for measurements!");
+		LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
 		return;
 	}
 	std::string query = std::format("UPDATE time_table SET start = {}, end = {}, comment = '{}' WHERE id = {}",
@@ -320,7 +297,7 @@ void TimeTracker::SaveEntry(TimeEntry* entry)
 	DBStream db_stream(db_name, m_db);
 	if (!db_stream)
 	{
-		LOG(LogLevel::Critical, "Failed to open the database for measurements!");
+		LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
 		return;
 	}
     std::string query = std::format("UPDATE time_table SET start = {}, end = {}, comment = '{}' WHERE id = {}",
@@ -335,7 +312,7 @@ void TimeTracker::RemoveEntry(TimeEntry* entry)
 	DBStream db_stream(db_name, m_db);
 	if (!db_stream)
 	{
-		LOG(LogLevel::Critical, "Failed to open the database for measurements!");
+		LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
 		return;
 	}
 	std::string query = std::format("DELETE FROM time_table WHERE id = {}", entry->sql_id);

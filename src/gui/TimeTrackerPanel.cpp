@@ -344,6 +344,9 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
             RefreshPanel();
         });
 
+    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
+    m_WorktimeMonth->SetSelection(time_tracker->m_Month - 1);
+    m_WorktimeYear->SetSelection(time_tracker->m_Year - 2023);
 
     bSizer1->Add(v_sizer_0);
 
@@ -662,7 +665,8 @@ void TimeTrackerPanel::HandleElapsedTime()
         m_TimeCounter->SetLabel(formattedTime);
     }
 
-    if (duration.total_seconds() % 60 == 0)
+
+    if (duration.total_seconds() % 60 == 0 && !tracker_grid->m_grid->IsCellEditControlEnabled())
     {
         std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
         auto now_time = boost::posix_time::second_clock::local_time();
