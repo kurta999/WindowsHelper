@@ -30,6 +30,7 @@ void Settings::LoadFile()
                 utils::ini::ReadValueIfexists(opt_section, "UsePerApplicationMacros", CustomMacro::Get()->use_per_app_macro);
                 utils::ini::ReadValueIfexists(opt_section, "UseAdvancedKeyBinding", CustomMacro::Get()->advanced_key_binding);
                 utils::ini::ReadValueIfexists(opt_section, "BringToForegroundKey", CustomMacro::Get()->bring_to_foreground_key);
+                utils::ini::ReadValueIfexists(opt_section, "ScriptLauncherKey", ScriptLauncher::Get()->launcher_key);
             }
         }
 
@@ -246,6 +247,8 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     out << "\n";
     out << "# If set to valid key, pressing this key will bring this application to foreground or minimize it to the tray\n";
     out << "BringToForegroundKey = " << CustomMacro::Get()->bring_to_foreground_key << "\n";
+    out << "# Key to launch (.py, .js) scripts from file explorer\n";
+    out << "ScriptLauncherKey = " << ScriptLauncher::Get()->launcher_key << "\n";
     out << "\n";
 
     if(!write_default_macros)  /* True if settings.ini file doesn't exists - write a few macro lines here as example */

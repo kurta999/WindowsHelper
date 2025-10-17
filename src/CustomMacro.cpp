@@ -564,6 +564,11 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
 		LOG(LogLevel::Warning, "Key \"{}\" is already assigned to AntiLock!", key_code);
 		return;
 	}
+	if (ScriptLauncher::Get()->launcher_key == key_code)
+	{
+		LOG(LogLevel::Warning, "Key \"{}\" is already assigned to Script launcher!", key_code);
+		return;
+	}
 
     size_t pos = 1;
     while(pos < str.length() - 1)
@@ -888,6 +893,12 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
 	if (AntiLock::Get()->is_enabled && AntiLock::Get()->toggle_key == pressed_keys)
 	{
 		AntiLock::Get()->Toggle();
+		return;
+	}
+
+	if (ScriptLauncher::Get()->launcher_key == pressed_keys)
+	{
+        ScriptLauncher::Get()->Execute();
 		return;
 	}
 

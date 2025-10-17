@@ -332,6 +332,11 @@ void MainPanel::UpdateKeybindings()
 	{
 		MarkFunctionalKey(it->second, "WORK_START");
 	}
+	it = key_map.find(ScriptLauncher::Get()->launcher_key);
+	if (it != key_map.end())
+	{
+		MarkFunctionalKey(it->second, "SCRIPT");
+	}
 
 	if(CorsairHid::Get()->GetDeviceType() == CorsairDeviceType::NONE)
 	{

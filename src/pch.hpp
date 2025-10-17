@@ -84,6 +84,7 @@ namespace std
 #include "Alarms.hpp"
 #include "WorkingDays.hpp"
 #include "TimeTracker.hpp"
+#include "ScriptLauncher.hpp"
 #include "Utils.hpp"
 
 #include <wx/aui/aui.h>

@@ -445,6 +445,7 @@
     <ClInclude Include="src\CryptoPrice.hpp" />
     <ClInclude Include="src\commitid.h" />
     <ClInclude Include="src\gui\TimeTrackerPanel.hpp" />
+    <ClInclude Include="src\ScriptLauncher.hpp" />
     <ClInclude Include="src\TimeTracker.hpp" />
     <ClInclude Include="src\WindowsHelper.hpp" />
     <ClInclude Include="src\CustomMacro.hpp" />
@@ -616,6 +617,7 @@
     <ClCompile Include="src\CorsairHid.cpp" />
     <ClCompile Include="src\CryptoPrice.cpp" />
     <ClCompile Include="src\gui\TimeTrackerPanel.cpp" />
+    <ClCompile Include="src\ScriptLauncher.cpp" />
     <ClCompile Include="src\TimeTracker.cpp" />
     <ClCompile Include="src\WindowsHelper.cpp" />
     <ClCompile Include="src\CustomMacro.cpp" />
