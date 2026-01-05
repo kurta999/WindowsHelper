@@ -306,9 +306,13 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
     v_sizer_0->Add(m_WorktimeMonth);
 
     wxArrayString years;
-    years.Add("2023");
-    years.Add("2024");
-    years.Add("2025");
+    {
+        int currentYear = boost::gregorian::day_clock::local_day().year();
+        for (int y = 2023; y <= currentYear; ++y)
+        {
+            years.Add(wxString::Format("%d", y));
+        }
+    }
     m_WorktimeYear = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, years);
     m_WorktimeYear->SetStringSelection("2024");
     v_sizer_0->Add(m_WorktimeYear);
