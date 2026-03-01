@@ -69,6 +69,8 @@ void TimeTracker::LoadEntriesForOneMonth(int year, int month)
 
 void TimeTracker::LoadGroups()
 {
+    return;
+
     m_Groups.clear();
     DBStream db_stream(db_name, m_db);
     if (!db_stream)

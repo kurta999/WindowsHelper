@@ -12,6 +12,8 @@ void AntiLock::LoadExclusions(const std::string& input)
             LOG(LogLevel::Notification, "AntiLock exclusion: {}", i);
         }
     }
+    is_suspended = true;
+    LOG(LogLevel::Normal, "AntiLock suspended");
 }
 
 const std::string AntiLock::SaveExclusions() const
