@@ -161,6 +161,7 @@ namespace std
 #include <powrprof.h>
 #include <tlhelp32.h>
 #include "Wtsapi32.h"
+#include <wlanapi.h>
 #endif
 
 #include <any>

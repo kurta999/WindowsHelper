@@ -53,6 +53,8 @@ public:
 	// !\brief Toggle key
 	std::string toggle_key = "G15";
 
+    std::string binded_wifi = "N/A";
+
     // !\brief Is screen saver enabled
     bool is_screensaver = false;
 

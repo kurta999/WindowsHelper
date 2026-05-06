@@ -154,6 +154,7 @@ void Settings::LoadFile()
             AntiLock::Get()->toggle_key = pt.get_child("AntiLock").find("ToggleKey")->second.data();
             AntiLock::Get()->is_screensaver = utils::stob(pt.get_child("AntiLock").find("StartScreenSaver")->second.data());
             AntiLock::Get()->LoadExclusions(pt.get_child("AntiLock").find("Exclusions")->second.data());
+            AntiLock::Get()->binded_wifi = pt.get_child("AntiLock").find("BindToWifi")->second.data();
         }
 
         TerminalHotkey::Get()->is_enabled = utils::stob(pt.get_child("TerminalHotkey").find("Enable")->second.data());
@@ -372,6 +373,7 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
 	out << "ToggleKey = " << AntiLock::Get()->toggle_key << "\n";
     out << "StartScreenSaver = " << AntiLock::Get()->is_screensaver << "\n";
     out << "Exclusions = " << AntiLock::Get()->SaveExclusions() << '\n';
+    out << "BindToWifi = " << AntiLock::Get()->binded_wifi << '\n';
     out << "\n";
     out << "[TerminalHotkey]\n";
     out << "Enable = " << TerminalHotkey::Get()->is_enabled << "\n";

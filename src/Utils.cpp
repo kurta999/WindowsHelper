@@ -673,4 +673,65 @@ namespace utils
 		return std::make_pair(hours, decimalMinutes);
 	}
 
+	const std::string GetCurrentWifiSSID()
+	{
+		HANDLE hClient = NULL;
+		DWORD dwMaxClient = 2;
+		DWORD dwCurVersion = 0;
+
+		DWORD result = WlanOpenHandle(dwMaxClient, NULL, &dwCurVersion, &hClient);
+		if (result != ERROR_SUCCESS)
+			return "";
+
+		PWLAN_INTERFACE_INFO_LIST pIfList = NULL;
+
+		result = WlanEnumInterfaces(hClient, NULL, &pIfList);
+		if (result != ERROR_SUCCESS || pIfList == NULL)
+		{
+			WlanCloseHandle(hClient, NULL);
+			return "";
+		}
+
+		std::string ssid = "";
+
+		for (DWORD i = 0; i < pIfList->dwNumberOfItems; i++)
+		{
+			PWLAN_INTERFACE_INFO pIfInfo = &pIfList->InterfaceInfo[i];
+
+			PWLAN_CONNECTION_ATTRIBUTES pConnectInfo = NULL;
+			DWORD dataSize = 0;
+
+			WLAN_OPCODE_VALUE_TYPE opCode = wlan_opcode_value_type_invalid;
+
+			result = WlanQueryInterface(
+				hClient,
+				&pIfInfo->InterfaceGuid,
+				wlan_intf_opcode_current_connection,
+				NULL,
+				&dataSize,
+				(PVOID*)&pConnectInfo,
+				&opCode
+			);
+
+			if (result == ERROR_SUCCESS && pConnectInfo != NULL)
+			{
+				if (pConnectInfo->isState == wlan_interface_state_connected)
+				{
+					DOT11_SSID dot11Ssid = pConnectInfo->wlanAssociationAttributes.dot11Ssid;
+
+					ssid.assign(reinterpret_cast<const char*>(dot11Ssid.ucSSID),
+						dot11Ssid.uSSIDLength);
+				}
+
+				WlanFreeMemory(pConnectInfo);
+			}
+		}
+
+		if (pIfList)
+			WlanFreeMemory(pIfList);
+
+		WlanCloseHandle(hClient, NULL);
+
+		return ssid;
+	}
 }

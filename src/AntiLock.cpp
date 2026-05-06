@@ -1,5 +1,7 @@
 #include "pch.hpp"
 
+#pragma comment(lib, "wlanapi.lib")
+
 void AntiLock::LoadExclusions(const std::string& input)
 {
     if(!input.empty())
@@ -14,6 +16,9 @@ void AntiLock::LoadExclusions(const std::string& input)
     }
     is_suspended = true;
     LOG(LogLevel::Normal, "AntiLock suspended");
+
+    const std::string wifi_name = utils::GetCurrentWifiSSID();
+    LOG(LogLevel::Normal, "WiFi SSID: {}", wifi_name);
 }
 
 const std::string AntiLock::SaveExclusions() const
@@ -118,6 +123,16 @@ void AntiLock::SimulateUserActivity()
 #ifdef _WIN32
     if(is_suspended)
         return;
+
+    const std::string wifi_name = utils::GetCurrentWifiSSID();
+    if (!binded_wifi.empty() && binded_wifi != "N/A")
+    {
+        if (wifi_name != binded_wifi)
+        {
+            LOG(LogLevel::Normal, "Current WiFi '{}' does not match the binded WiFi '{}'", wifi_name, binded_wifi);
+            return;
+        }
+    }
 
     std::string log_string = "AntiLock executed: ";
     if (m_Modes & e_ANTILOCK_MOUSE)
