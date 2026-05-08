@@ -63,8 +63,7 @@ void TimeTracker::LoadEntriesForOneMonth(int year, int month)
     }
 
     db_stream.SendQueryAndFetch(sql,
-        [this](std::unique_ptr<Result>& result, std::any param) { Query_OneMonth(result, param); },
-        std::pair<int, int>(year, month));
+        [this, year, month](std::unique_ptr<Result>& result) { Query_OneMonth(result, year, month); });
 }
 
 void TimeTracker::LoadGroups()
@@ -273,7 +272,7 @@ int TimeTracker::CalculateMapDateOffset(const boost::posix_time::ptime& start)
     return date.year() * 100 + date.month();
 }
 
-void TimeTracker::Query_OneMonth(std::unique_ptr<Result>& result, std::any param)
+void TimeTracker::Query_OneMonth(std::unique_ptr<Result>& result, int year, int month)
 {
     while (!m_destructing)
     {
@@ -287,6 +286,5 @@ void TimeTracker::Query_OneMonth(std::unique_ptr<Result>& result, std::any param
         AddEntry(boost::posix_time::from_time_t(start), boost::posix_time::from_time_t(end), desc_str, id);
     }
 
-    auto [year, month] = std::any_cast<std::pair<int, int>>(param);
     SerializeEntriesForOneMonth(year, month);
 }

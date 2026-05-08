@@ -2,7 +2,6 @@
 
 #include "interface/IDatabase.hpp"
 
-#include <any>
 #include <atomic>
 #include <chrono>
 #include <future>
@@ -38,8 +37,8 @@ public:
 private:
     void DoGenerate();
 
-    void QueryLatest(std::unique_ptr<Result>& result, std::any param);
-    void QueryMeasFromPast(std::unique_ptr<Result>& result, std::any param);
+    void QueryLatest(std::unique_ptr<Result>& result);
+    void QueryMeasFromPast(std::unique_ptr<Result>& result, std::vector<std::unique_ptr<Measurement>>* out);
 
     // Shared row-to-Measurement mapping; base is the column offset (2 for Latest, 0 for MeasFromPast).
     static Measurement ParseRow(Result& result, int base);

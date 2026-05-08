@@ -1,8 +1,6 @@
 #pragma once
 
 #include <string>
-#include <functional>
-#include <any>
 
 #include <sqlite3.h>
 
@@ -41,7 +39,7 @@ public:
     [[nodiscard]] bool Close() override;
     void ExecuteQuery(const std::string& query) override;
     [[nodiscard]] int ExecuteQueryAndGetLastId(const std::string& query) override;
-    void SendQueryAndFetch(const std::string& query, DbFetchCallback callback, const std::any& params) override;
+    void SendQueryAndFetch(const std::string& query, DbFetchCallback callback) override;
 
 private:
     sqlite3* m_db = nullptr;
@@ -59,7 +57,7 @@ public:
     [[nodiscard]] explicit operator bool() const;
     void ExecuteQuery(const std::string& query);
     [[nodiscard]] int ExecuteQueryAndGetLastId(const std::string& query);
-    void SendQueryAndFetch(const std::string& query, DbFetchCallback callback, const std::any& params);
+    void SendQueryAndFetch(const std::string& query, DbFetchCallback callback);
 
 private:
     IDatabase& m_db;

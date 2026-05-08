@@ -58,7 +58,7 @@ public:
     IKey(const IKey&) {}
     virtual ~IKey() = default;
 
-    virtual IKey* Clone() = 0;
+    virtual std::unique_ptr<IKey> Clone() = 0;
     virtual void Execute() = 0;
     virtual std::string GenerateText(bool is_ini_format) = 0;
     virtual const char* GetName() = 0;
@@ -70,7 +70,7 @@ public:
     KeyText(std::string&& keys) { seq = std::move(keys); }
     KeyText(const KeyText& from) { seq = from.seq; }
     virtual ~KeyText() = default;
-    KeyText* Clone() override { return new KeyText(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<KeyText>(*this); }
     void Execute() override;
     std::string GenerateText(bool is_ini_format) override;
     const char* GetName() override { return name; }
@@ -95,7 +95,7 @@ public:
     KeyCombination(std::string&& str);
     KeyCombination(const KeyCombination& from) { seq = from.seq; }
     virtual ~KeyCombination() = default;
-    KeyCombination* Clone() override { return new KeyCombination(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<KeyCombination>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;
@@ -124,7 +124,7 @@ public:
     KeyDelay(std::string&& str);
     KeyDelay(const KeyDelay& from) { delay = from.delay; }
     virtual ~KeyDelay() = default;
-    KeyDelay* Clone() override { return new KeyDelay(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<KeyDelay>(*this); }
 
     void Execute() override;
     std::string GenerateText(bool is_ini_format) override;
@@ -145,7 +145,7 @@ public:
     MouseMovement(const MouseMovement& from) { m_pos = from.m_pos; }
     MouseMovement(std::string&& str);
     virtual ~MouseMovement() = default;
-    MouseMovement* Clone() override { return new MouseMovement(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<MouseMovement>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;
@@ -168,7 +168,7 @@ public:
     MouseInterpolate(const MouseInterpolate& from) { m_pos = from.m_pos; }
     MouseInterpolate(std::string&& str);
     virtual ~MouseInterpolate() = default;
-    MouseInterpolate* Clone() override { return new MouseInterpolate(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<MouseInterpolate>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;
@@ -191,7 +191,7 @@ public:
     MousePress(const MousePress& from) { key = from.key; }
     MousePress(std::string&& str);
     virtual ~MousePress() = default;
-    MousePress* Clone() override { return new MousePress(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<MousePress>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;
@@ -215,7 +215,7 @@ public:
     MouseRelease(const MouseRelease& from) { key = from.key; }
     MouseRelease(std::string&& str);
     virtual ~MouseRelease() = default;
-    MouseRelease* Clone() override { return new MouseRelease(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<MouseRelease>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;
@@ -239,7 +239,7 @@ public:
     MouseClick(const MouseClick& from) { key = from.key; }
     MouseClick(std::string&& str);
     virtual ~MouseClick() = default;
-    MouseClick* Clone() override { return new MouseClick(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<MouseClick>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;
@@ -264,7 +264,7 @@ public:
     /*BashCommand(const std::string&& str) : cmd(str)
     {}*/
     virtual ~BashCommand() = default;
-    BashCommand* Clone() override { return new BashCommand(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<BashCommand>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;
@@ -288,7 +288,7 @@ public:
     /*CommandExecute(const std::string&& str) : cmd(str)
     {}*/
     virtual ~CommandExecute() = default;
-    CommandExecute* Clone() override { return new CommandExecute(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<CommandExecute>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;
@@ -312,7 +312,7 @@ public:
     /*CommandXml(const std::string&& str) : cmd(str)
     {}*/
     virtual ~CommandXml() = default;
-    CommandXml* Clone() override { return new CommandXml(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<CommandXml>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;
@@ -335,7 +335,7 @@ public:
     KeyBringAppToForeground(const KeyBringAppToForeground& from) { title = from.title; app = from.app; }
     KeyBringAppToForeground(std::string&& str);
     virtual ~KeyBringAppToForeground() = default;
-    KeyBringAppToForeground* Clone() override { return new KeyBringAppToForeground(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<KeyBringAppToForeground>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;
@@ -363,7 +363,7 @@ public:
     //KeyFindImageOnScreen(const KeyFindImageOnScreen& from) { title = from.title; app = from.app; }
     KeyFindImageOnScreen(std::string&& str);
     virtual ~KeyFindImageOnScreen() = default;
-    KeyFindImageOnScreen* Clone() override { return new KeyFindImageOnScreen(*this); }
+    std::unique_ptr<IKey> Clone() override { return std::make_unique<KeyFindImageOnScreen>(*this); }
     void Execute() override;
 
     std::string GenerateText(bool is_ini_format) override;

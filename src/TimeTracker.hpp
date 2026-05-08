@@ -116,7 +116,7 @@ private:
     int m_Year = 0;
     int m_Month = 0;
 
-    void Query_OneMonth(std::unique_ptr<Result>& result, std::any param);
+    void Query_OneMonth(std::unique_ptr<Result>& result, int year, int month);
     void SerializeEntriesForOneMonth(int year, int month);
 
     std::map<int, std::unique_ptr<MonthlyTimeEntry>> m_Entries;  /* [YYYYMM] = MonthlyTimeEntry */

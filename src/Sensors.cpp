@@ -136,46 +136,21 @@ void Sensors::UpdateDatabaseIfNeeded()
         DatabaseLogic::Get()->GenerateGraphs();
 }
 
-// ---------------------------------------------------------------------------
-// GUI update — calls observer if wired, otherwise falls back to direct access.
-// TODO: make MainPanel implement ISensorObserver and call SetObserver() at startup,
-//       then remove the direct-access fallback below.
-// ---------------------------------------------------------------------------
+void Sensors::AddObserver(ISensorObserver* observer)
+{
+    if(observer && std::find(m_observers.begin(), m_observers.end(), observer) == m_observers.end())
+        m_observers.push_back(observer);
+}
+
+void Sensors::RemoveObserver(ISensorObserver* observer)
+{
+    m_observers.erase(std::remove(m_observers.begin(), m_observers.end(), observer), m_observers.end());
+}
 
 void Sensors::UpdateGui(const Measurement& meas)
 {
-    if(m_observer)
-    {
-        m_observer->OnMeasurementUpdated(meas, m_recvCount);
-        return;
-    }
-
-    MyFrame* frame = static_cast<MyFrame*>(wxGetApp().GetTopWindow());
-    if(!wxGetApp().is_init_finished || !frame || !frame->main_panel) return;
-
-    frame->main_panel->m_textTemp->SetLabelText(wxString::Format(wxT("Temperature: %.1f"), meas.temp));
-    frame->main_panel->m_textHum->SetLabelText(wxString::Format(wxT("Humidity: %.1f"), meas.hum));
-    frame->main_panel->m_textCO2->SetLabelText(wxString::Format(wxT("CO2: %i"), meas.co2));
-    frame->main_panel->m_textVOC->SetLabelText(
-        std::format("IAQ: {:.1f}, Gas: {:.1f}%", meas.voc, BsecHandler::Get()->GetGasPercentage()));
-    frame->main_panel->m_textCO->SetLabelText(wxString::Format(wxT("CO: %i"), meas.co));
-    frame->main_panel->m_textPM25->SetLabelText(wxString::Format(wxT("PM2.5: %i"), meas.pm25));
-    frame->main_panel->m_textPM10->SetLabelText(wxString::Format(wxT("PM10: %i"), meas.pm10));
-    frame->main_panel->m_textPressure->SetLabelText(wxString::Format(wxT("Pressure: %.1f"), meas.pressure));
-    frame->main_panel->m_textR->SetLabelText(wxString::Format(wxT("R: %.1f"), meas.r));
-    frame->main_panel->m_textG->SetLabelText(wxString::Format(wxT("G: %.1f"), meas.g));
-    frame->main_panel->m_textB->SetLabelText(wxString::Format(wxT("B: %.1f"), meas.b));
-    frame->main_panel->m_textLux->SetLabelText(wxString::Format(wxT("Lux: %i"), meas.lux));
-    frame->main_panel->m_textCCT->SetLabelText(wxString::Format(wxT("CCT: %i"), meas.cct));
-    frame->main_panel->m_textUV->SetLabelText(wxString::Format(wxT("UV: %i"), meas.uv));
-
-    const auto now = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
-    frame->main_panel->m_textTime->SetLabelText(
-        wxString(std::format("{:%Y.%m.%d %H:%M:%OS} - {}", now, m_recvCount)));
-    frame->SetIconTooltip(wxString::Format(
-        wxT("T: %.1f, H: %.1f, CO2: %d, IAQ: %.1f, CO: %d, PM2.5: %d, PM10: %d, Pressure: %.1f, Lux: %d, CCT: %d, UV: %d"),
-        meas.temp, meas.hum, meas.co2, meas.voc, meas.co, meas.pm25, meas.pm10,
-        meas.pressure, meas.lux, meas.cct, meas.uv));
+    for(auto* obs : m_observers)
+        obs->OnMeasurementUpdated(meas, m_recvCount);
 }
 
 void Sensors::ResetMeasurements()

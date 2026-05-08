@@ -467,7 +467,10 @@ MyFrame::MyFrame(const wxString& title)
 
 	UsedPages used_pages = Settings::Get()->used_pages;
 	if(used_pages.main)
+	{
 		main_panel = new MainPanel(this);
+		Sensors::Get()->AddObserver(main_panel);
+	}
 	if(used_pages.escaper)
 		escape_panel = new EscaperPanel(this);
 	if(used_pages.debug)

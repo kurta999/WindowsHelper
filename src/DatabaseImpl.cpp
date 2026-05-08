@@ -80,13 +80,13 @@ int Sqlite3Database::ExecuteQueryAndGetLastId(const std::string& query)
     return static_cast<int>(sqlite3_last_insert_rowid(m_db));
 }
 
-void Sqlite3Database::SendQueryAndFetch(const std::string& query, DbFetchCallback callback, const std::any& params)
+void Sqlite3Database::SendQueryAndFetch(const std::string& query, DbFetchCallback callback)
 {
     sqlite3_stmt* stmt = nullptr;
     if(sqlite3_prepare_v2(m_db, query.c_str(), -1, &stmt, nullptr) == SQLITE_OK)
     {
         auto res = std::make_unique<Result>(stmt);
-        callback(res, params);
+        callback(res);
     }
 }
 
@@ -120,7 +120,7 @@ int DBStream::ExecuteQueryAndGetLastId(const std::string& query)
     return m_db.ExecuteQueryAndGetLastId(query);
 }
 
-void DBStream::SendQueryAndFetch(const std::string& query, DbFetchCallback callback, const std::any& params)
+void DBStream::SendQueryAndFetch(const std::string& query, DbFetchCallback callback)
 {
-    m_db.SendQueryAndFetch(query, callback, params);
+    m_db.SendQueryAndFetch(query, callback);
 }

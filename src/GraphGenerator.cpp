@@ -74,18 +74,17 @@ Measurement GraphGenerator::ParseRow(Result& result, int base)
     );
 }
 
-void GraphGenerator::QueryLatest(std::unique_ptr<Result>& result, std::any /*param*/)
+void GraphGenerator::QueryLatest(std::unique_ptr<Result>& result)
 {
     // Latest query columns: rowid(0), sensor_id(1), then measurement data starting at col 2.
     while(!m_destructing && result->StepNext())
         Sensors::Get()->AddMeasurement(std::make_unique<Measurement>(ParseRow(*result, 2)));
 }
 
-void GraphGenerator::QueryMeasFromPast(std::unique_ptr<Result>& result, std::any param)
+void GraphGenerator::QueryMeasFromPast(std::unique_ptr<Result>& result, std::vector<std::unique_ptr<Measurement>>* out)
 {
-    auto* vec = std::any_cast<std::vector<std::unique_ptr<Measurement>>*>(param);
     while(!m_destructing && result->StepNext())
-        vec->push_back(std::make_unique<Measurement>(ParseRow(*result, 0)));
+        out->push_back(std::make_unique<Measurement>(ParseRow(*result, 0)));
 }
 
 void GraphGenerator::DoGenerate()
@@ -105,21 +104,20 @@ void GraphGenerator::DoGenerate()
     for(auto& v : sensors->last_day)  v.clear();
     for(auto& v : sensors->last_week) v.clear();
 
-    const auto bind = [this](void (GraphGenerator::*fn)(std::unique_ptr<Result>&, std::any)) {
-        return std::bind(fn, this, std::placeholders::_1, std::placeholders::_2);
-    };
-
     stream.SendQueryAndFetch(
         std::format("SELECT * FROM(SELECT rowid, sensor_id, temp, hum, co2, voc, co, pm25, pm10, "
                     "pressure, r, g, b, lux, cct, uv, strftime('%H:%M:%S', time, 'unixepoch') as date_time "
                     "FROM data ORDER BY rowid DESC LIMIT {}) ORDER BY rowid ASC", resolution),
-        bind(&GraphGenerator::QueryLatest), 0);
+        [this](std::unique_ptr<Result>& r) { QueryLatest(r); });
 
     // avg/max/min for the day window (3 passes into last_day[0..2])
     const std::string_view agg_cols[] = { "AVG", "MAX", "MIN" };
     for(int i = 0; i < 3; ++i)
     {
         const auto& agg = agg_cols[i];
+        auto* day_dest  = &sensors->last_day[i];
+        auto* week_dest = &sensors->last_week[i];
+
         stream.SendQueryAndFetch(
             std::format("SELECT {0}(temp), {0}(hum), {0}(co2), {0}(voc), {0}(co), {0}(pm25), {0}(pm10), "
                         "{0}(pressure), {0}(r), {0}(g), {0}(b), {0}(lux), {0}(cct), {0}(uv), "
@@ -127,7 +125,7 @@ void GraphGenerator::DoGenerate()
                         "FROM (SELECT *, NTILE({1}) OVER (ORDER BY time) grp FROM data "
                         "WHERE time > (strftime('%s', 'now') - {2})) GROUP BY grp",
                         agg, resolution, m_hours_1 * 3600),
-            bind(&GraphGenerator::QueryMeasFromPast), &sensors->last_day[i]);
+            [this, day_dest](std::unique_ptr<Result>& r) { QueryMeasFromPast(r, day_dest); });
 
         stream.SendQueryAndFetch(
             std::format("SELECT {0}(temp), {0}(hum), {0}(co2), {0}(voc), {0}(co), {0}(pm25), {0}(pm10), "
@@ -136,7 +134,7 @@ void GraphGenerator::DoGenerate()
                         "FROM (SELECT *, NTILE({1}) OVER (ORDER BY time) grp FROM data "
                         "WHERE time > (strftime('%s', 'now') - {2})) GROUP BY grp",
                         agg, resolution, m_hours_2 * 3600),
-            bind(&GraphGenerator::QueryMeasFromPast), &sensors->last_week[i]);
+            [this, week_dest](std::unique_ptr<Result>& r) { QueryMeasFromPast(r, week_dest); });
     }
 
     sensors->WriteGraphs();

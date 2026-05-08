@@ -73,9 +73,8 @@ class Sensors : public CSingleton<Sensors>
 public:
     void Init();
 
-    // Wire up an observer to receive live measurement updates (e.g. main panel).
-    // Pass nullptr to detach.
-    void SetObserver(ISensorObserver* observer) { m_observer = observer; }
+    void AddObserver(ISensorObserver* observer);
+    void RemoveObserver(ISensorObserver* observer);
 
     // Entry point for raw incoming TCP data; parses, accumulates, and forwards.
     void HandleAndForwardIncomingMeasurements(const char* data, size_t len, const char* from_ip);
@@ -143,7 +142,7 @@ private:
                     const char* name, size_t offset);
 
     // --- state ---
-    ISensorObserver*                       m_observer = nullptr;
+    std::vector<ISensorObserver*>          m_observers;
     std::unique_ptr<Measurement>           m_currMeas;
     std::chrono::steady_clock::time_point  m_integrationStart;
     std::deque<std::unique_ptr<Measurement>> m_last_meas;
