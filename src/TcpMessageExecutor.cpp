@@ -40,7 +40,7 @@ void TcpMessageExecutor::SetCurrentSession(SharedSession session, size_t len)
 
 TcpMessageReturn TcpMessageExecutor::HandleAirQualityData(std::any param)
 {
-	Sensors::Get()->HandleAndForwardIncommingMeasurements(m_recv_data, m_len, m_session->sessionAddress.c_str());
+	Sensors::Get()->HandleAndForwardIncomingMeasurements(m_recv_data, m_len, m_session->sessionAddress.c_str());
 	return std::make_tuple(true, true, "");
 }
 

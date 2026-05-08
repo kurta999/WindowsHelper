@@ -753,7 +753,7 @@ void CustomMacro::ProcessReceivedData(const char* data, unsigned int len)
 {
     if(!strncmp(data, "MEAS_DATA", 9))
     {
-        Sensors::Get()->HandleAndForwardIncommingMeasurements(data, len, "SERIAL");
+        Sensors::Get()->HandleAndForwardIncomingMeasurements(data, len, "SERIAL");
         return;
     }
 

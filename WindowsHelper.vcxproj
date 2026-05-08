@@ -616,8 +616,11 @@
     <ClCompile Include="src\CmdExecutor.cpp" />
     <ClCompile Include="src\CorsairHid.cpp" />
     <ClCompile Include="src\CryptoPrice.cpp" />
+    <ClCompile Include="src\GraphGenerator.cpp" />
     <ClCompile Include="src\gui\TimeTrackerPanel.cpp" />
+    <ClCompile Include="src\MeasurementRepository.cpp" />
     <ClCompile Include="src\ScriptLauncher.cpp" />
+    <ClCompile Include="src\SensorDataParser.cpp" />
     <ClCompile Include="src\TimeTracker.cpp" />
     <ClCompile Include="src\WindowsHelper.cpp" />
     <ClCompile Include="src\CustomMacro.cpp" />
