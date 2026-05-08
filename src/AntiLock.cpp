@@ -6,13 +6,9 @@ void AntiLock::LoadExclusions(const std::string& input)
 {
     if(!input.empty())
     {
-        std::vector<std::string> ignore_list;
-        boost::split(ignore_list, input, [](char input) { return input == '|'; }, boost::algorithm::token_compress_on);
-        AntiLock::Get()->exclusions = std::move(ignore_list);
-        for(auto& i : AntiLock::Get()->exclusions)
-        {
-            LOG(LogLevel::Notification, "AntiLock exclusion: {}", i);
-        }
+        boost::split(exclusions, input, [](char c) { return c == '|'; }, boost::algorithm::token_compress_on);
+        for(const auto& excl : exclusions)
+            LOG(LogLevel::Notification, "AntiLock exclusion: {}", excl);
     }
     is_suspended = true;
     LOG(LogLevel::Normal, "AntiLock suspended");
@@ -21,44 +17,36 @@ void AntiLock::LoadExclusions(const std::string& input)
     LOG(LogLevel::Normal, "WiFi SSID: {}", wifi_name);
 }
 
-const std::string AntiLock::SaveExclusions() const
+std::string AntiLock::SaveExclusions() const
 {
-    std::string exclusions;
-    for(auto& x : AntiLock::Get()->exclusions)
+    std::string result;
+    for(const auto& x : exclusions)
     {
-        exclusions += x + '|';
+        if(!result.empty()) result += '|';
+        result += x;
     }
-    if(!exclusions.empty() && exclusions.back() == '|')
-        exclusions.pop_back();
-    return exclusions;
+    return result;
 }
 
 void AntiLock::LoadModes(const std::string& input)
 {
-    uint8_t modes = e_ANTILOCK_SCROLL;
-    if (boost::icontains(input, "scroll"))
-		modes |= e_ANTILOCK_SCROLL;
-	if (boost::icontains(input, "num"))
-		modes |= e_ANTILOCK_NUM;
-	if (boost::icontains(input, "mouse"))
-		modes |= e_ANTILOCK_MOUSE;
-	if (boost::icontains(input, "all"))
-		modes = e_ANTILOCK_ALL;
-    m_Modes = modes;
+    if(boost::icontains(input, "all"))
+        m_Modes = e_ANTILOCK_ALL;
+    else
+    {
+        m_Modes = 0;
+        if(boost::icontains(input, "scroll")) m_Modes |= e_ANTILOCK_SCROLL;
+        if(boost::icontains(input, "num"))    m_Modes |= e_ANTILOCK_NUM;
+        if(boost::icontains(input, "mouse"))  m_Modes |= e_ANTILOCK_MOUSE;
+    }
 }
 
-const std::string AntiLock::SaveModes()
+std::string AntiLock::SaveModes()
 {
     std::string ret;
-    if (m_Modes & e_ANTILOCK_SCROLL)
-        ret += "ScrollLock, ";
-    if (m_Modes & e_ANTILOCK_NUM)
-        ret += "NumLock, ";
-    if (m_Modes & e_ANTILOCK_MOUSE)
-        ret += "Mouse, ";
-
-    if (ret.size() > 2)
-        ret.pop_back(), ret.pop_back();
+    if(m_Modes & e_ANTILOCK_SCROLL) { if(!ret.empty()) ret += ", "; ret += "ScrollLock"; }
+    if(m_Modes & e_ANTILOCK_NUM)    { if(!ret.empty()) ret += ", "; ret += "NumLock"; }
+    if(m_Modes & e_ANTILOCK_MOUSE)  { if(!ret.empty()) ret += ", "; ret += "Mouse"; }
     return ret;
 }
 
@@ -68,50 +56,42 @@ bool AntiLock::IsSessionActive() const
     typedef BOOL(PASCAL* WTSQuerySessionInformation)(HANDLE hServer, DWORD SessionId, WTS_INFO_CLASS WTSInfoClass, LPTSTR* ppBuffer, DWORD* pBytesReturned);
     typedef void (PASCAL* WTSFreeMemory)(PVOID pMemory);
 
-    WTSINFOEXW* pInfo = NULL;
+    WTSINFOEXW* pInfo = nullptr;
     WTS_INFO_CLASS wtsic = WTSSessionInfoEx;
     bool bRet = false;
-    LPTSTR ppBuffer = NULL;
+    LPTSTR ppBuffer = nullptr;
     DWORD dwBytesReturned = 0;
     LONG dwFlags = 0;
-    WTSQuerySessionInformation pWTSQuerySessionInformation = NULL;
-    WTSFreeMemory pWTSFreeMemory = NULL;
+    WTSQuerySessionInformation pWTSQuerySessionInformation = nullptr;
+    WTSFreeMemory pWTSFreeMemory = nullptr;
 
     HMODULE hLib = LoadLibrary(L"wtsapi32.dll");
     if(!hLib)
-    {
         return false;
-    }
-    pWTSQuerySessionInformation = (WTSQuerySessionInformation)GetProcAddress(hLib, "WTSQuerySessionInformationW");
+
+    pWTSQuerySessionInformation = reinterpret_cast<WTSQuerySessionInformation>(GetProcAddress(hLib, "WTSQuerySessionInformationW"));
     if(pWTSQuerySessionInformation)
     {
-        pWTSFreeMemory = (WTSFreeMemory)GetProcAddress(hLib, "WTSFreeMemory");
-        if(pWTSFreeMemory != NULL)
+        pWTSFreeMemory = reinterpret_cast<WTSFreeMemory>(GetProcAddress(hLib, "WTSFreeMemory"));
+        if(pWTSFreeMemory)
         {
             DWORD dwSessionID = WTSGetActiveConsoleSessionId();
             if(pWTSQuerySessionInformation(WTS_CURRENT_SERVER_HANDLE, dwSessionID, wtsic, &ppBuffer, &dwBytesReturned))
             {
                 if(dwBytesReturned > 0)
                 {
-                    pInfo = (WTSINFOEXW*)ppBuffer;
+                    pInfo = reinterpret_cast<WTSINFOEXW*>(ppBuffer);
                     if(pInfo->Level == 1)
-                    {
                         dwFlags = pInfo->Data.WTSInfoExLevel1.SessionFlags;
-                    }
                     if(dwFlags == WTS_SESSIONSTATE_UNLOCK)
-                    {
                         bRet = true;
-                    }
                 }
                 pWTSFreeMemory(ppBuffer);
-                ppBuffer = NULL;
+                ppBuffer = nullptr;
             }
         }
     }
-    if(hLib != NULL)
-    {
-        FreeLibrary(hLib);
-    }
+    FreeLibrary(hLib);
     return bRet;
 #else
     return true;
@@ -205,32 +185,28 @@ void AntiLock::SimulateUserActivity()
 void AntiLock::StartScreenSaver() const
 {
 #ifdef _WIN32
-    static const std::string screensavers[] = { "PhotoScreensaver", "Mystify", "Ribbons" };
-    int ret = utils::random_mt<int>(0, std::size(screensavers) - 1);
-
-    ShellExecuteA(NULL, NULL, std::format("C:\\Windows\\System32\\{}.scr", screensavers[ret]).c_str(), NULL, "/s", SW_SHOWNORMAL);
+    static constexpr std::array<std::string_view, 3> screensavers = { "PhotoScreensaver", "Mystify", "Ribbons" };
+    const int idx = utils::random_mt<int>(0, static_cast<int>(screensavers.size()) - 1);
+    const std::string path = std::format("C:\\Windows\\System32\\{}.scr", screensavers[idx]);
+    ShellExecuteA(nullptr, nullptr, path.c_str(), nullptr, "/s", SW_SHOWNORMAL);
 #else
 
 #endif
 }
 
-bool AntiLock::IsAnExclusion(const std::string& p) const
+bool AntiLock::IsAnExclusion(std::string_view p) const
 {
-    for(auto& i : exclusions)
+    return std::ranges::any_of(exclusions, [p](const std::string& excl)
     {
-        if(i.empty()) continue;
-        if(std::search(p.begin(), p.end(), i.begin(), i.end()) != p.end())
-        {
-            return true;
-        }
-    }
-    return false;
+        return !excl.empty() && p.find(excl) != std::string_view::npos;
+    });
 }
+
 
 void AntiLock::Toggle()
 {
-	is_suspended = !is_suspended;
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    is_suspended = !is_suspended;
+    MyFrame* frame = static_cast<MyFrame*>(wxGetApp().GetTopWindow());
     std::lock_guard lock(frame->mtx);
     frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::AntiLockToggled), !is_suspended });
 }
@@ -257,11 +233,11 @@ void AntiLock::Process()
                 if(foreground)
                 {
                     //LOG(LogLevel::Normal, "foreground");
-                    char window_title[256];
-                    if(GetWindowTextA(foreground, window_title, sizeof(window_title)))
+                    std::array<char, 256> window_title{};
+                    if(GetWindowTextA(foreground, window_title.data(), static_cast<int>(window_title.size())))
                     {
                         //LOG(LogLevel::Normal, "GetWindowTextA");
-                        if(!IsAnExclusion(window_title))
+                        if(!IsAnExclusion(window_title.data()))
                         {
                             //LOG(LogLevel::Normal, "IsAnExclusion");
                             if(IsSessionActive() && !m_IsAutomaticPause)

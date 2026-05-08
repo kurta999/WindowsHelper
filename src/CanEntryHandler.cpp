@@ -81,7 +81,7 @@ bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std:
                 is_font_face_ = *is_font_face;
 
             size_t data_len = (hex_str.length() / 2);
-            std::unique_ptr<CanTxEntry> local_entry = std::make_unique<CanTxEntry>(frame_id, (uint8_t*)bytes, data_len, v.second.get_child("Period").get_value<int>(), v.second.get_child("LogLevel").get_value<uint8_t>(), v.second.get_child("Favourite").get_value<uint8_t>(), v.second.get_child("Comment").get_value<std::string>(), 
+            std::unique_ptr<CanTxEntry> local_entry = std::make_unique<CanTxEntry>(frame_id, reinterpret_cast<uint8_t*>(bytes), data_len, v.second.get_child("Period").get_value<int>(), v.second.get_child("LogLevel").get_value<uint8_t>(), v.second.get_child("Favourite").get_value<uint8_t>(), v.second.get_child("Comment").get_value<std::string>(), 
                 color_, bg_color_, is_bold_, is_scale_, is_font_face_);
                 
             e.push_back(std::move(local_entry));
@@ -221,7 +221,7 @@ bool XmlCanMappingLoader::Load(const std::filesystem::path& path, CanMapping& ma
     boost::property_tree::ptree pt;
     try
     {
-        read_xml("FrameMapping.xml", pt);
+        read_xml(path.generic_string(), pt);
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("CanFrameMapping")) /* loop over each Frame */
         {
             std::string frame_id_str = v.second.get_child("ID").get_value<std::string>();
@@ -403,9 +403,9 @@ bool XmlCanMappingLoader::Save(const std::filesystem::path& path, CanMapping& ma
     return ret;
 }
 
-CanBitfieldType XmlCanMappingLoader::GetTypeFromString(const std::string_view& input)
+CanBitfieldType XmlCanMappingLoader::GetTypeFromString(std::string_view input)
 {
-    auto ret = std::find_if(m_CanBitfieldTypeMap.cbegin(), m_CanBitfieldTypeMap.cend(), [&input](const auto& item) { return item.second == input; });
+    auto ret = std::ranges::find_if(m_CanBitfieldTypeMap, [input](const auto& item) { return item.second == input; });
     if(ret == m_CanBitfieldTypeMap.cend())
         return CanBitfieldType::CBT_INVALID;
     return ret->first;
@@ -449,28 +449,21 @@ void CanEntryHandler::WorkerThread(std::stop_token token)
         {
             std::unique_lock lock{ m };
             std::chrono::steady_clock::time_point time_now = std::chrono::steady_clock::now();
-            for(auto& i : entries)
+            for(auto& i : entries | std::views::filter([](const auto& e) { return (e->period != 0 && e->send) || e->single_shot; }))
             {
-                if((i->period != 0 && i->send) || i->single_shot)
+                if(i->single_shot)  /* Do not check time in case of singleshot */
                 {
-                    if(i->single_shot)  /* Do not check time in case of singleshot */
-                    {
-                        CanSerialPort::Get()->AddToTxQueue(i->id, i->data.size(), i->data.data());
-                        i->single_shot = false;
-                    }
-                    else
-                    {
-                        uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(time_now - i->last_execution).count();
-                        if(elapsed > i->period)
-                        {
-                            i->last_execution = std::chrono::steady_clock::now();
-                            CanSerialPort::Get()->AddToTxQueue(i->id, i->data.size(), i->data.data());
-                        }
-                    }
+                    CanSerialPort::Get()->AddToTxQueue(i->id, i->data.size(), i->data.data());
+                    i->single_shot = false;
+                }
+                else if(time_now - i->last_execution > std::chrono::milliseconds(i->period))
+                {
+                    i->last_execution = std::chrono::steady_clock::now();
+                    CanSerialPort::Get()->AddToTxQueue(i->id, i->data.size(), i->data.data());
                 }
             }
 
-            m_cv.wait_for(lock, token, 1ms, []() { return 0 == 1; });
+            m_cv.wait_for(lock, token, 1ms, []() { return false; });
             isotp_poll(&link);
         }
     }
@@ -480,38 +473,28 @@ void CanEntryHandler::WorkerThread(std::stop_token token)
 void CanEntryHandler::OnFrameSent(uint32_t frame_id, uint8_t data_len, uint8_t* data)
 {
     std::scoped_lock lock{ m };
-    bool found = false;
-    for(auto& i : entries)
+    auto it = std::ranges::find_if(entries, [frame_id](const auto& e) { return e->id == frame_id; });
+    if(it != entries.end())
     {
-        if(i->id == frame_id)
+        auto& i = *it;
+        if(wxGetApp().is_init_finished)
         {
-            if((MyFrame*)(wxGetApp().is_init_finished))
+            i->count++;
+            MyFrame* frame = dynamic_cast<MyFrame*>(wxGetApp().GetTopWindow());
+            if(frame && frame->is_initialized)
             {
-                i->count++;
-                MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
-                if(frame && frame->is_initialized)
+                frame->can_panel->sender->can_grid_tx->UpdateTxCounter(frame_id, i->count);
+                if(is_recoding && i->log_level >= m_RecodingLogLevel)
                 {
-                    frame->can_panel->sender->can_grid_tx->UpdateTxCounter(frame_id, i->count);
-                    if(is_recoding)
-                    {
-                        if(i->log_level >= m_RecodingLogLevel)
-                        {
-                            if(i->period == 0 && !i->single_shot)
-                            {
-                                i->last_execution = std::chrono::steady_clock::now();
-                            }
-
-                            m_LogEntries.push_back(std::make_unique<CanLogEntry>(CAN_LOG_DIR_TX, frame_id, data, data_len, i->last_execution));
-                        }
-                    }
+                    if(i->period == 0 && !i->single_shot)
+                        i->last_execution = std::chrono::steady_clock::now();
+                    m_LogEntries.push_back(std::make_unique<CanLogEntry>(CAN_LOG_DIR_TX, frame_id, data, data_len, i->last_execution));
                 }
             }
-            found = true;
-            break;
         }
     }
 
-    if(!found && is_recoding) /* Append frame to log also if it's not defined in TX list */
+    if(it == entries.end() && is_recoding) /* Append frame to log also if it's not defined in TX list */
     {
         std::chrono::steady_clock::time_point time_now = std::chrono::steady_clock::now();
         m_LogEntries.push_back(std::make_unique<CanLogEntry>(CAN_LOG_DIR_TX, frame_id, data, data_len, time_now));
@@ -539,7 +522,8 @@ void CanEntryHandler::OnFrameReceived(uint32_t frame_id, uint8_t data_len, uint8
         m_rxData[frame_id]->count++;
     }
     m_rxData[frame_id]->last_execution = std::chrono::steady_clock::now();
-    m_rxData[frame_id]->log_level = m_RxLogLevels.contains(frame_id) ? m_RxLogLevels[frame_id] : 1;  /* TODO: this is ugly and wastes resources as fuck, redesign it */
+    auto log_it = m_RxLogLevels.find(frame_id);
+    m_rxData[frame_id]->log_level = (log_it != m_RxLogLevels.end()) ? log_it->second : 1;
     rx_frame_cnt++;
     if(is_recoding)
     {
@@ -593,7 +577,7 @@ void CanEntryHandler::ClearRecording()
 
 void CanEntryHandler::SendDataFrame(uint32_t frame_id, uint8_t* data, uint16_t size)
 {
-    CanSerialPort::Get()->AddToTxQueue(frame_id, size, (uint8_t*)data);
+    CanSerialPort::Get()->AddToTxQueue(frame_id, size, data);
 }
 
 void CanEntryHandler::SendIsoTpFrame(uint32_t frame_id, uint8_t* data, uint16_t size)
@@ -612,13 +596,7 @@ bool CanEntryHandler::LoadTxList(std::filesystem::path& path)
     if(ret)
     {
         if(auto_send)
-        {
-            for(auto& i : entries)
-            {
-                i->single_shot = false;
-                i->send = true;
-            }
-        }
+            std::ranges::for_each(entries, [](auto& i) { i->single_shot = false; i->send = true; });
 
         is_recoding = auto_recording;  /* Toggle auto recording */
     }
@@ -726,7 +704,9 @@ bool CanEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
         std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
         int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
 
-        MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+        MyFrame* frame = dynamic_cast<MyFrame*>(wxGetApp().GetTopWindow());
+        if(!frame)
+            return ret;
         std::unique_lock lock(frame->mtx);
         frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::CanLogSaved), dif, path.generic_string()});
     }
@@ -735,40 +715,33 @@ bool CanEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
 
 void CanEntryHandler::GenerateLogForFrame(uint32_t frame_id, bool is_rx, std::vector<std::string>& log)
 {
-    if(!m_LogEntries.empty())
+    auto format_entry = [&](const auto& i) -> std::string
     {
-        for(auto& i : m_LogEntries)
+        std::string hex;
+        utils::ConvertHexBufferToString(i->data, hex);
+        uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(i->last_execution - start_time).count();  /* Looks like there is a bug with fmt alingment */
+        std::string out = std::format("{:<6.03f}{:<6}{:<6X}{:<6}{:<6}", static_cast<double>(elapsed) / 1000.0,
+            i->direction == 0 ? "TX" : "RX", static_cast<uint32_t>(i->frame_id), i->data.size(), hex);
+
+        std::string* comment = nullptr;
+        if(i->direction == 0) /* TX */
         {
-            if(i->frame_id == frame_id)
-            {
-                std::string out;
-                std::string hex;
-                utils::ConvertHexBufferToString(i->data, hex);
-                uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(i->last_execution - start_time).count();  /* Looks like there is a bug with fmt alingment */
-                out = std::format("{:<6.03f}{:<6}{:<6X}{:<6}{:<6}", static_cast<double>(elapsed) / 1000.0, i->direction == 0 ? "TX" : "RX", 
-                    static_cast<uint32_t>(i->frame_id), i->data.size(), hex);
-
-                std::string* comment = nullptr;
-                if(i->direction == 0) /* TX */
-                {
-                    auto tx_entry_opt = FindTxCanEntryByFrame(i->frame_id);
-                    if(tx_entry_opt.has_value())
-                    {
-                        comment = &tx_entry_opt->get().comment;
-                    }
-                }
-                else  /* RX */
-                {
-                    if(rx_entry_comment.contains(i->frame_id))
-                        comment = &rx_entry_comment[i->frame_id];
-                }
-                if(comment && !comment->empty())
-                    out += std::format("   {:^6}", *comment);
-
-                log.push_back(std::move(out));
-            }
+            auto tx_entry_opt = FindTxCanEntryByFrame(i->frame_id);
+            if(tx_entry_opt.has_value())
+                comment = &tx_entry_opt->get().comment;
         }
-    }
+        else if(rx_entry_comment.contains(i->frame_id)) /* RX */
+            comment = &rx_entry_comment[i->frame_id];
+
+        if(comment && !comment->empty())
+            out += std::format("   {:^6}", *comment);
+        return out;
+    };
+
+    auto entries = m_LogEntries
+        | std::views::filter([frame_id](const auto& i) { return i->frame_id == frame_id; })
+        | std::views::transform(format_entry);
+    std::ranges::copy(entries, std::back_inserter(log));
 }
 
 template <typename T> void CanEntryHandler::HandleBitReading(uint32_t frame_id, bool is_rx, std::unique_ptr<CanMap>& m, size_t offset, CanBitfieldInfo& info)
@@ -803,7 +776,7 @@ template <typename T> void CanEntryHandler::HandleBitWriting(uint32_t frame_id, 
     try
     {
         raw_data = static_cast<T>(std::stoi(new_data[pos]));
-        set_bitfield(raw_data, offset, size, byte_array, sizeof(byte_array));
+        set_bitfield(raw_data, offset, size, byte_array, 8);
     }
     catch(const std::exception& e)
     {
@@ -892,7 +865,10 @@ void CanEntryHandler::ApplyEditingOnFrameId(uint32_t frame_id, std::vector<std::
     uint8_t byte_array[8] = {};
     auto tx_entry_opt = FindTxCanEntryByFrame(frame_id);
     if(tx_entry_opt.has_value())  /* Copy CAN frame's data to temporary byte_array */
-        memcpy(byte_array, tx_entry_opt->get().data.data(), tx_entry_opt->get().data.size());
+    {
+        size_t copy_len = std::min(tx_entry_opt->get().data.size(), sizeof(byte_array));
+        memcpy(byte_array, tx_entry_opt->get().data.data(), copy_len);
+    }
 
     if(m_mapping.contains(frame_id))
     {
@@ -954,14 +930,13 @@ void CanEntryHandler::AssignNewBufferToTxEntry(uint32_t frame_id, uint8_t* buffe
     auto tx_entry = FindTxCanEntryByFrame(frame_id);
     if(tx_entry.has_value())
     {
-        tx_entry->get().data.clear();
         tx_entry->get().data.assign(buffer, buffer + size);
     }
 }
 
 std::optional<std::reference_wrapper<CanTxEntry>> CanEntryHandler::FindTxCanEntryByFrame(uint32_t frame_id)
 {
-    auto ret = std::find_if(entries.cbegin(), entries.cend(), [&frame_id](const auto& item) { return item->id == frame_id; });
+    auto ret = std::ranges::find_if(entries, [frame_id](const auto& item) { return item->id == frame_id; });
     if(ret == entries.cend())
         return {};
     return **ret;
@@ -983,23 +958,15 @@ uint32_t CanEntryHandler::FindFrameIdOnMapByName(const std::string& name)
     }
 #endif
 
-    uint32_t ret = 0;
-    for(auto& i : m_frame_name_mapping)
-    {
-        if(i.second == name)
-        {
-            ret = i.first;
-            break;
-        }
-    }
-    return ret;
+    auto it = std::ranges::find_if(m_frame_name_mapping, [&name](const auto& kv) { return kv.second == name; });
+    return it != m_frame_name_mapping.end() ? it->first : 0;
 }
 
 uint32_t CanEntryHandler::GetElapsedTimeSinceLastUdsFrame() const
 {
     std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
     int64_t diff = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - last_uds_frame_received).count();
-    return diff;
+    return static_cast<uint32_t>(std::clamp<int64_t>(diff, 0, std::numeric_limits<uint32_t>::max()));
 }
 
 extern "C" void isotp_user_debug(const char* message, ...)
@@ -1010,7 +977,7 @@ extern "C" void isotp_user_debug(const char* message, ...)
     vsnprintf(buffer, sizeof(buffer), message, args);
 
     LOG(LogLevel::Verbose, "IsoTP: {}", buffer);
-    DBG(buffer);
+    DBG("%s", buffer);
     //do something with the error
 
     va_end(args);
@@ -1026,6 +993,6 @@ extern "C" uint32_t isotp_user_get_ms(void)
 
 extern "C" int isotp_user_send_can(const uint32_t arbitration_id, const uint8_t * data, const uint8_t size)
 {
-    CanSerialPort::Get()->AddToTxQueue(arbitration_id, size, (uint8_t*)data);
+    CanSerialPort::Get()->AddToTxQueue(arbitration_id, size, data);
     return 0;
 }

@@ -208,7 +208,7 @@ public:
     bool Load(const std::filesystem::path& path, CanMapping& mapping, CanFrameNameMapping& names, CanFrameSizeMapping& sizes, CanFrameDirectionMapping& directions) override;
     bool Save(const std::filesystem::path& path, CanMapping& mapping, CanFrameNameMapping& names, CanFrameSizeMapping& sizes, CanFrameDirectionMapping& directions) const override;
 
-    static CanBitfieldType GetTypeFromString(const std::string_view& input);
+    static CanBitfieldType GetTypeFromString(std::string_view input);
     static const std::string_view GetStringFromType(CanBitfieldType type);
 
     static std::pair<int64_t, int64_t> GetMinMaxForType(CanBitfieldType type);

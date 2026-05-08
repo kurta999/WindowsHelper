@@ -3,10 +3,8 @@
 void KeyText::Execute()
 {
 #ifdef _WIN32
-    for(size_t i = 0; i < seq.length(); i++)
-    {
-        TypeCharacter(seq[i] & 0xFF);
-    }
+    for(char c : seq)
+        TypeCharacter(static_cast<uint8_t>(c));
 #else
     system(fmt::format("xte 'str {}'", seq).c_str());
 #endif
@@ -21,9 +19,9 @@ std::string KeyText::GenerateText(bool is_ini_format)
 #ifdef _WIN32
 void KeyText::TypeCharacter(uint16_t character)
 {
-    int count = MultiByteToWideChar(CP_ACP, 0, (char*)&character, 1, NULL, 0);
+    int count = MultiByteToWideChar(CP_ACP, 0, reinterpret_cast<const char*>(&character), 1, nullptr, 0);
     wchar_t wide_char;
-    MultiByteToWideChar(CP_ACP, 0, (char*)&character, 1, &wide_char, count);
+    MultiByteToWideChar(CP_ACP, 0, reinterpret_cast<const char*>(&character), 1, &wide_char, count);
     INPUT input = { 0 };
     input.type = INPUT_KEYBOARD;
     input.ki.wScan = wide_char;
@@ -41,35 +39,32 @@ KeyCombination::KeyCombination(std::string&& str)
     boost::erase_all(str, " ");
     boost::char_separator<char> sep("+");
     boost::tokenizer<boost::char_separator<char>> tok(str, sep);
-    for(boost::tokenizer<boost::char_separator<char>>::iterator beg = tok.begin(); beg != tok.end(); ++beg)
+    for(const auto& token : tok) /* do not throw on invalid key! */
     {
-        std::string key_code = *beg;
+        std::string key_code = token;
         uint16_t key = CustomMacro::Get()->GetKeyScanCode(key_code);
-        if(key == 0xFFFF) /* do not throw here! */
-        {
+        if(key == 0xFFFF)
             LOG(LogLevel::Error, "Invalid key found in settings.ini: {}", key_code);
-        }
         seq.push_back(key);
     }
 }
 
 void KeyCombination::Execute()
 {
-    for(size_t i = 0; i < seq.size(); i++)
-        PressReleaseKey(seq[i]);
-    for(size_t i = 0; i < seq.size(); i++)
-        PressReleaseKey(seq[i], false);
+    for(uint16_t key : seq)
+        PressReleaseKey(key);
+    for(uint16_t key : seq)
+        PressReleaseKey(key, false);
 }
 
 std::string KeyCombination::GenerateText(bool is_ini_format)
 {
     std::string text;
-    for(auto& i : seq)
+    for(uint16_t key : seq)
     {
-        text += CustomMacro::Get()->GetKeyStringFromScanCode(i) + "+";
+        if(!text.empty()) text += '+';
+        text += CustomMacro::Get()->GetKeyStringFromScanCode(key);
     }
-    if(!text.empty() && text.back() == '+')
-        text.pop_back();
     std::string ret = is_ini_format ? std::format(" KEY_SEQ[{}]", text) : text;
     return ret;
 }
@@ -91,7 +86,7 @@ void KeyCombination::PressReleaseKey(uint16_t scancode, bool press)
 
 KeyDelay::KeyDelay(std::string&& str)
 {
-    size_t separator_pos = str.find("-");
+    size_t separator_pos = str.find('-');
     if(separator_pos != std::string::npos)
     {
         boost::erase_all(str, " ");
@@ -141,7 +136,7 @@ std::string KeyDelay::GenerateText(bool is_ini_format)
 
 MouseMovement::MouseMovement(std::string&& str)
 {
-    size_t separator_pos = str.find(",");
+    size_t separator_pos = str.find(',');
     if(separator_pos != std::string::npos)
     {
         boost::erase_all(str, " ");
@@ -155,9 +150,8 @@ MouseMovement::MouseMovement(std::string&& str)
 void MouseMovement::Execute()
 {
 #ifdef _WIN32
-    POINT to_screen;
+    POINT to_screen = m_pos;
     HWND hwnd = GetForegroundWindow();
-    memcpy(&to_screen, &m_pos, sizeof(to_screen));
     ClientToScreen(hwnd, &to_screen);
     ShowCursor(FALSE);
     SetCursorPos(to_screen.x, to_screen.y);
@@ -175,7 +169,7 @@ std::string MouseMovement::GenerateText(bool is_ini_format)
 
 MouseInterpolate::MouseInterpolate(std::string&& str)
 {
-    size_t separator_pos = str.find(",");
+    size_t separator_pos = str.find(',');
     if(separator_pos != std::string::npos)
     {
         boost::erase_all(str, " ");
@@ -189,9 +183,8 @@ MouseInterpolate::MouseInterpolate(std::string&& str)
 void MouseInterpolate::Execute()
 {
 #ifdef _WIN32
-    POINT to_screen;
+    POINT to_screen = m_pos;
     HWND hwnd = GetForegroundWindow();
-    memcpy(&to_screen, &m_pos, sizeof(to_screen));
     ClientToScreen(hwnd, &to_screen);
 
     POINT curr_pos;
@@ -218,7 +211,7 @@ std::string MouseInterpolate::GenerateText(bool is_ini_format)
     return ret;
 }
 
-MousePress::MousePress(const std::string&& str)
+MousePress::MousePress(std::string&& str)
 {
     uint16_t mouse_button = 0xFFFF;
 #ifdef _WIN32
@@ -277,7 +270,7 @@ void MousePress::PressMouse(uint16_t mouse_button)
 #endif
 }
 
-MouseRelease::MouseRelease(const std::string&& str)
+MouseRelease::MouseRelease(std::string&& str)
 {
     uint16_t mouse_button = 0xFFFF;
 #ifdef _WIN32
@@ -329,14 +322,14 @@ void MouseRelease::ReleaseMouse(uint16_t mouse_button)
 #ifdef _WIN32
     INPUT input = { 0 };
     input.type = INPUT_MOUSE;
-    input.mi.dwFlags = mouse_button << (uint16_t)1;
+    input.mi.dwFlags = static_cast<DWORD>(mouse_button) << 1;
     SendInput(1, &input, sizeof(input));
 #else
 
 #endif
 }
 
-MouseClick::MouseClick(const std::string&& str)
+MouseClick::MouseClick(std::string&& str)
 {
     uint16_t mouse_button = 0xFFFF;
 #ifdef _WIN32
@@ -451,7 +444,7 @@ std::string CommandXml::GenerateText(bool is_ini_format)
     return ret;
 }
 
-KeyBringAppToForeground::KeyBringAppToForeground(const std::string&& str)
+KeyBringAppToForeground::KeyBringAppToForeground(std::string&& str)
 {
     std::vector<std::string> params;
     boost::split(params, str, boost::is_any_of(","));
@@ -477,7 +470,7 @@ std::string KeyBringAppToForeground::GenerateText(bool is_ini_format)
     return ret;
 }
 
-KeyFindImageOnScreen::KeyFindImageOnScreen(const std::string&& str)
+KeyFindImageOnScreen::KeyFindImageOnScreen(std::string&& str)
 {
     std::vector<std::string> params;
     boost::split(params, str, boost::is_any_of(","));
@@ -527,14 +520,9 @@ std::string KeyFindImageOnScreen::GenerateText(bool is_ini_format)
 void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::string& str, std::unique_ptr<MacroAppProfile>& c, MacroFlags flags)
 {
     constexpr std::underlying_type_t<MacroTypes> MAX_ITEMS = MacroTypes::MAX;
-    constexpr const char* start_str_arr[MAX_ITEMS] = { "BIND_NAME[", "KEY_SEQ[", "KEY_TYPE[", "DELAY[", "MOUSE_MOVE[", "MOUSE_INTERPOLATE[",
-        "MOUSE_PRESS[", "MOUSE_RELEASE", "MOUSE_CLICK[", "BASH[", "CMD[", "CMD_XML[", "CMD_FG[", "CMD_IMG["};
-    constexpr const size_t start_str_arr_lens[MAX_ITEMS] = { std::char_traits<char>::length(start_str_arr[0]),
-        std::char_traits<char>::length(start_str_arr[1]), std::char_traits<char>::length(start_str_arr[2]), std::char_traits<char>::length(start_str_arr[3]),
-        std::char_traits<char>::length(start_str_arr[4]), std::char_traits<char>::length(start_str_arr[5]), std::char_traits<char>::length(start_str_arr[6]),
-        std::char_traits<char>::length(start_str_arr[7]), std::char_traits<char>::length(start_str_arr[8]), std::char_traits<char>::length(start_str_arr[9]),
-        std::char_traits<char>::length(start_str_arr[10]), std::char_traits<char>::length(start_str_arr[11]), std::char_traits<char>::length(start_str_arr[12]),
-        std::char_traits<char>::length(start_str_arr[13]) };
+    using namespace std::string_view_literals;
+    constexpr std::string_view start_str_arr[MAX_ITEMS] = { "BIND_NAME["sv, "KEY_SEQ["sv, "KEY_TYPE["sv, "DELAY["sv, "MOUSE_MOVE["sv, "MOUSE_INTERPOLATE["sv,
+        "MOUSE_PRESS["sv, "MOUSE_RELEASE["sv, "MOUSE_CLICK["sv, "BASH["sv, "CMD["sv, "CMD_XML["sv, "CMD_FG["sv, "CMD_IMG["sv };
 
     constexpr const char* seq_separator = "+";
 
@@ -574,7 +562,7 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
     while(pos < str.length() - 1)
     {
         size_t first_end = str.find("]", pos + 1);
-        size_t first_pos[MAX_ITEMS];
+        std::array<size_t, MAX_ITEMS> first_pos;
         for(std::underlying_type_t<MacroTypes> i = 0; i != MAX_ITEMS; ++i)
         {
             first_pos[i] = str.substr(0, first_end).find(start_str_arr[i], pos - 1);
@@ -602,27 +590,27 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
             case MacroTypes::BIND_NAME:
             {
                 pos = first_end;
-                c->bind_name[key_code] = utils::extract_string(str, first_pos[MacroTypes::BIND_NAME], first_end, start_str_arr_lens[MacroTypes::BIND_NAME]);
+                c->bind_name[key_code] = utils::extract_string(str, first_pos[MacroTypes::BIND_NAME], first_end, start_str_arr[input_type].size());
                 break;
             }
             case MacroTypes::KEY_SEQ:
             {
                 pos = first_end;
-                std::string&& sequence = utils::extract_string(str, first_pos[MacroTypes::KEY_SEQ], first_end, start_str_arr_lens[MacroTypes::KEY_SEQ]);
+                std::string&& sequence = utils::extract_string(str, first_pos[MacroTypes::KEY_SEQ], first_end, start_str_arr[input_type].size());
                 c->key_vec[key_code].push_back(std::make_unique<KeyCombination>(std::move(sequence)));
                 break;
             }
             case MacroTypes::KEY_TYPE:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::KEY_TYPE], first_end, start_str_arr_lens[MacroTypes::KEY_TYPE]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::KEY_TYPE], first_end, start_str_arr[input_type].size());
                 c->key_vec[key_code].push_back(std::make_unique<KeyText>(std::move(sequence)));
                 break;
             }
             case MacroTypes::DELAY:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::DELAY], first_end, start_str_arr_lens[MacroTypes::DELAY]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::DELAY], first_end, start_str_arr[input_type].size());
                 try
                 {
                     c->key_vec[key_code].push_back(std::make_unique<KeyDelay>(std::move(sequence)));
@@ -636,7 +624,7 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
             case MacroTypes::MOUSE_MOVE:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::MOUSE_MOVE], first_end, start_str_arr_lens[MacroTypes::MOUSE_MOVE]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::MOUSE_MOVE], first_end, start_str_arr[input_type].size());
                 try
                 {
                     c->key_vec[key_code].push_back(std::make_unique<MouseMovement>(std::move(sequence)));
@@ -650,7 +638,7 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
             case MacroTypes::MOUSE_INTERPOLATE:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::MOUSE_INTERPOLATE], first_end, start_str_arr_lens[MacroTypes::MOUSE_INTERPOLATE]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::MOUSE_INTERPOLATE], first_end, start_str_arr[input_type].size());
                 try
                 {
                     c->key_vec[key_code].push_back(std::make_unique<MouseInterpolate>(std::move(sequence)));
@@ -664,7 +652,7 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
             case MacroTypes::MOUSE_PRESS:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::MOUSE_PRESS], first_end, start_str_arr_lens[MacroTypes::MOUSE_PRESS]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::MOUSE_PRESS], first_end, start_str_arr[input_type].size());
                 try
                 {
                     c->key_vec[key_code].push_back(std::make_unique<MousePress>(std::move(sequence)));
@@ -678,7 +666,7 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
             case MacroTypes::MOUSE_RELEASE:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::MOUSE_RELEASE], first_end, start_str_arr_lens[MacroTypes::MOUSE_RELEASE]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::MOUSE_RELEASE], first_end, start_str_arr[input_type].size());
                 try
                 {
                     c->key_vec[key_code].push_back(std::make_unique<MouseRelease>(std::move(sequence)));
@@ -692,7 +680,7 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
             case MacroTypes::MOUSE_CLICK:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::MOUSE_CLICK], first_end, start_str_arr_lens[MacroTypes::MOUSE_CLICK]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::MOUSE_CLICK], first_end, start_str_arr[input_type].size());
                 try
                 {
                     c->key_vec[key_code].push_back(std::make_unique<MouseClick>(std::move(sequence)));
@@ -706,41 +694,41 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
             case MacroTypes::BASH:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::BASH], first_end, start_str_arr_lens[MacroTypes::BASH]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::BASH], first_end, start_str_arr[input_type].size());
                 c->key_vec[key_code].push_back(std::make_unique<BashCommand>(std::move(sequence)));
                 break;
             }
             case MacroTypes::CMD:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::CMD], first_end, start_str_arr_lens[MacroTypes::CMD]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::CMD], first_end, start_str_arr[input_type].size());
                 c->key_vec[key_code].push_back(std::make_unique<CommandExecute>(std::move(sequence)));
                 break;
             }
             case MacroTypes::CMD_XML:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::CMD_XML], first_end, start_str_arr_lens[MacroTypes::CMD_XML]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::CMD_XML], first_end, start_str_arr[input_type].size());
                 c->key_vec[key_code].push_back(std::make_unique<CommandXml>(std::move(sequence)));
                 break;
             }
             case MacroTypes::CMD_FG:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::CMD_FG], first_end, start_str_arr_lens[MacroTypes::CMD_FG]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::CMD_FG], first_end, start_str_arr[input_type].size());
                 c->key_vec[key_code].push_back(std::make_unique<KeyBringAppToForeground>(std::move(sequence)));
                 break;
             }
             case MacroTypes::CMD_IMG:
             {
                 pos = first_end;
-                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::CMD_IMG], first_end, start_str_arr_lens[MacroTypes::CMD_IMG]);
+                std::string sequence = utils::extract_string(str, first_pos[MacroTypes::CMD_IMG], first_end, start_str_arr[input_type].size());
                 c->key_vec[key_code].push_back(std::make_unique<KeyFindImageOnScreen>(std::move(sequence)));
                 break;
             }
             default:
             {
-                LOG(LogLevel::Error, "Invalid sequence/text format in line: {}", str.c_str());
+                LOG(LogLevel::Error, "Invalid sequence/text format in line: {}", str);
                 break;
             }
         }
@@ -778,8 +766,8 @@ void CustomMacro::ProcessReceivedData(const char* data, unsigned int len)
         return;
     }
 
-    KeyData_t* k = (KeyData_t*)data;
-    uint16_t crc = utils::crc16_modbus((void*)data, len - sizeof(KeyData_t::crc));
+    const KeyData_t* k = reinterpret_cast<const KeyData_t*>(data);
+    uint16_t crc = utils::crc16_modbus(const_cast<char*>(data), len - sizeof(KeyData_t::crc));
     if(!strncmp(data, "reset", 5) && crc == 0x6bd8) /* in case of suddenly reset of STM32 */
     {
         LOG(LogLevel::Verbose, "Reset received");
@@ -788,8 +776,8 @@ void CustomMacro::ProcessReceivedData(const char* data, unsigned int len)
 
     if(k->crc == crc)
     {
-        static const char all_released[14] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
-        if(!memcmp(&data[1], all_released, sizeof(all_released)))
+        static constexpr std::array<char, 14> all_released{};
+        if(!memcmp(&data[1], all_released.data(), all_released.size()))
         {
             pressed_keys.clear();
         }
@@ -800,8 +788,8 @@ void CustomMacro::ProcessReceivedData(const char* data, unsigned int len)
 
             if(advanced_key_binding)
             {
-                static const char no_keys[6] = { 0, 0, 0, 0, 0, 0 };
-                if(!memcmp(k->keys, no_keys, sizeof(k->keys)))  /* stop the execution when only control keys was pressed */
+                static constexpr std::array<char, 6> no_keys{};
+                if(!memcmp(k->keys, no_keys.data(), no_keys.size()))  /* stop the execution when only control keys was pressed */
                 {
                     return;
                 }
@@ -858,16 +846,8 @@ uint16_t CustomMacro::GetKeyScanCode(const std::string& str)
 
 std::string CustomMacro::GetKeyStringFromScanCode(int scancode)
 {
-    std::string ret = "INVALID";
-    for(auto& i : scan_codes)
-    {
-        if(i.second == scancode)
-        {
-            ret = i.first;
-            break;
-        }
-    }
-    return ret;
+    auto it = std::ranges::find_if(scan_codes, [scancode](const auto& pair) { return pair.second == scancode; });
+    return it != scan_codes.end() ? it->first : "INVALID";
 }
 
 void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
@@ -939,12 +919,13 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
         HWND foreground = GetForegroundWindow();
         if(foreground)
         {
-            char window_title[256];
-            GetWindowTextA(foreground, window_title, sizeof(window_title));
+            std::array<char, 256> window_title{};
+            GetWindowTextA(foreground, window_title.data(), static_cast<int>(window_title.size()));
+            std::string_view title{window_title.data()};
             bool app_found = false;
             for(auto& m : macros)
             {
-                if(boost::algorithm::contains(window_title, m->app_name) && m->app_name.length() > 2)
+                if(m->app_name.length() > 2 && title.find(m->app_name) != std::string_view::npos)
                 {
                     const auto it = m->key_vec.find(pressed_keys);
                     if(it != m->key_vec.end())

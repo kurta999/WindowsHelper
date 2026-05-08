@@ -15,7 +15,7 @@ DatabaseLogic::~DatabaseLogic()
 void DatabaseLogic::DoGenerateGraphs()
 {
     std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
-    DBStream db_stream(db_name, m_db);
+    DBStream db_stream(db_name, *m_db);
     if(!db_stream)
     {
         LOG(LogLevel::Critical, "Failed to open the database for measurements!");
@@ -66,7 +66,7 @@ void DatabaseLogic::InsertMeasurement(std::unique_ptr<Measurement> &m)
     if(m_graph_future.valid())  /* wait for generating to complete to avoid data races */
         m_graph_future.get();
 
-    DBStream db_stream(db_name, m_db);
+    DBStream db_stream(db_name, *m_db);
     if(!db_stream)
     {
         LOG(LogLevel::Critical, "Failed to open the database for measurements!");
@@ -116,25 +116,25 @@ void DatabaseLogic::Query_Latest(std::unique_ptr<Result>& result, std::any param
         int pm10 = result->GetColumnInt(8);
         
         float pressure = 0.0f;
-        if(result->GetColumnText(9))
-            pressure = boost::lexical_cast<float>(result->GetColumnText(9)) / 10.f;
+        if(auto sv = result->GetColumnText(9); !sv.empty())
+            pressure = boost::lexical_cast<float>(sv) / 10.f;
 
         float r = 0;
-        if(result->GetColumnText(10))
-            r = boost::lexical_cast<float>(result->GetColumnText(10)) / 10.f;
+        if(auto sv = result->GetColumnText(10); !sv.empty())
+            r = boost::lexical_cast<float>(sv) / 10.f;
 
         float g = 0;
-        if(result->GetColumnText(11))
-            g = boost::lexical_cast<float>(result->GetColumnText(11)) / 10.f;
+        if(auto sv = result->GetColumnText(11); !sv.empty())
+            g = boost::lexical_cast<float>(sv) / 10.f;
 
         float b = 0;
-        if(result->GetColumnText(12))
-            b = boost::lexical_cast<float>(result->GetColumnText(12)) / 10.f;
+        if(auto sv = result->GetColumnText(12); !sv.empty())
+            b = boost::lexical_cast<float>(sv) / 10.f;
 
         int lux = result->GetColumnInt(13);
         int cct = result->GetColumnInt(14);
         int uv = result->GetColumnInt(15);
-        std::string time{ reinterpret_cast<const char*>(result->GetColumnText(16)) };
+        std::string time{result->GetColumnText(16)};
         if(!m_destructing)
             Sensors::Get()->AddMeasurement(std::make_unique<Measurement>(temp, hum, co2, voc, co, pm25, pm10, pressure, r, g, b, lux, cct, uv, std::move(time)));
     }
@@ -158,25 +158,25 @@ void DatabaseLogic::Query_MeasFromPast(std::unique_ptr<Result>& result, std::any
         int pm25 = result->GetColumnInt(5);
         int pm10 = result->GetColumnInt(6);
         float pressure = 0.0f;
-        if(result->GetColumnText(7))
-            pressure = boost::lexical_cast<float>(result->GetColumnText(7)) / 10.f;
+        if(auto sv = result->GetColumnText(7); !sv.empty())
+            pressure = boost::lexical_cast<float>(sv) / 10.f;
 
         float r = 0;
-        if(result->GetColumnText(8))
-            r = boost::lexical_cast<float>(result->GetColumnText(8)) / 10.f;
+        if(auto sv = result->GetColumnText(8); !sv.empty())
+            r = boost::lexical_cast<float>(sv) / 10.f;
 
         float g = 0;
-        if(result->GetColumnText(9))
-            g = boost::lexical_cast<float>(result->GetColumnText(9)) / 10.f;
+        if(auto sv = result->GetColumnText(9); !sv.empty())
+            g = boost::lexical_cast<float>(sv) / 10.f;
 
         float b = 0;
-        if(result->GetColumnText(10))
-            b = boost::lexical_cast<float>(result->GetColumnText(10)) / 10.f;
+        if(auto sv = result->GetColumnText(10); !sv.empty())
+            b = boost::lexical_cast<float>(sv) / 10.f;
 
         int lux = result->GetColumnInt(11);
         int cct = result->GetColumnInt(12);
         int uv = result->GetColumnInt(13);
-        std::string time{ reinterpret_cast<const char*>(result->GetColumnText(14)) };
+        std::string time{result->GetColumnText(14)};
         if(!m_destructing)
             vector_ptr->push_back(std::make_unique<Measurement>(temp, hum, co2, voc, co, pm25, pm10, pressure, r, g, b, lux, cct, uv, std::move(time)));
     }

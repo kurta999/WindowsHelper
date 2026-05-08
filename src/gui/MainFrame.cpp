@@ -351,11 +351,10 @@ void MyFrame::HandleAlwaysOnNumlock()
 void MyFrame::HandleCryptoPriceUpdate()
 {
 	CryptoPrice::Get()->UpdatePrices();
-	if(CryptoPrice::Get()->is_pending)
+	if(CryptoPrice::Get()->ConsumePending())
 	{
 		if(main_panel)
-			main_panel->UpdateCryptoPrices(CryptoPrice::Get()->eth_buy, CryptoPrice::Get()->eth_sell, CryptoPrice::Get()->btc_buy, CryptoPrice::Get()->btc_sell);
-		CryptoPrice::Get()->is_pending = false;
+			main_panel->UpdateCryptoPrices(CryptoPrice::Get()->GetEthBuy(), CryptoPrice::Get()->GetEthSell(), CryptoPrice::Get()->GetBtcBuy(), CryptoPrice::Get()->GetBtcSell());
 	}
 }
 

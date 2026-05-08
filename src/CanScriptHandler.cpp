@@ -3,11 +3,11 @@
 CanScriptHandler::CanScriptHandler(ICanResultPanel& result_panel) :
     m_Result(result_panel)
 {
-    m_operands["SetFrameField"] = std::bind(&CanScriptHandler::SetFrameField, this, 3, std::placeholders::_2);
-    m_operands["SetFrameFieldRaw"] = std::bind(&CanScriptHandler::SetFrameFieldRaw, this, 3, std::placeholders::_2);
-    m_operands["SendFrame"] = std::bind(&CanScriptHandler::SendFrame, this, 2, std::placeholders::_2);
-    m_operands["WaitForFrame"] = std::bind(&CanScriptHandler::WaitForFrame, this, 3, std::placeholders::_2);
-    m_operands["Sleep"] = std::bind(&CanScriptHandler::Sleep, this, 2, std::placeholders::_2);
+    m_operands["SetFrameField"]    = [this](OperandParams& p) { SetFrameField(p); };
+    m_operands["SetFrameFieldRaw"] = [this](OperandParams& p) { SetFrameFieldRaw(p); };
+    m_operands["SendFrame"]        = [this](OperandParams& p) { SendFrame(p); };
+    m_operands["WaitForFrame"]     = [this](OperandParams& p) { WaitForFrame(p); };
+    m_operands["Sleep"]            = [this](OperandParams& p) { Sleep(p); };
 
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
     can_handler->RegisterObserver(this);
@@ -16,7 +16,7 @@ CanScriptHandler::CanScriptHandler(ICanResultPanel& result_panel) :
 CanScriptHandler::~CanScriptHandler()
 {
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    if(can_handler.get())
+    if(can_handler)
         can_handler->UnregisterObserver(this);
 
     AbortRunningScript();
@@ -45,18 +45,12 @@ void CanScriptHandler::ExecuteScript(std::string script)
             continue;
         }
 
-        bool is_executed = false;
-        for(auto& [name, func] : m_operands)
+        auto it = m_operands.find(params[0]);
+        if(it != m_operands.end())
         {
-            if(!memcmp(params[0].c_str(), name.c_str(), params[0].length()))
-            {
-                func(std::placeholders::_1, params);
-                is_executed = true;
-                break;
-            }
+            it->second(params);
         }
-
-        if(!is_executed)
+        else
         {
             LOG(LogLevel::Warning, "Unknown script function name: {}", params[0]);
             m_Result.AddToLog(std::format("Unknown script function name: {}\n", params[0]));
@@ -66,7 +60,7 @@ void CanScriptHandler::ExecuteScript(std::string script)
     std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
     int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
 
-    m_Result.AddToLog(std::format("Script finished {}. Execution took {:.6f} ms\n", m_IsAborted ? "by abort" : "successfully", (double)dif / 1000000.0));
+    m_Result.AddToLog(std::format("Script finished {}. Execution took {:.6f} ms\n", m_IsAborted ? "by abort" : "successfully", static_cast<double>(dif) / 1'000'000.0));
     m_IsAborted = false;
 }
 
@@ -137,13 +131,22 @@ template <typename T> void CanScriptHandler::HandleBitWriting(uint32_t frame_id,
     pos++;
 }
 
-void CanScriptHandler::ApplyEditingOnFrameId(uint32_t frame_id, const std::string field_name, std::string new_data)
+uint32_t CanScriptHandler::FindFrameIdByFieldName(const CanMapping& mapping, std::string_view field_name) const
+{
+    for(const auto& [id, fields] : mapping)
+        for(const auto& [offset, field] : fields)
+            if(field->m_Name == field_name)
+                return id;
+    return 0;
+}
+
+void CanScriptHandler::ApplyEditingOnFrameId(uint32_t frame_id, const std::string& field_name, std::string new_data)
 {
     uint8_t cnt = 0;
     uint8_t byte_array[8] = {};
     
     if(m_FrameIDValues.contains(frame_id))
-        memcpy(byte_array, (uint64_t*)&m_FrameIDValues[frame_id], sizeof(uint64_t));
+        memcpy(byte_array, reinterpret_cast<const uint8_t*>(&m_FrameIDValues[frame_id]), sizeof(uint64_t));
 
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
     CanMapping& m_mapping = can_handler->GetMapping();
@@ -201,59 +204,32 @@ void CanScriptHandler::ApplyEditingOnFrameId(uint32_t frame_id, const std::strin
             }
         }
 
-        uint32_t reversed_1 = boost::endian::endian_reverse(*(uint32_t*)byte_array);
-        uint32_t reversed_2 = boost::endian::endian_reverse(*(uint32_t*)&byte_array[4]);
-        m_FrameIDValues[frame_id] = ((uint64_t)(uint64_t)reversed_1 << 32 | (uint64_t)reversed_2);
+        uint32_t reversed_1 = boost::endian::endian_reverse(*reinterpret_cast<const uint32_t*>(byte_array));
+        uint32_t reversed_2 = boost::endian::endian_reverse(*reinterpret_cast<const uint32_t*>(&byte_array[4]));
+        m_FrameIDValues[frame_id] = (static_cast<uint64_t>(reversed_1) << 32) | static_cast<uint64_t>(reversed_2);
 
         can_handler->AssignNewBufferToTxEntry(frame_id, byte_array, sizeof(byte_array));
 
-        MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+        MyFrame* frame = static_cast<MyFrame*>(wxGetApp().GetTopWindow());
         if(frame && frame->can_panel)
             frame->can_panel->sender->UpdateGridForTxFrame(frame_id, byte_array);
     }
     DBG("ok");
 }
 
-CanScriptReturn CanScriptHandler::SetFrameField(std::any required_params, OperandParams& params)
+CanScriptReturn CanScriptHandler::SetFrameField(OperandParams& params)
 {
-    if(!CheckParams(params.size(), std::any_cast<int>(required_params)))
+    if(!CheckParams(params.size(), 3))
         return;
 
     const std::string& field_name = params[1];
     const std::string& frame_value = params[2];
 
-    try
-    {
-        //m_FrameValues[field_name] = strtoull(frame_value.c_str(), NULL, 16);
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Invalid SetFrameField script parameter, strtoull exception: {} (Input: {})", e.what(), frame_value);
-        return;
-    }
-
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    CanMapping& mapping = can_handler->GetMapping();
-
-    uint32_t frame_id = 0;
-    for(auto& i : mapping)
-    {
-        for(auto& x : i.second)
-        {
-            if(x.second->m_Name == field_name)
-            {
-                frame_id = i.first;
-                break;
-            }
-        }
-
-        if(frame_id != 0)
-            break;
-    }
-
+    const uint32_t frame_id = FindFrameIdByFieldName(can_handler->GetMapping(), field_name);
     if(!frame_id)
     {
-        LOG(LogLevel::Error, "FrameID {} isn't found", frame_id);
+        LOG(LogLevel::Error, "Field '{}' wasn't found in any frame", field_name);
         return;
     }
 
@@ -264,46 +240,29 @@ CanScriptReturn CanScriptHandler::SetFrameField(std::any required_params, Operan
     if(can_handler->m_frame_size_mapping.contains(frame_id))
         size_in_bytes = can_handler->m_frame_size_mapping[frame_id];
 
-    uint8_t array_to_send[8];
-    memcpy(array_to_send, (uint8_t*)&data_to_send, sizeof(array_to_send));
-    std::reverse(std::begin(array_to_send), std::end(array_to_send));
+    std::array<uint8_t, 8> array_to_send;
+    memcpy(array_to_send.data(), reinterpret_cast<const uint8_t*>(&data_to_send), array_to_send.size());
+    std::ranges::reverse(array_to_send);
 
     std::string hex;
-    utils::ConvertHexBufferToString((const char*)array_to_send, size_in_bytes, hex);
-    m_Result.AddToLog(std::format("SetDataFrame {} (FrameID: {:X}, Size: {}, Data: {})\n", field_name, frame_id, size_in_bytes, hex));
+    utils::ConvertHexBufferToString(reinterpret_cast<const char*>(array_to_send.data()), size_in_bytes, hex);
+    m_Result.AddToLog(std::format("SetFrameField {} (FrameID: {:X}, Size: {}, Data: {})\n", field_name, frame_id, size_in_bytes, hex));
 }
 
-CanScriptReturn CanScriptHandler::SetFrameFieldRaw(std::any required_params, OperandParams& params)
+CanScriptReturn CanScriptHandler::SetFrameFieldRaw(OperandParams& params)
 {
-	/* TODO: finish this */
-    if(!CheckParams(params.size(), std::any_cast<int>(required_params)))
+    /* TODO: finish this */
+    if(!CheckParams(params.size(), 3))
         return;
 
     const std::string& field_name = params[1];
     std::string frame_value = params[2].starts_with("0x") ? params[2].substr(2) : params[2];
 
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    CanMapping& mapping = can_handler->GetMapping();
-
-    uint32_t frame_id = 0;
-    for(auto& i : mapping)
-    {
-        for(auto& x : i.second)
-        {
-            if(x.second->m_Name == field_name)
-            {
-                frame_id = i.first;
-                break;
-            }
-        }
-
-        if(frame_id != 0)
-            break;
-    }
-
+    const uint32_t frame_id = FindFrameIdByFieldName(can_handler->GetMapping(), field_name);
     if(!frame_id)
     {
-        LOG(LogLevel::Error, "FrameID {} isn't found", frame_id);
+        LOG(LogLevel::Error, "Field '{}' wasn't found in any frame", field_name);
         return;
     }
 
@@ -313,34 +272,30 @@ CanScriptReturn CanScriptHandler::SetFrameFieldRaw(std::any required_params, Ope
         return;
     }
 
-    uint8_t array_to_send[8];
-    std::string hex_str;
+    if(frame_value.length() & 1)  /* Pad to even length for hex decoding */
+        frame_value += '0';
 
-    if((frame_value.length() & 1))  /* Increase it's length if it's odd */
-        frame_value += frame_value.back();
-
+    std::array<uint8_t, 8> array_to_send{};
     utils::ConvertHexStringToBuffer(frame_value, std::span{ array_to_send });
 
-    raw_frame_blocks[frame_id] = std::vector<uint8_t>(array_to_send, array_to_send + sizeof(array_to_send));
+    raw_frame_blocks[frame_id].assign(array_to_send.begin(), array_to_send.end());
 
     std::string hex;
-    utils::ConvertHexBufferToString((const char*)array_to_send, sizeof(array_to_send), hex);
-    m_Result.AddToLog(std::format("SetDataFrameRaw {} (FrameID: {:X}, Size: {}, Data: {})\n", field_name, frame_id, sizeof(array_to_send), hex));
+    utils::ConvertHexBufferToString(reinterpret_cast<const char*>(array_to_send.data()), array_to_send.size(), hex);
+    m_Result.AddToLog(std::format("SetFrameFieldRaw {} (FrameID: {:X}, Size: {}, Data: {})\n", field_name, frame_id, array_to_send.size(), hex));
 }
 
-CanScriptReturn CanScriptHandler::SendFrame(std::any required_params, OperandParams& params)
+CanScriptReturn CanScriptHandler::SendFrame(OperandParams& params)
 {
-    if(!CheckParams(params.size(), std::any_cast<int>(required_params)))
+    if(!CheckParams(params.size(), 2))
         return;
 
     const std::string& frame_name = params[1];
 
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    uint32_t frame_id = can_handler->FindFrameIdOnMapByName(frame_name);
+    const uint32_t frame_id = can_handler->FindFrameIdOnMapByName(frame_name);
     if(frame_id != 0)
     {
-        CanMapping& m_mapping = can_handler->GetMapping();
-
         if(m_FrameIDValues.contains(frame_id))
         {
             uint64_t data_to_send = m_FrameIDValues[frame_id];
@@ -348,26 +303,24 @@ CanScriptReturn CanScriptHandler::SendFrame(std::any required_params, OperandPar
             if(can_handler->m_frame_size_mapping.contains(frame_id))
                 size_in_bytes = can_handler->m_frame_size_mapping[frame_id];
 
-            CanSerialPort::Get()->AddToTxQueue(frame_id, size_in_bytes, (uint8_t*)&data_to_send);
+            CanSerialPort::Get()->AddToTxQueue(frame_id, size_in_bytes, reinterpret_cast<uint8_t*>(&data_to_send));
 
             std::string hex;
-            utils::ConvertHexBufferToString((const char*)&data_to_send, size_in_bytes, hex);
+            utils::ConvertHexBufferToString(reinterpret_cast<const char*>(&data_to_send), size_in_bytes, hex);
             m_Result.AddToLog(std::format("SendFrame {} (FrameID: {:X}, Size: {}, Data: {})\n", frame_name, frame_id, size_in_bytes, hex));
         }
         else if(raw_frame_blocks.contains(frame_id))
         {
-            std::vector<uint8_t> to_send = raw_frame_blocks[frame_id];
-            CanSerialPort::Get()->AddToTxQueue(frame_id, 8, to_send.data());
+            const auto& to_send = raw_frame_blocks[frame_id];
+            CanSerialPort::Get()->AddToTxQueue(frame_id, static_cast<uint8_t>(to_send.size()), to_send.data());
 
-            uint8_t* sent_data = to_send.data();
             std::string hex;
-            utils::ConvertHexBufferToString((const char*)sent_data, 8, hex);
-            m_Result.AddToLog(std::format("SendFrame {} (FrameID: {:X}, Size: {}, Data: {})\n", frame_name, frame_id, 8, hex));
+            utils::ConvertHexBufferToString(reinterpret_cast<const char*>(to_send.data()), to_send.size(), hex);
+            m_Result.AddToLog(std::format("SendFrame {} (FrameID: {:X}, Size: {}, Data: {})\n", frame_name, frame_id, to_send.size(), hex));
         }
         else
         {
-            m_Result.AddToLog("SetFrameField or SetFrameFieldRaw wasn't callbed before SendFrame\n");
-            return;
+            m_Result.AddToLog("SetFrameField or SetFrameFieldRaw wasn't called before SendFrame\n");
         }
     }
     else
@@ -376,16 +329,16 @@ CanScriptReturn CanScriptHandler::SendFrame(std::any required_params, OperandPar
     }
 }
 
-CanScriptReturn CanScriptHandler::WaitForFrame(std::any required_params, OperandParams& params)
+CanScriptReturn CanScriptHandler::WaitForFrame(OperandParams& params)
 {
-    if(!CheckParams(params.size(), std::any_cast<int>(required_params)))
+    if(!CheckParams(params.size(), 3))
         return;
 
     const std::string& field_name = params[1];
     uint32_t wait_ms = 0;
     try
     {
-        wait_ms = std::stoi(params[2]);
+        wait_ms = static_cast<uint32_t>(std::stoi(params[2]));
     }
     catch(const std::exception& e)
     {
@@ -394,27 +347,10 @@ CanScriptReturn CanScriptHandler::WaitForFrame(std::any required_params, Operand
     }
 
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    CanMapping& mapping = can_handler->GetMapping();
-
-    uint32_t frame_id = 0;
-    for(auto& i : mapping)
-    {
-        for(auto& x : i.second)
-        {
-            if(x.second->m_Name == field_name)
-            {
-                frame_id = i.first;
-                break;
-            }
-        }
-
-        if(frame_id != 0)
-            break;
-    }
-
+    const uint32_t frame_id = FindFrameIdByFieldName(can_handler->GetMapping(), field_name);
     if(!frame_id)
     {
-        LOG(LogLevel::Error, "FrameID {} isn't found", frame_id);
+        LOG(LogLevel::Error, "Field '{}' wasn't found in any frame", field_name);
         return;
     }
 
@@ -434,9 +370,9 @@ CanScriptReturn CanScriptHandler::WaitForFrame(std::any required_params, Operand
             else
             {
                 std::string recv;
-                utils::ConvertHexBufferToString((const char*)m_WaitingFrameData.data(), m_WaitingFrameData.size(), recv);
+                utils::ConvertHexBufferToString(reinterpret_cast<const char*>(m_WaitingFrameData.data()), m_WaitingFrameData.size(), recv);
                 std::string expected;
-                utils::ConvertHexBufferToString((const char*)raw_frame_blocks[frame_id].data(), raw_frame_blocks[frame_id].size(), expected);
+                utils::ConvertHexBufferToString(reinterpret_cast<const char*>(raw_frame_blocks[frame_id].data()), raw_frame_blocks[frame_id].size(), expected);
 
                 m_Result.AddToLog(std::format("WaitForFrame INVALID DATA Recv: {}, Expected: {} (FrameName: {}, FrameID: {:X})\n", recv, expected, field_name, frame_id));
             }
@@ -455,15 +391,15 @@ CanScriptReturn CanScriptHandler::WaitForFrame(std::any required_params, Operand
     raw_frame_blocks.erase(frame_id);
 }
 
-CanScriptReturn CanScriptHandler::Sleep(std::any required_params, OperandParams& params)
+CanScriptReturn CanScriptHandler::Sleep(OperandParams& params)
 {
-    if(!CheckParams(params.size(), std::any_cast<int>(required_params)))
+    if(!CheckParams(params.size(), 2))
         return;
 
     uint32_t sleep_ms = 0;
     try
     {
-        sleep_ms = std::stoi(params[1]);
+        sleep_ms = static_cast<uint32_t>(std::stoi(params[1]));
     }
     catch(const std::exception& e)
     {

@@ -23,11 +23,11 @@ public:
     void LoadExclusions(const std::string& input);
 
     // !\brief Generate writable string from exclusions
-    const std::string SaveExclusions() const;
+    std::string SaveExclusions() const;
 
 	void LoadModes(const std::string& input);
 
-	const std::string SaveModes();
+	std::string SaveModes();
 
 	// !\brief Toggle antilock
     void Toggle();
@@ -73,7 +73,7 @@ private:
 
     // !\brief Return true if the given window is in exclusion list
     // \param p [in] Window name to check
-    bool IsAnExclusion(const std::string& p) const;
+    bool IsAnExclusion(std::string_view p) const;
 
     // !\brief Mouse step
     bool m_StepForward = false;

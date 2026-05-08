@@ -178,6 +178,7 @@ namespace std
 #include <unordered_set>
 #include <unordered_map>
 #include <algorithm>
+#include <ranges>
 #include <future> 
 #include <tuple>
 #include <set>

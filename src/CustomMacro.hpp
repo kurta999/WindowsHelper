@@ -141,8 +141,8 @@ private:
 class MouseMovement final : public IKey
 {
 public:
-    MouseMovement(LPPOINT* pos_) { memcpy(&m_pos, pos_, sizeof(m_pos)); }
-    MouseMovement(const MouseMovement& from) { memcpy(&m_pos, &from.m_pos, sizeof(m_pos)); }
+    MouseMovement(LPPOINT* pos_) { m_pos = **pos_; }
+    MouseMovement(const MouseMovement& from) { m_pos = from.m_pos; }
     MouseMovement(std::string&& str);
     virtual ~MouseMovement() = default;
     MouseMovement* Clone() override { return new MouseMovement(*this); }
@@ -164,8 +164,8 @@ private:
 class MouseInterpolate final : public IKey
 {
 public:
-    MouseInterpolate(LPPOINT* pos_) { memcpy(&m_pos, pos_, sizeof(m_pos)); }
-    MouseInterpolate(const MouseInterpolate& from) { memcpy(&m_pos, &from.m_pos, sizeof(m_pos)); }
+    MouseInterpolate(LPPOINT* pos_) { m_pos = **pos_; }
+    MouseInterpolate(const MouseInterpolate& from) { m_pos = from.m_pos; }
     MouseInterpolate(std::string&& str);
     virtual ~MouseInterpolate() = default;
     MouseInterpolate* Clone() override { return new MouseInterpolate(*this); }
@@ -189,7 +189,7 @@ class MousePress final : public IKey
 public:
     MousePress(uint16_t key_) : key(key_) {}
     MousePress(const MousePress& from) { key = from.key; }
-    MousePress(const std::string&& str);
+    MousePress(std::string&& str);
     virtual ~MousePress() = default;
     MousePress* Clone() override { return new MousePress(*this); }
     void Execute() override;
@@ -213,7 +213,7 @@ class MouseRelease final : public IKey
 public:
     MouseRelease(uint16_t key_) : key(key_) {}
     MouseRelease(const MouseRelease& from) { key = from.key; }
-    MouseRelease(const std::string&& str);
+    MouseRelease(std::string&& str);
     virtual ~MouseRelease() = default;
     MouseRelease* Clone() override { return new MouseRelease(*this); }
     void Execute() override;
@@ -237,7 +237,7 @@ class MouseClick final : public IKey
 public:
     MouseClick(uint16_t key_) : key(key_) {}
     MouseClick(const MouseClick& from) { key = from.key; }
-    MouseClick(const std::string&& str);
+    MouseClick(std::string&& str);
     virtual ~MouseClick() = default;
     MouseClick* Clone() override { return new MouseClick(*this); }
     void Execute() override;
@@ -333,7 +333,7 @@ class KeyBringAppToForeground final : public IKey
 public:
     KeyBringAppToForeground(std::string app_, std::string title_) : app(app_), title(title_) {}
     KeyBringAppToForeground(const KeyBringAppToForeground& from) { title = from.title; app = from.app; }
-    KeyBringAppToForeground(const std::string&& str);
+    KeyBringAppToForeground(std::string&& str);
     virtual ~KeyBringAppToForeground() = default;
     KeyBringAppToForeground* Clone() override { return new KeyBringAppToForeground(*this); }
     void Execute() override;
@@ -361,7 +361,7 @@ class KeyFindImageOnScreen final : public IKey
 public:
     //KeyFindImageOnScreen(std::string app_, std::string title_) : app(app_), title(title_) {}
     //KeyFindImageOnScreen(const KeyFindImageOnScreen& from) { title = from.title; app = from.app; }
-    KeyFindImageOnScreen(const std::string&& str);
+    KeyFindImageOnScreen(std::string&& str);
     virtual ~KeyFindImageOnScreen() = default;
     KeyFindImageOnScreen* Clone() override { return new KeyFindImageOnScreen(*this); }
     void Execute() override;
