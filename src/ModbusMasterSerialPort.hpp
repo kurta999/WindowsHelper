@@ -11,6 +11,7 @@
 #include "utils/AsyncSerial.hpp"
 #include "SerialPortBase.hpp"
 #include "IModbusEntry.hpp"
+#include "IModbusRecorder.hpp"
 
 enum class ModbusError
 {
@@ -24,6 +25,7 @@ public:
     ~ModbusMasterSerialPort();
 
     void SetStopToken(std::stop_token& token) { m_stopToken = &token; }
+    void SetRecorder(IModbusRecorder* recorder) { m_recorder = recorder; }
 
     void Init();
     void OnUartDataReceived(const char* data, unsigned int len);
@@ -38,22 +40,19 @@ public:
     std::expected<std::vector<uint16_t>, ModbusError> ReadInputRegister(uint8_t slave_id, uint16_t read_offset, uint16_t read_count);
     std::expected<std::vector<uint16_t>, ModbusError> ReadInputRegisters(uint8_t slave_id, uint16_t read_offset, uint16_t read_count);
 
-    void SetHelper(IModbusHelper* helper) { m_Helper = helper; }
-
     uint16_t m_ResponseTimeout = 5000;
 
-    size_t GetTimeoutPackets() { return timeout_packets;  }
+    size_t GetTimeoutPackets() { return timeout_packets; }
     void ResetTimeoutPackets() { timeout_packets = 0; }
 
 private:
-
     enum ModbusFunctionCodes : uint8_t
     {
-        FC_ReadCoilStatus = 1,
-        FC_ReadInputStatus = 2,
+        FC_ReadCoilStatus      = 1,
+        FC_ReadInputStatus     = 2,
         FC_ReadHoldingRegister = 3,
-        FC_ReadInputRegister = 4,
-        FC_ForceSingleCoil = 5,
+        FC_ReadInputRegister   = 4,
+        FC_ForceSingleCoil     = 5,
         FC_WriteSingleRegister = 6,
         FC_WriteMultipleRegister = 16,
     };
@@ -66,48 +65,24 @@ private:
         CrcError
     };
 
-    enum ModbusErrors
-    {
-        IllegalFunction = 129,  // 1 
-        IllegalDataAddr,        // 2
-        IllegalDataVal,         // 3
-        SlaveFailure,
-        Ack,
-        SlaveBusy,
-        Nack,
-        MemParityError,
-        GatewayUnavailable = 143,
-        GatewayTargetFailed
-    };
-
-    std::map<uint8_t, size_t> modbusErrorCount;
-
     void SetupHeader(std::vector<uint8_t>& vec, uint8_t slave_id, uint16_t fcode, uint16_t len);
     void AddCrcToFrame(std::vector<uint8_t>& vec);
     ResponseStatus NotifyAndWaitForResponse(const std::vector<uint8_t>& vec);
     void DoCleanup(std::vector<uint8_t>& recv_data);
     bool WaitForResponse();
+    uint8_t ExtractFunctionCode(const std::vector<uint8_t>& data) const;
+    size_t TrimmedLen(size_t raw_len) const;
 
-    std::chrono::steady_clock::time_point last_tx_time;
+    std::map<uint8_t, size_t> modbusErrorCount;
 
     std::stop_token* m_stopToken = nullptr;
-
-    // !\brief Mutex for entry handler
     std::mutex m_RecvMutex;
-
     std::condition_variable_any m_RecvCv;
-
     std::vector<uint8_t> m_RecvData;
-
     std::vector<uint8_t> m_SentData;
-
     std::vector<uint8_t> m_LastSentData;
-
     bool m_LastDataCrcOk = true;
-
     uint16_t sequence_id = 0;
-
     size_t timeout_packets = 0;
-
-    IModbusHelper* m_Helper = nullptr;
+    IModbusRecorder* m_recorder = nullptr;
 };

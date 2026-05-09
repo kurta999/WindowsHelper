@@ -1170,62 +1170,62 @@ void ModbusLogPanel::AppendLog(std::chrono::steady_clock::time_point& t1, uint8_
     wxString error_type;
     switch (error)
     {
-        case ModbusErorrType::MB_ERR_CRC:
+        case ModbusErrorType::MB_ERR_CRC:
         {
             error_type = "CRC";
             break;
         }
-        case ModbusErorrType::MB_ERR_TIMEOUT:
+        case ModbusErrorType::MB_ERR_TIMEOUT:
         {
             error_type = "TO";
             break;
         }
-        case ModbusErorrType::MB_ERR_ILLEGAL_FUNCTION:
+        case ModbusErrorType::MB_ERR_ILLEGAL_FUNCTION:
         {
             error_type = "MB_ERR_ILLEGAL_FUNCTION";
             break;
         }
-        case ModbusErorrType::MB_ERR_ILLEGAL_DATA_ADDRESS:
+        case ModbusErrorType::MB_ERR_ILLEGAL_DATA_ADDRESS:
         {
             error_type = "MB_ERR_ILLEGAL_DATA_ADDRESS";
             break;
         }
-        case ModbusErorrType::MB_ERR_ILLEGAL_DATA_VALUE:
+        case ModbusErrorType::MB_ERR_ILLEGAL_DATA_VALUE:
         {
             error_type = "MB_ERR_ILLEGAL_DATA_VALUE";
             break;
         }
-        case ModbusErorrType::MB_ERR_SLAVE_DEVICE_FAILURE:
+        case ModbusErrorType::MB_ERR_SLAVE_DEVICE_FAILURE:
         {
             error_type = "MB_ERR_SLAVE_DEVICE_FAILURE";
             break;
         }
-        case ModbusErorrType::MB_ERR_ACK:
+        case ModbusErrorType::MB_ERR_ACK:
         {
             error_type = "MB_ERR_ACK";
             break;
         }
-        case ModbusErorrType::MB_ERR_SLAVE_DEVICE_BUSY:
+        case ModbusErrorType::MB_ERR_SLAVE_DEVICE_BUSY:
         {
             error_type = "MB_ERR_SLAVE_DEVICE_BUSY";
             break;
         }
-        case ModbusErorrType::MB_ERR_NAK:
+        case ModbusErrorType::MB_ERR_NAK:
         {
             error_type = "MB_ERR_NAK";
             break;
         }
-        case ModbusErorrType::MB_ERR_MEMORY_PARITY_ERROR:
+        case ModbusErrorType::MB_ERR_MEMORY_PARITY_ERROR:
         {
             error_type = "MB_ERR_MEMORY_PARITY_ERROR";
             break;
         }
-        case ModbusErorrType::MB_ERR_GATEWAY_UNAVAILABLE:
+        case ModbusErrorType::MB_ERR_GATEWAY_UNAVAILABLE:
         {
             error_type = "MB_ERR_GATEWAY_UNAVAILABLE";
             break;
         }
-        case ModbusErorrType::MB_ERR_GATEWAY_TARGET_FAILED:
+        case ModbusErrorType::MB_ERR_GATEWAY_TARGET_FAILED:
         {
             error_type = "MB_ERR_GATEWAY_TARGET_FAILED";
             break;
@@ -1255,6 +1255,34 @@ void ModbusLogPanel::AppendLog(std::chrono::steady_clock::time_point& t1, uint8_
 void ModbusLogPanel::OnMaxEntriesReached()
 {
     ClearRecordingsFromGrid();
+}
+
+void ModbusLogPanel::RefreshItems()
+{
+    auto& handler = wxGetApp().modbus_handler;
+    if (!handler) return;
+
+    ModbusMasterPanel* parent = dynamic_cast<ModbusMasterPanel*>(GetParent());
+    if (!parent || !parent->data_panel) return;
+
+    auto refreshPanel = [](ModbusItemPanel* panel, const ModbusItemType& items)
+    {
+        if (!panel) return;
+        for (const auto& item : items)
+        {
+            for (int j = 0; j < (int)panel->m_items.size(); j++)
+            {
+                if (panel->m_items[j]->m_Name == item->m_Name)
+                {
+                    panel->UpdateItem(0, j, item.get());
+                    break;
+                }
+            }
+        }
+    };
+
+    refreshPanel(parent->data_panel->m_holding, handler->m_Holding);
+    refreshPanel(parent->data_panel->m_coil, handler->m_coils);
 }
 
 void ModbusLogPanel::ClearRecordingsFromGrid()
@@ -1306,7 +1334,7 @@ void ModbusLogPanel::On10MsTimer()
         {
             for(; it != modbus_handler->m_LogEntries.end(); ++it)
             {
-                AppendLog((*it)->last_execution, (*it)->direction, (*it)->fcode, (*it)->error_type, (*it)->data);
+                AppendLog((*it)->last_execution, (*it)->direction, (*it)->fcode, static_cast<uint8_t>((*it)->error_type), (*it)->data);
                 inserted_until++;
             }
             //inserted_until = std::distance(can_handler->m_LogEntries.begin(), it);

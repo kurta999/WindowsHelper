@@ -28,7 +28,7 @@ public:
     XmlCanMappingLoader mapping_xml;
     XmlDidLoader did_xml_loader;
     XmlDidCacheLoader did_xml_chace_loader;
-    XmlModbusEnteryLoader modbus_entry_loader;
+    XmlModbusEntryLoader modbus_entry_loader;
     XmlAlarmEntryLoader alarm_entry_loader;
     std::unique_ptr<CanEntryHandler> can_entry;
     std::unique_ptr<CmdExecutor> cmd_executor;

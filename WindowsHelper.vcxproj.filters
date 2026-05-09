@@ -306,6 +306,9 @@
     <ClInclude Include="src\interface\IModbusEntry.hpp">
       <Filter>Header Files\interface</Filter>
     </ClInclude>
+    <ClInclude Include="src\interface\IModbusRecorder.hpp">
+      <Filter>Header Files\interface</Filter>
+    </ClInclude>
     <ClInclude Include="src\ImageRecognition.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -546,6 +549,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\SensorDataParser.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\CanXmlLoaders.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

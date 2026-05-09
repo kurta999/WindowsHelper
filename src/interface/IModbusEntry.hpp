@@ -144,8 +144,30 @@ public:
     virtual bool Load(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
         ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries, uint32_t branch) = 0;
     virtual bool Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entriesh) const = 0;
+        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) const = 0;
 };
+
+/* Single-switch type-dispatch for Modbus bitfield types, mirrors DispatchBitfieldType in CanModels.hpp.
+   Caller passes a generic lambda: [&]<typename T>() { ... } */
+template <typename F>
+void DispatchModbusBitfieldType(ModbusBitfieldType type, F&& fn)
+{
+    switch (type)
+    {
+        case MBT_BOOL:
+        case MBT_UI8:    std::forward<F>(fn).template operator()<uint8_t>();  break;
+        case MBT_I8:     std::forward<F>(fn).template operator()<int8_t>();   break;
+        case MBT_UI16:   std::forward<F>(fn).template operator()<uint16_t>(); break;
+        case MBT_I16:    std::forward<F>(fn).template operator()<int16_t>();  break;
+        case MBT_UI32:   std::forward<F>(fn).template operator()<uint32_t>(); break;
+        case MBT_I32:    std::forward<F>(fn).template operator()<int32_t>();  break;
+        case MBT_UI64:   std::forward<F>(fn).template operator()<uint64_t>(); break;
+        case MBT_I64:    std::forward<F>(fn).template operator()<int64_t>();  break;
+        case MBT_FLOAT:  std::forward<F>(fn).template operator()<float>();    break;
+        case MBT_DOUBLE: std::forward<F>(fn).template operator()<double>();   break;
+        default: break;
+    }
+}
 
 class IModbusHelper
 {
@@ -154,4 +176,5 @@ public:
 
     virtual void AppendLog(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint8_t fcode, uint8_t error, const std::vector<uint8_t>& data) = 0;
     virtual void OnMaxEntriesReached() = 0;
+    virtual void RefreshItems() = 0;
 };

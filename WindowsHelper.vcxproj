@@ -491,6 +491,7 @@
     <ClInclude Include="src\interface\IDidLoader.hpp" />
     <ClInclude Include="src\interface\ILogHelper.hpp" />
     <ClInclude Include="src\interface\IModbusEntry.hpp" />
+    <ClInclude Include="src\interface\IModbusRecorder.hpp" />
     <ClInclude Include="src\interface\ISerialPort.hpp" />
     <ClInclude Include="src\interface\ITcpMessageExecutor.hpp" />
     <ClInclude Include="src\Logger.hpp" />
@@ -613,6 +614,7 @@
     <ClCompile Include="src\CanScriptHandler.cpp" />
     <ClCompile Include="src\CanSerialPort.cpp" />
     <ClCompile Include="src\CanDeviceStm32.cpp" />
+    <ClCompile Include="src\CanXmlLoaders.cpp" />
     <ClCompile Include="src\CmdExecutor.cpp" />
     <ClCompile Include="src\CorsairHid.cpp" />
     <ClCompile Include="src\CryptoPrice.cpp" />
