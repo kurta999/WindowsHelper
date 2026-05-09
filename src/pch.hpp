@@ -74,6 +74,8 @@ namespace std
 #include "ModbusMasterSerialPort.hpp"
 #include "ModbusHandler.hpp"
 #include "CryptoPrice.hpp"
+#include "CanModels.hpp"
+#include "CanXmlLoaders.hpp"
 #include "CanEntryHandler.hpp"
 #include "DidHandler.hpp"
 #include "CanScriptHandler.hpp"
