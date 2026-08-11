@@ -1,5 +1,6 @@
 #include "TestFramework.hpp"
 
+#include "automation/ScriptCommandResolver.hpp"
 #include "automation/ScriptLaunchService.hpp"
 
 #include <string>
@@ -41,7 +42,8 @@ TEST_CASE(ScriptLaunchServiceUsesInjectedFileSystemAndRunner)
 {
     FakeFileSystem file_system;
     FakeCommandRunner runner;
-    ScriptLaunchService service(runner, file_system);
+    ScriptCommandResolver resolver;
+    ScriptLaunchService service(runner, file_system, resolver);
     const std::filesystem::path script = "folder/my script.py";
 
     EXPECT_EQ(service.Launch(script), ScriptLaunchResult::Started);
@@ -60,7 +62,8 @@ TEST_CASE(ScriptLaunchServiceRejectsMissingAndUnsupportedFilesWithoutStartingPro
 {
     FakeFileSystem file_system;
     FakeCommandRunner runner;
-    ScriptLaunchService service(runner, file_system);
+    ScriptCommandResolver resolver;
+    ScriptLaunchService service(runner, file_system, resolver);
 
     file_system.exists = false;
     EXPECT_EQ(service.Launch("missing.js"), ScriptLaunchResult::FileNotFound);
@@ -76,9 +79,23 @@ TEST_CASE(ScriptLaunchServiceReportsProcessStartFailure)
     FakeFileSystem file_system;
     FakeCommandRunner runner;
     runner.succeeds = false;
-    ScriptLaunchService service(runner, file_system);
+    ScriptCommandResolver resolver;
+    ScriptLaunchService service(runner, file_system, resolver);
 
     EXPECT_EQ(service.Launch("tool.js"), ScriptLaunchResult::StartFailed);
     EXPECT_EQ(runner.start_count, 1);
     EXPECT_EQ(runner.last_command, std::string("node \"tool.js\""));
+}
+
+TEST_CASE(ScriptLaunchServiceAcceptsAnInjectedInterpreterRegistry)
+{
+    FakeFileSystem file_system;
+    FakeCommandRunner runner;
+    ScriptCommandResolver resolver({{".rb", "ruby"}});
+    ScriptLaunchService service(runner, file_system, resolver);
+
+    EXPECT_EQ(service.Launch("tools/report.RB"), ScriptLaunchResult::Started);
+    EXPECT_EQ(runner.last_command, std::string("ruby \"tools/report.RB\""));
+    EXPECT_EQ(service.Launch("tools/report.py"), ScriptLaunchResult::UnsupportedType);
+    EXPECT_EQ(runner.start_count, 1);
 }

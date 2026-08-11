@@ -5,8 +5,9 @@
 class ScriptLauncher
 {
 public:
-    ScriptLauncher(ICommandRunner& command_runner, const IFileSystem& file_system)
-        : m_Service(command_runner, file_system)
+    ScriptLauncher(ICommandRunner& command_runner, const IFileSystem& file_system,
+                   const IScriptCommandResolver& command_resolver)
+        : m_Service(command_runner, file_system, command_resolver)
     {
     }
     ~ScriptLauncher() = default;

@@ -103,6 +103,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
     windowshelper_configure_own_target(windowshelper_protocols)
 
     add_library(windowshelper_automation STATIC
+        src/automation/ScriptCommandResolver.cpp
         src/automation/ScriptLaunchService.cpp
         src/DirectoryBackupCore.cpp
         src/StringToCEscaper.cpp
@@ -147,7 +148,9 @@ if(BUILD_TESTING)
         tests/CanCodecTests.cpp
         tests/DirectoryBackupTests.cpp
         tests/ModbusClientTests.cpp
+        tests/ObserverTests.cpp
         tests/ScriptLaunchServiceTests.cpp
+        tests/SingletonTests.cpp
         tests/IsoTpTests.cpp
         tests/SensorDataParserTests.cpp
         tests/Sha256Tests.cpp

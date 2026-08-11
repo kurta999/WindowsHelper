@@ -1,14 +1,13 @@
 #pragma once
 
-#include "utils/CSingleton.hpp"
-#include <atomic>
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
-#include <map>
+#include <vector>
 #include <boost/date_time/posix_time/ptime.hpp>
 
-#include "IDatabase.hpp"
-#include "TimeTrackerStorage.hpp"
+#include "interface/ITimeTrackerStorage.hpp"
 #include "TimeTrackerLogic.hpp"
 
 class TimeEntry
@@ -77,8 +76,8 @@ public:
 class TimeTracker
 {
 public:
-    explicit TimeTracker(std::filesystem::path database_path = "time_db.db");
-    ~TimeTracker();
+    explicit TimeTracker(std::unique_ptr<ITimeTrackerStorage> storage);
+    ~TimeTracker() = default;
 
     // !\brief Initialize the time tracker and load current month entries
     void Init();
@@ -124,17 +123,11 @@ private:
     std::map<int, std::unique_ptr<TimeGroupEntry>> m_Groups;     /* [id]    = TimeGroupEntry */
     boost::gregorian::date today;
 
-    std::filesystem::path m_databasePath;
-    std::unique_ptr<TimeTrackerStorage> m_storage;
-
-    // !\brief Future for executing async database read for graph generation
-    std::future<void> m_graph_future;
+    std::unique_ptr<ITimeTrackerStorage> m_storage;
 
     int hourly_rate = 10;
 
     std::string toggle_key = "G14";
 
     int m_LastId = 0;
-
-    std::atomic<bool> m_destructing{ false };
 };

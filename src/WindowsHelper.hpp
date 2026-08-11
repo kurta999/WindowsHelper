@@ -12,7 +12,9 @@
 #include "ModbusHandler.hpp"
 #include "Alarms.hpp"
 #include "TimeTracker.hpp"
+#include "TimeTrackerStorage.hpp"
 #include "ScriptLauncher.hpp"
+#include "automation/ScriptCommandResolver.hpp"
 #include "interface/IBackupEventSink.hpp"
 #include "interface/ICanEventSink.hpp"
 #include "platform/StandardFileSystem.hpp"
@@ -44,6 +46,7 @@ public:
     SystemClock clock;
     StandardFileSystem file_system;
     SystemCommandRunner command_runner;
+    ScriptCommandResolver script_command_resolver;
     std::unique_ptr<CanEntryHandler> can_entry;
     std::unique_ptr<CmdExecutor> cmd_executor;
     std::unique_ptr<DidHandler> did_handler;

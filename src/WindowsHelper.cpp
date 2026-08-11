@@ -29,8 +29,9 @@ bool MyApp::OnInit()
     did_handler = std::make_unique<DidHandler>(did_xml_loader, did_xml_chace_loader, can_entry.get());
     modbus_handler = std::make_unique<ModbusEntryHandler>(modbus_entry_loader);
     alarm_entry = std::make_unique<AlarmEntryHandler>(alarm_entry_loader);
-    time_tracker = std::make_unique<TimeTracker>();
-    script_launcher = std::make_unique<ScriptLauncher>(command_runner, file_system);
+    time_tracker = std::make_unique<TimeTracker>(std::make_unique<TimeTrackerStorage>("time_db.db"));
+    script_launcher = std::make_unique<ScriptLauncher>(
+        command_runner, file_system, script_command_resolver);
 
     DirectoryBackup::Get()->SetEventSink(this);
 
@@ -66,26 +67,40 @@ int MyApp::OnExit()
 {
     is_init_finished = false;
 
-    did_handler.reset(nullptr);  /* First this has to be destructed, because it uses CanEntryHandler */
-    can_entry.reset(nullptr);
-    CanSerialPort::CSingleton::Destroy();
-    cmd_executor.reset(nullptr);
-    modbus_handler.reset(nullptr);
-    script_launcher.reset(nullptr);
+    // Release injected services before the adapters they reference.
+    alarm_entry.reset();
+    did_handler.reset();
+    can_entry.reset();
+    modbus_handler.reset();
+    cmd_executor.reset();
+    script_launcher.reset();
+    time_tracker.reset();
 
-    IdlePowerSaver::CSingleton::Destroy();  /* Restore CPU power to 100%, this has to be destructed before Logger */
-    Settings::CSingleton::Destroy();
-    CustomMacro::CSingleton::Destroy();
-    Server::CSingleton::Destroy();
-    Sensors::CSingleton::Destroy();
-    DatabaseLogic::CSingleton::Destroy();
-    PrintScreenSaver::CSingleton::Destroy();
+    // Stop producers before their consumers. These are legacy service-locator
+    // instances; new services are owned directly above and injected.
     DirectoryBackup::Get()->SetEventSink(nullptr);
     DirectoryBackup::CSingleton::Destroy();
-    DatabaseLogic::CSingleton::Destroy();
+    Server::CSingleton::Destroy();
     SerialTcpBackend::CSingleton::Destroy();
+    CanSerialPort::CSingleton::Destroy();
     SerialPort::CSingleton::Destroy();
     CorsairHid::CSingleton::Destroy();
+    CryptoPrice::CSingleton::Destroy();
+    PrintScreenSaver::CSingleton::Destroy();
+
+    // Graph generation can publish into Sensors, so wait for it first.
+    DatabaseLogic::CSingleton::Destroy();
+    Sensors::CSingleton::Destroy();
+    BsecHandler::CSingleton::Destroy();
+    CustomMacro::CSingleton::Destroy();
+    AntiLock::CSingleton::Destroy();
+    TerminalHotkey::CSingleton::Destroy();
+    PathSeparator::CSingleton::Destroy();
+    WorkingDays::CSingleton::Destroy();
+
+    // Restores CPU power and may log failures, so Logger must remain last.
+    IdlePowerSaver::CSingleton::Destroy();
+    Settings::CSingleton::Destroy();
     Logger::CSingleton::Destroy();
     return true;
 }

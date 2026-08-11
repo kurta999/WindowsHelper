@@ -556,6 +556,50 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\automation\ScriptCommandResolver.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\automation\ScriptLaunchService.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\CanCodecs.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\CanModels.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\CanXmlLoaders.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\DirectoryBackupCore.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\GraphGenerator.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\interface\IBackupEventSink.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\ICanEventSink.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\ICanSubscriber.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\ICanTransport.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\IClock.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\ICommandRunner.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\IComPortConfig.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\IFileSystem.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\IScriptCommandResolver.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\ISensorObserver.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\ISerialTransport.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\ITcpEndpointConfig.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\interface\ITimeTrackerStorage.hpp"><Filter>Header Files\interface</Filter></ClInclude>
+    <ClInclude Include="src\MeasurementRepository.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\ModbusClient.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\platform\StandardFileSystem.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\platform\SystemClock.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\platform\SystemCommandRunner.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\SensorDataParser.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\TimeTrackerLogic.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\TimeTrackerStorage.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\XmlConfigurations.hpp"><Filter>Header Files</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\automation\ScriptCommandResolver.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\automation\ScriptLaunchService.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\CanCodecs.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\DirectoryBackupCore.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\ModbusClient.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\platform\StandardFileSystem.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\platform\SystemClock.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\platform\SystemCommandRunner.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\TimeTrackerLogic.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\TimeTrackerStorage.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\XmlConfigurations.cpp"><Filter>Source Files</Filter></ClCompile>
+  </ItemGroup>
+  <ItemGroup>
     <ResourceCompile Include="WindowsHelper.rc">
       <Filter>Resource Files</Filter>
     </ResourceCompile>

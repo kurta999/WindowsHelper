@@ -11,23 +11,16 @@ namespace {
     }
 }
 
-TimeTracker::TimeTracker(std::filesystem::path database_path) :
-    m_databasePath(std::move(database_path))
-{
-
-}
-
-TimeTracker::~TimeTracker()
-{
-    m_destructing = true;
-}
+TimeTracker::TimeTracker(std::unique_ptr<ITimeTrackerStorage> storage) :
+    m_storage(std::move(storage))
+{}
 
 void TimeTracker::Init()
 {
-    m_storage = std::make_unique<TimeTrackerStorage>(m_databasePath);
-    if(!m_storage->IsOpen())
+    if(!m_storage || !m_storage->IsOpen())
     {
-        LOG(LogLevel::Critical, "Failed to open the time tracker database: {}", m_storage->LastError());
+        const std::string error = m_storage ? m_storage->LastError() : "storage dependency is missing";
+        LOG(LogLevel::Critical, "Failed to open the time tracker database: {}", error);
         return;
     }
 
