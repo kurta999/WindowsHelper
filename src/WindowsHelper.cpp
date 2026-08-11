@@ -24,12 +24,15 @@ bool MyApp::OnInit()
 
     ExceptionHandler::Register();
 
-    can_entry = std::make_unique<CanEntryHandler>(xml, rx_xml, mapping_xml);
-    cmd_executor = std::make_unique<CmdExecutor>();
+    can_entry = std::make_unique<CanEntryHandler>(xml, rx_xml, mapping_xml, *CanSerialPort::Get(), clock, this);
+    cmd_executor = std::make_unique<CmdExecutor>(command_runner);
     did_handler = std::make_unique<DidHandler>(did_xml_loader, did_xml_chace_loader, can_entry.get());
     modbus_handler = std::make_unique<ModbusEntryHandler>(modbus_entry_loader);
     alarm_entry = std::make_unique<AlarmEntryHandler>(alarm_entry_loader);
     time_tracker = std::make_unique<TimeTracker>();
+    script_launcher = std::make_unique<ScriptLauncher>(command_runner, file_system);
+
+    DirectoryBackup::Get()->SetEventSink(this);
 
     Settings::Get()->Init();
     SerialPort::Get()->Init();
@@ -62,13 +65,13 @@ bool MyApp::OnInit()
 int MyApp::OnExit()
 {
     is_init_finished = false;
-    
-    CanSerialPort::CSingleton::Destroy();
 
     did_handler.reset(nullptr);  /* First this has to be destructed, because it uses CanEntryHandler */
     can_entry.reset(nullptr);
+    CanSerialPort::CSingleton::Destroy();
     cmd_executor.reset(nullptr);
     modbus_handler.reset(nullptr);
+    script_launcher.reset(nullptr);
 
     IdlePowerSaver::CSingleton::Destroy();  /* Restore CPU power to 100%, this has to be destructed before Logger */
     Settings::CSingleton::Destroy();
@@ -77,6 +80,7 @@ int MyApp::OnExit()
     Sensors::CSingleton::Destroy();
     DatabaseLogic::CSingleton::Destroy();
     PrintScreenSaver::CSingleton::Destroy();
+    DirectoryBackup::Get()->SetEventSink(nullptr);
     DirectoryBackup::CSingleton::Destroy();
     DatabaseLogic::CSingleton::Destroy();
     SerialTcpBackend::CSingleton::Destroy();
@@ -104,4 +108,48 @@ void MyApp::OnUnhandledException()
         MessageBoxA(NULL, "Unknown exception", "exception caught", MB_OK);
 #endif
     }
+}
+
+void MyApp::OnCanFrameTransmitted(std::uint32_t frame_id, std::size_t count)
+{
+    if(!is_init_finished)
+        return;
+    auto* frame = dynamic_cast<MyFrame*>(GetTopWindow());
+    if(frame && frame->is_initialized && frame->can_panel && frame->can_panel->sender)
+        frame->can_panel->sender->can_grid_tx->UpdateTxCounter(frame_id, count);
+}
+
+void MyApp::OnCanRecordingSaved(const std::filesystem::path& path, std::int64_t duration_ns)
+{
+    auto* frame = dynamic_cast<MyFrame*>(GetTopWindow());
+    if(!frame)
+        return;
+    std::unique_lock lock(frame->mtx);
+    frame->pending_msgs.push_back({static_cast<uint8_t>(PopupMsgIds::CanLogSaved), duration_ns, path.generic_string()});
+}
+
+void MyApp::OnBackupStarted()
+{
+    if(auto* frame = dynamic_cast<MyFrame*>(GetTopWindow()))
+        frame->show_backup_dlg = true;
+}
+
+void MyApp::OnBackupFinished(const BackupSummary& summary)
+{
+    auto* frame = dynamic_cast<MyFrame*>(GetTopWindow());
+    if(!frame)
+        return;
+
+    std::lock_guard lock(frame->mtx);
+    if(summary.success)
+    {
+        frame->pending_msgs.push_back({static_cast<uint8_t>(PopupMsgIds::BackupCompleted),
+            summary.duration_ns, summary.file_count, summary.bytes_copied,
+            summary.destination_count, summary.destination});
+    }
+    else
+    {
+        frame->pending_msgs.push_back({static_cast<uint8_t>(PopupMsgIds::BackupFailed), summary.destination});
+    }
+    frame->show_backup_dlg = false;
 }

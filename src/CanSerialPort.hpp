@@ -5,6 +5,7 @@
 #include <semaphore>
 #include <boost/circular_buffer.hpp>
 #include <ICanDevice.hpp>
+#include <ICanTransport.hpp>
 
 constexpr size_t MAX_CAN_FRAME_DATA_LEN = 8;
 
@@ -36,7 +37,7 @@ public:
 
 /* TODO: create asbtraction for this & SerialPort because it's the same - but no time currently */
 class CallbackAsyncSerial;
-class CanSerialPort : public SerialPortBase, public CSingleton < CanSerialPort >
+class CanSerialPort : public SerialPortBase, public ICanTransport, public CSingleton < CanSerialPort >
 {
     friend class CSingleton < CanSerialPort >;
 
@@ -58,6 +59,10 @@ public:
 
     // !\brief Add CAN frame to TX queue
     void AddToTxQueue(uint32_t frame_id, uint8_t data_len, const uint8_t* data);
+
+    // ICanTransport
+    void SetListener(ICanTransportListener* listener) noexcept override;
+    void Send(uint32_t frame_id, std::span<const uint8_t> data) override;
 
     // !\brief Add CAN frame to RX queue
     void AddToRxQueue(uint32_t frame_id, uint8_t data_len, uint8_t* data);
@@ -88,4 +93,6 @@ private:
 
     // !\brief CAN Device type
     CanDeviceType m_DeviceType = CanDeviceType::STM32;
+
+    std::atomic<ICanTransportListener*> m_Listener = nullptr;
 };

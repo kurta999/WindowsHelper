@@ -1,30 +1,11 @@
 #include "pch.hpp"
 
-void Command::Execute()
+void Command::Execute(ICommandRunner& command_runner)
 {
     HandleHarcdodedCommand();
     std::string cmd_to_execute = HandleParameters();
-
-#ifdef _WIN32
-    STARTUPINFOA si = { sizeof(STARTUPINFOA) };
-    si.dwFlags = STARTF_USESHOWWINDOW;  // Requires STARTF_USESHOWWINDOW in dwFlags.
-    si.wShowWindow = IsConsoleHidden() ? SW_HIDE : SW_SHOW;  // Prevents cmd window from flashing.
-
-    PROCESS_INFORMATION pi = { 0 };
-    std::string cmd_line = std::format("C:\\windows\\system32\\cmd.exe /c {}", cmd_to_execute);
-    BOOL fSuccess = CreateProcessA(nullptr, cmd_line.data(), nullptr, nullptr, TRUE, NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi);
-    if(fSuccess)
-    {
-        CloseHandle(pi.hProcess);
-        CloseHandle(pi.hThread);
-    }
-    else
-    {
-        LOG(LogLevel::Error, "CreateProcess failed with error code: {}", GetLastError());
-    }
-#else
-    utils::exec(cmd_to_execute.c_str());
-#endif
+    if(!command_runner.Start(cmd_to_execute, IsConsoleHidden()))
+        LOG(LogLevel::Error, "Failed to start command: {}", cmd_to_execute);
 }
 
 void CmdExecutor::ExecuteByName(const std::string& page_name, const std::string& cmd_name)
@@ -45,7 +26,7 @@ void CmdExecutor::ExecuteByName(const std::string& page_name, const std::string&
                         {
                             if(c->GetName() == cmd_name)
                             {
-                                c->Execute();
+                                c->Execute(m_CommandRunner);
                             }
                         }
                         else if constexpr(std::is_same_v<T, Separator>)

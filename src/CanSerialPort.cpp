@@ -40,6 +40,17 @@ void CanSerialPort::SetDevice(std::unique_ptr<ICanDevice>&& device)
     m_Device = std::move(device);
 }
 
+void CanSerialPort::SetListener(ICanTransportListener* listener) noexcept
+{
+    m_Listener.store(listener, std::memory_order_release);
+}
+
+void CanSerialPort::Send(uint32_t frame_id, std::span<const uint8_t> data)
+{
+    const auto length = static_cast<uint8_t>(std::min(data.size(), MAX_CAN_FRAME_DATA_LEN));
+    AddToTxQueue(frame_id, length, data.data());
+}
+
 void CanSerialPort::AddToTxQueue(uint32_t frame_id, uint8_t data_len, const uint8_t* data)
 {
     if(!data || !data_len)
@@ -57,10 +68,8 @@ void CanSerialPort::AddToTxQueue(uint32_t frame_id, uint8_t data_len, const uint
 
 void CanSerialPort::AddToRxQueue(uint32_t frame_id, uint8_t data_len, uint8_t* data)
 {
-    //std::unique_lock lock(m_mutex);
-    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    if(can_handler)
-        can_handler->OnFrameReceived(frame_id, data_len, data);
+    if(auto* listener = m_Listener.load(std::memory_order_acquire))
+        listener->OnFrameReceived(frame_id, data_len, data);
 }
 
 void CanSerialPort::OnDataReceived(const char* data, unsigned int len)
@@ -93,8 +102,8 @@ void CanSerialPort::SendPendingCanFrames(CallbackAsyncSerial& serial_port)
                 serial_port.write((const char*)&data, size);
         }
 
-        std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-        can_handler->OnFrameSent(data_ptr->frame_id, data_ptr->data_len, data_ptr->data);
+        if(auto* listener = m_Listener.load(std::memory_order_acquire))
+            listener->OnFrameSent(data_ptr->frame_id, data_ptr->data_len, data_ptr->data);
 
         if(is_remove)
             m_TxQueue.pop();

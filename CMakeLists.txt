@@ -36,43 +36,84 @@ endif()
 
 add_subdirectory(libs)
 
+function(windowshelper_enable_warnings target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+endfunction()
+
+if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
+    add_library(windowshelper_protocols STATIC
+        src/CanCodecs.cpp
+        src/ModbusClient.cpp
+        src/SensorDataParser.cpp
+    )
+    target_include_directories(windowshelper_protocols PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(windowshelper_protocols PUBLIC windowshelper_protocol)
+    windowshelper_enable_warnings(windowshelper_protocols)
+
+    add_library(windowshelper_persistence STATIC
+        src/TimeTrackerStorage.cpp
+    )
+    target_include_directories(windowshelper_persistence PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(windowshelper_persistence PUBLIC ${WINDOWSHELPER_SQLITE_TARGET})
+    windowshelper_enable_warnings(windowshelper_persistence)
+
+    add_library(windowshelper_automation STATIC
+        src/automation/ScriptLaunchService.cpp
+        src/DirectoryBackupCore.cpp
+        src/StringToCEscaper.cpp
+        src/TimeTrackerLogic.cpp
+    )
+    target_include_directories(windowshelper_automation PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    windowshelper_enable_warnings(windowshelper_automation)
+
+    add_library(windowshelper_platform STATIC
+        src/platform/StandardFileSystem.cpp
+        src/platform/SystemClock.cpp
+        src/platform/SystemCommandRunner.cpp
+    )
+    target_include_directories(windowshelper_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_compile_definitions(windowshelper_platform PRIVATE
+        $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN;NOMINMAX>
+    )
+    windowshelper_enable_warnings(windowshelper_platform)
+
+    add_library(WindowsHelper::Protocols ALIAS windowshelper_protocols)
+    add_library(WindowsHelper::Persistence ALIAS windowshelper_persistence)
+    add_library(WindowsHelper::Automation ALIAS windowshelper_automation)
+    add_library(WindowsHelper::Platform ALIAS windowshelper_platform)
+endif()
+
 if(BUILD_TESTING)
     add_executable(WindowsHelperTests
         tests/BitfieldTests.cpp
         tests/CanCodecTests.cpp
         tests/DirectoryBackupTests.cpp
         tests/ModbusClientTests.cpp
+        tests/ScriptLaunchServiceTests.cpp
         tests/XmlConfigurationTests.cpp
         tests/IsoTpTests.cpp
         tests/SensorDataParserTests.cpp
         tests/Sha256Tests.cpp
         tests/StringEscaperTests.cpp
         tests/TimeTrackerStorageTests.cpp
-        src/SensorDataParser.cpp
-        src/CanCodecs.cpp
-        src/DirectoryBackupCore.cpp
-        src/ModbusClient.cpp
         src/XmlConfigurations.cpp
-        src/StringToCEscaper.cpp
-        src/TimeTrackerStorage.cpp
-        src/TimeTrackerLogic.cpp
     )
-    target_compile_definitions(WindowsHelperTests PRIVATE UNIT_TESTS)
     target_include_directories(WindowsHelperTests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests"
     )
     target_link_libraries(WindowsHelperTests PRIVATE
-        windowshelper_protocol
-        ${WINDOWSHELPER_SQLITE_TARGET}
+        WindowsHelper::Protocols
+        WindowsHelper::Persistence
+        WindowsHelper::Automation
+        WindowsHelper::Platform
         GTest::gtest_main
     )
-
-    if(MSVC)
-        target_compile_options(WindowsHelperTests PRIVATE /W4 /permissive-)
-    else()
-        target_compile_options(WindowsHelperTests PRIVATE -Wall -Wextra -Wpedantic)
-    endif()
+    windowshelper_enable_warnings(WindowsHelperTests)
 
     include(GoogleTest)
     gtest_discover_tests(WindowsHelperTests
@@ -127,7 +168,6 @@ set(WINDOWSHELPER_SOURCES
     src/BsecHandler.cpp
     src/CanDeviceLawicel.cpp
     src/CanDeviceStm32.cpp
-    src/CanCodecs.cpp
     src/CanEntryHandler.cpp
     src/CanScriptHandler.cpp
     src/CanSerialPort.cpp
@@ -140,7 +180,6 @@ set(WINDOWSHELPER_SOURCES
     src/DatabaseLogic.cpp
     src/DidHandler.cpp
     src/DirectoryBackup.cpp
-    src/DirectoryBackupCore.cpp
     src/ExceptionHandler.cpp
     src/GraphGenerator.cpp
     src/IdlePowerSaver.cpp
@@ -148,12 +187,10 @@ set(WINDOWSHELPER_SOURCES
     src/Logger.cpp
     src/MeasurementRepository.cpp
     src/ModbusHandler.cpp
-    src/ModbusClient.cpp
     src/ModbusMasterSerialPort.cpp
     src/PathSeparator.cpp
     src/PrintScreenSaver.cpp
     src/ScriptLauncher.cpp
-    src/SensorDataParser.cpp
     src/Sensors.cpp
     src/SerialPort.cpp
     src/SerialPortBase.cpp
@@ -161,17 +198,17 @@ set(WINDOWSHELPER_SOURCES
     src/Server.cpp
     src/Session.cpp
     src/Settings.cpp
-    src/StringToCEscaper.cpp
     src/TcpMessageExecutor.cpp
     src/TerminalHotkey.cpp
     src/TimeTracker.cpp
-    src/TimeTrackerLogic.cpp
-    src/TimeTrackerStorage.cpp
     src/Utils.cpp
     src/WindowsHelper.cpp
     src/WorkingDays.cpp
     src/XmlConfigurations.cpp
     src/utils/AsyncSerial.cpp
+)
+
+set(WINDOWSHELPER_GUI_SOURCES
     src/gui/AlarmPanel.cpp
     src/gui/CanPanel/BitEditorDialog.cpp
     src/gui/CanPanel/CanLogPanel.cpp
@@ -242,23 +279,34 @@ configure_file(
     @ONLY
 )
 
+add_library(windowshelper_gui STATIC ${WINDOWSHELPER_GUI_SOURCES})
+add_library(WindowsHelper::Gui ALIAS windowshelper_gui)
 add_executable(WindowsHelper WIN32 ${WINDOWSHELPER_SOURCES})
-target_precompile_headers(WindowsHelper PRIVATE src/pch.hpp)
-target_include_directories(WindowsHelper PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/libs"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
-    "${WINDOWSHELPER_GENERATED_DIR}"
-)
-target_compile_definitions(WindowsHelper PRIVATE
-    WINDOWSHELPER_CMAKE_BUILD
-    $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601>
-    $<$<BOOL:${WINDOWSHELPER_USE_HIDAPI}>:USE_HIDAPI>
-    $<$<BOOL:${WINDOWSHELPER_USE_OPENCV}>:USE_OPENCV>
-    $<$<BOOL:${WINDOWSHELPER_USE_BSEC}>:USE_BSEC>
-)
-target_link_libraries(WindowsHelper PRIVATE
-    windowshelper_protocol
+
+set(WINDOWSHELPER_APP_TARGETS WindowsHelper windowshelper_gui)
+foreach(target IN LISTS WINDOWSHELPER_APP_TARGETS)
+    target_precompile_headers(${target} PRIVATE src/pch.hpp)
+    target_include_directories(${target} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/libs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
+        "${WINDOWSHELPER_GENERATED_DIR}"
+    )
+    target_compile_definitions(${target} PRIVATE
+        WINDOWSHELPER_CMAKE_BUILD
+        $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601>
+        $<$<BOOL:${WINDOWSHELPER_USE_HIDAPI}>:USE_HIDAPI>
+        $<$<BOOL:${WINDOWSHELPER_USE_OPENCV}>:USE_OPENCV>
+        $<$<BOOL:${WINDOWSHELPER_USE_BSEC}>:USE_BSEC>
+    )
+    windowshelper_enable_warnings(${target})
+endforeach()
+
+set(WINDOWSHELPER_APP_LIBRARIES
+    WindowsHelper::Protocols
+    WindowsHelper::Persistence
+    WindowsHelper::Automation
+    WindowsHelper::Platform
     ${WINDOWSHELPER_WX_LIBRARIES}
     Boost::system
     Boost::program_options
@@ -269,11 +317,20 @@ target_link_libraries(WindowsHelper PRIVATE
     ${CMAKE_DL_LIBS}
 )
 
+target_link_libraries(windowshelper_gui PRIVATE ${WINDOWSHELPER_APP_LIBRARIES})
+target_link_libraries(WindowsHelper PRIVATE
+    WindowsHelper::Gui
+    ${WINDOWSHELPER_APP_LIBRARIES}
+)
+
 if(WINDOWSHELPER_USE_HIDAPI)
+    target_link_libraries(windowshelper_gui PRIVATE hidapi::hidapi)
     target_link_libraries(WindowsHelper PRIVATE hidapi::hidapi)
 endif()
 
 if(WINDOWSHELPER_USE_OPENCV)
+    target_include_directories(windowshelper_gui PRIVATE ${OpenCV_INCLUDE_DIRS})
+    target_link_libraries(windowshelper_gui PRIVATE ${OpenCV_LIBS})
     target_include_directories(WindowsHelper PRIVATE ${OpenCV_INCLUDE_DIRS})
     target_link_libraries(WindowsHelper PRIVATE ${OpenCV_LIBS})
 endif()
@@ -282,10 +339,19 @@ if(WINDOWSHELPER_USE_BSEC)
     if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
         message(FATAL_ERROR "WINDOWSHELPER_USE_BSEC requires a 64-bit Windows build")
     endif()
+    target_link_libraries(windowshelper_gui PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/BSECLibrary64.lib")
     target_link_libraries(WindowsHelper PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/BSECLibrary64.lib")
 endif()
 
 if(WIN32)
+    target_link_libraries(windowshelper_gui PRIVATE
+        Dbghelp
+        PowrProf
+        Shlwapi
+        Urlmon
+        Wlanapi
+        Wtsapi32
+    )
     target_link_libraries(WindowsHelper PRIVATE
         Dbghelp
         PowrProf

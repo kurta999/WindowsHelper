@@ -8,6 +8,7 @@
 
 #include "ICmdHelper.hpp"
 #include "ICmdExecutor.hpp"
+#include "ICommandRunner.hpp"
 #include "IBasicGuiCustomization.hpp"
 
 static constexpr const char* COMMAND_FILE_PATH = "Cmds.xml";
@@ -34,7 +35,7 @@ public:
         LoadParametersFromString();
     }
 
-    void Execute();
+    void Execute(ICommandRunner& command_runner);
     void SaveParametersToString();
 
     const std::string& GetName() const { return m_name; }
@@ -124,7 +125,7 @@ private:
 class CmdExecutor : public ICmdExecutor
 {
 public:
-    CmdExecutor() = default;
+    explicit CmdExecutor(ICommandRunner& command_runner) : m_CommandRunner(command_runner) {}
     virtual ~CmdExecutor() = default;
 
     void Init() override;
@@ -156,4 +157,5 @@ private:
     CommandPageNames m_CommandPageNames;
     CommandPageIcons m_CommandPageIcons;
     ICmdHelper* m_CmdMediator = nullptr;
+    ICommandRunner& m_CommandRunner;
 };

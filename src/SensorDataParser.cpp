@@ -1,11 +1,7 @@
-#ifndef UNIT_TESTS
-#include "pch.hpp"
-#else
 #include "SensorDataParser.hpp"
 
 #include <regex>
 #include <string_view>
-#endif
 
 namespace
 {

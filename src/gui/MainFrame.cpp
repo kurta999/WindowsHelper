@@ -608,26 +608,26 @@ void MyFrame::HandleNotifications()
 					size_t file_count = std::any_cast<decltype(file_count)>(ret[2]);
 					size_t files_size = std::any_cast<decltype(files_size)>(ret[3]);
 					size_t dest_count = std::any_cast<decltype(files_size)>(ret[4]);
-					std::filesystem::path* p = std::any_cast<decltype(p)>(ret[5]);
+					std::filesystem::path p = std::any_cast<decltype(p)>(ret[5]);
 					ShowNotificaiton("Backup complete", wxString::Format("Backed up %zu files (%s) to %zu places in %.3fms", file_count, utils::GetDataUnit(files_size), dest_count,
 						(double)time_elapsed / 1000000.0),
 						3, wxICON_INFORMATION, [this, p](wxCommandEvent& event)
 						{
 #ifdef _WIN32
-							ShellExecuteA(NULL, NULL, p->generic_string().c_str(), NULL, NULL, SW_SHOWNORMAL);
+							ShellExecuteA(NULL, NULL, p.generic_string().c_str(), NULL, NULL, SW_SHOWNORMAL);
 #endif
 						});
 					break;
 				}
 				case BackupFailed:
 				{
-					std::filesystem::path* p = std::any_cast<decltype(p)>(ret[1]);
+					std::filesystem::path p = std::any_cast<decltype(p)>(ret[1]);
 					ShowNotificaiton("Backup failed!",
 						wxString::Format("Backup failed due to wrong checksum values\nMake sure that your drive is not damaged\nCheck log file for more info"), 
 						3, wxICON_ERROR, [this, p](wxCommandEvent& event)
 						{
 #ifdef _WIN32
-							ShellExecuteA(NULL, NULL, p->generic_string().c_str(), NULL, NULL, SW_SHOWNORMAL);
+							ShellExecuteA(NULL, NULL, p.generic_string().c_str(), NULL, NULL, SW_SHOWNORMAL);
 #endif
 						});
 					break;

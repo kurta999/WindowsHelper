@@ -827,7 +827,7 @@ void CmdExecutorPanelPage::DeleteCommandButton(Command* c, wxButton* btn)
 void CmdExecutorPanelPage::Execute(Command* c)
 {
     ToggleAllButtonClickability(false);
-    c->Execute();
+    c->Execute(wxGetApp().command_runner);
     ToggleAllButtonClickability(true);
 }
 

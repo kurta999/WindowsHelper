@@ -20,6 +20,12 @@ struct CanFrame
     uint8_t size{};
 };
 
+struct CallbackContext
+{
+    std::vector<CanFrame> frames;
+    uint32_t current_time_ms{};
+};
+
 std::vector<CanFrame> sent_frames;
 uint32_t current_time_ms = 0;
 
@@ -32,6 +38,22 @@ void ResetTransport()
 {
     sent_frames.clear();
     current_time_ms = 0;
+}
+
+int SendFromContext(void* raw_context, uint32_t arbitration_id, const uint8_t* data, uint8_t size)
+{
+    auto& context = *static_cast<CallbackContext*>(raw_context);
+    CanFrame frame;
+    frame.id = arbitration_id;
+    frame.size = size;
+    std::copy_n(data, size, frame.data.begin());
+    context.frames.push_back(frame);
+    return ISOTP_RET_OK;
+}
+
+uint32_t GetTimeFromContext(void* raw_context)
+{
+    return static_cast<CallbackContext*>(raw_context)->current_time_ms;
 }
 }
 
@@ -52,6 +74,41 @@ extern "C" int isotp_user_send_can(const uint32_t arbitration_id, const uint8_t*
 extern "C" uint32_t isotp_user_get_ms(void)
 {
     return current_time_ms;
+}
+
+TEST_CASE(IsoTpSupportsIndependentInjectedTransportsAndClocks)
+{
+    ResetTransport();
+    CallbackContext first_context;
+    CallbackContext second_context;
+    first_context.current_time_ms = 1234;
+    second_context.current_time_ms = 9876;
+
+    std::array<uint8_t, 32> first_send{};
+    std::array<uint8_t, 32> first_receive{};
+    std::array<uint8_t, 32> second_send{};
+    std::array<uint8_t, 32> second_receive{};
+    IsoTpLink first{};
+    IsoTpLink second{};
+    isotp_init_link(&first, 0x700, first_send.data(), static_cast<uint16_t>(first_send.size()),
+                    first_receive.data(), static_cast<uint16_t>(first_receive.size()));
+    isotp_init_link(&second, 0x701, second_send.data(), static_cast<uint16_t>(second_send.size()),
+                    second_receive.data(), static_cast<uint16_t>(second_receive.size()));
+    isotp_set_callbacks(&first, &first_context, &SendFromContext, &GetTimeFromContext);
+    isotp_set_callbacks(&second, &second_context, &SendFromContext, &GetTimeFromContext);
+
+    const std::array<uint8_t, 2> short_payload{0x10, 0x01};
+    EXPECT_EQ(isotp_send(&first, short_payload.data(), static_cast<uint16_t>(short_payload.size())), ISOTP_RET_OK);
+    EXPECT_EQ(isotp_send(&second, short_payload.data(), static_cast<uint16_t>(short_payload.size())), ISOTP_RET_OK);
+    ASSERT_EQ(first_context.frames.size(), size_t{1});
+    ASSERT_EQ(second_context.frames.size(), size_t{1});
+    EXPECT_EQ(first_context.frames[0].id, uint32_t{0x700});
+    EXPECT_EQ(second_context.frames[0].id, uint32_t{0x701});
+    EXPECT_TRUE(sent_frames.empty());
+
+    const std::array<uint8_t, 10> long_payload{};
+    EXPECT_EQ(isotp_send(&first, long_payload.data(), static_cast<uint16_t>(long_payload.size())), ISOTP_RET_OK);
+    EXPECT_EQ(first.send_timer_st, first_context.current_time_ms);
 }
 
 TEST_CASE(IsoTpSingleFrameRoundTrip)

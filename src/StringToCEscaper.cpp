@@ -1,10 +1,6 @@
-#ifndef UNIT_TESTS
-#include "pch.hpp"
-#else
 #include "StringToCEscaper.hpp"
 
 #include <string_view>
-#endif
 
 namespace
 {

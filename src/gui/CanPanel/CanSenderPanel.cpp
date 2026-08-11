@@ -579,7 +579,8 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent)
                         utils::ConvertHexStringToBuffer(hex_str, std::span{ byte_array });
 
                         uint16_t len = (hex_str.length() / 2);
-                        can_handler->SendDataFrame(frame_id, (uint8_t*)byte_array, len);
+                        can_handler->SendDataFrame(frame_id,
+                            std::span<const uint8_t>{reinterpret_cast<const uint8_t*>(byte_array), len});
                         LOG(LogLevel::Notification, "Sending Data Frame, ID: {:X}, Len: {}", frame_id, len);
                     }
                     else
@@ -1425,10 +1426,10 @@ void CanSenderPanel::OnKeyDown(wxKeyEvent& evt)
     evt.Skip();
 }
 
-void CanSenderPanel::UpdateGridForTxFrame(uint32_t frame_id, uint8_t* buffer)
+void CanSenderPanel::UpdateGridForTxFrame(uint32_t frame_id, std::span<const uint8_t> buffer)
 {
     std::string hex_str;
-    utils::ConvertHexBufferToString((const char*)buffer, 8, hex_str);
+    utils::ConvertHexBufferToString(reinterpret_cast<const char*>(buffer.data()), buffer.size(), hex_str);
 
     for(int i = 0; i != can_grid_tx->cnt; i++)
     {

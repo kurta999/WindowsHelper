@@ -1,6 +1,7 @@
 #pragma once
 
 #include "utils/CSingleton.hpp"
+#include "interface/IBackupEventSink.hpp"
 #include <future> 
 #include <tuple>
 #include <filesystem>
@@ -53,6 +54,8 @@ public:
     // !\brief Initialize DirectoryBackup
     void Init();
 
+    void SetEventSink(IBackupEventSink* event_sink) noexcept { m_EventSink.store(event_sink, std::memory_order_release); }
+
     // !\brief Construct backup entry from string
     void LoadEntry(const std::string& from, const std::string& to, const std::string& ignore, int max_backups, bool compress_, bool calculate_hash, size_t buffer_size);
 
@@ -97,8 +100,5 @@ protected:
     // !\brief Future for backup async operations
     std::future<void> backup_future;
 
-#ifdef UNIT_TESTS
-    class DirectoryBackupTest;
-    friend class DirectoryBackupTest;
-#endif
+    std::atomic<IBackupEventSink*> m_EventSink = nullptr;
 };

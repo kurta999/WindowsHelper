@@ -6,6 +6,11 @@ An unfinished Qt port of this application is available at https://github.com/kur
 
 If the project is useful to you and you are able, please consider a small donation via PayPal: nmsstulaj@gmail.com
 
+The codebase is split into headless protocol, persistence, automation, and
+platform libraries plus a wxWidgets GUI target. See
+[docs/architecture.md](docs/architecture.md) for module boundaries and the
+dependency-injection migration rules.
+
 # Quick overview
 ### 1. For Automotive development:
 1. **CAN-USB Transceiver** - Send and receive standard and ISO-TP CAN frames over CAN bus via USB — see details below
@@ -211,7 +216,7 @@ A basic ECU can be simulated by modifying the source directly. For more flexible
 
         uint8_t byte_buffer[8] = { 0x04, 0x62 };  /* Data length: 4, 0x62 DID reading (code 22) was successful */
         memcpy(&byte_buffer[2], &data[2], 6);  /* Copy source DID from receive buffer */
-        CanSerialPort::Get()->AddToTxQueue(send_id, sizeof(byte_buffer), byte_buffer);
+        m_CanTransport.Send(send_id, byte_buffer);
     }
 ```
 

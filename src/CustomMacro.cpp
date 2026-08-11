@@ -436,7 +436,7 @@ bool CustomMacro::IsKeyReserved(const std::string& key_code) const
            check(bring_to_foreground_key, "BringToForeground") ||
            check(time_tracker->GetToggleKey(), "TimeTracker") ||
            check(AntiLock::Get()->toggle_key, "AntiLock") ||
-           check(ScriptLauncher::Get()->launcher_key, "ScriptLauncher");
+           check(wxGetApp().script_launcher->launcher_key, "ScriptLauncher");
 }
 
 void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::string& str, std::unique_ptr<MacroAppProfile>& c, MacroFlags flags)
@@ -649,9 +649,9 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
         AntiLock::Get()->Toggle();
         return;
     }
-    if(ScriptLauncher::Get()->launcher_key == pressed_keys)
+    if(wxGetApp().script_launcher->launcher_key == pressed_keys)
     {
-        ScriptLauncher::Get()->Execute();
+        wxGetApp().script_launcher->Execute();
         return;
     }
 

@@ -90,10 +90,8 @@ void DirectoryBackup::DoBackup(BackupEntry* backup)
 
 	if(!backup->IsValid())
 		return;
-#ifndef UNIT_TESTS
-	MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
-	frame->show_backup_dlg = true;
-#endif
+	if(auto* event_sink = m_EventSink.load(std::memory_order_acquire))
+		event_sink->OnBackupStarted();
 	is_cancelled = false;
 	BackupRotation(backup);
 
@@ -304,16 +302,18 @@ void DirectoryBackup::DoBackup(BackupEntry* backup)
 
 	std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
 	int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
-#ifndef UNIT_TESTS
+	if(auto* event_sink = m_EventSink.load(std::memory_order_acquire))
 	{
-		std::lock_guard lock(frame->mtx);
-		if(!fail)
-			frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::BackupCompleted), dif, file_count, files_size, dest_count, &backup->to[0] });
-		else
-			frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::BackupFailed), &backup->to[0] });
-		frame->show_backup_dlg = false;
+		BackupSummary summary;
+		summary.success = !fail;
+		summary.duration_ns = dif;
+		summary.file_count = file_count;
+		summary.bytes_copied = files_size;
+		summary.destination_count = dest_count;
+		if(!backup->to.empty())
+			summary.destination = backup->to.front();
+		event_sink->OnBackupFinished(summary);
 	}
-#endif
 }
 
 void DirectoryBackup::BackupRotation(BackupEntry* backup)

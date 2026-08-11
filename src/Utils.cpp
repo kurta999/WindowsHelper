@@ -161,7 +161,6 @@ namespace utils
 		return crc;
 	}
 
-#ifndef UNIT_TESTS
 #ifdef _WIN32
 	static std::map<std::string, int> vkey_lookup  /* Only Fx keys for now */
 	{
@@ -474,8 +473,6 @@ namespace utils
 		}
 		return result;
 	}
-
-#endif
 
 	/*
 	template<typename _Rep, typename _Period>
