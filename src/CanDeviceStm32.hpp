@@ -2,9 +2,10 @@
 
 #include <inttypes.h>
 #include <ICanDevice.hpp>
+#include "CanCodecs.hpp"
 
-constexpr uint32_t MAGIC_NUMBER_SEND_DATA_TO_CAN_BUS = 0xAABBCCDD;
-constexpr uint32_t MAGIC_NUMBER_RECV_DATA_FROM_CAN_BUS = 0xAABBCCDE;
+constexpr uint32_t MAGIC_NUMBER_SEND_DATA_TO_CAN_BUS = can_codec::Stm32SendMagic;
+constexpr uint32_t MAGIC_NUMBER_RECV_DATA_FROM_CAN_BUS = can_codec::Stm32ReceiveMagic;
 
 class CanDeviceStm32 : public ICanDevice
 {
@@ -17,4 +18,5 @@ public:
 
 private:
     boost::circular_buffer<char>& m_CircBuff;
+    can_codec::Stm32StreamDecoder m_Decoder;
 };

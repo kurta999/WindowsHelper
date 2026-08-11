@@ -8,6 +8,8 @@
 #include <boost/date_time/posix_time/ptime.hpp>
 
 #include "IDatabase.hpp"
+#include "TimeTrackerStorage.hpp"
+#include "TimeTrackerLogic.hpp"
 
 class TimeEntry
 {
@@ -75,7 +77,7 @@ public:
 class TimeTracker
 {
 public:
-    TimeTracker();
+    explicit TimeTracker(std::filesystem::path database_path = "time_db.db");
     ~TimeTracker();
 
     // !\brief Initialize the time tracker and load current month entries
@@ -116,15 +118,14 @@ private:
     int m_Year = 0;
     int m_Month = 0;
 
-    void Query_OneMonth(std::unique_ptr<Result>& result, int year, int month);
     void SerializeEntriesForOneMonth(int year, int month);
 
     std::map<int, std::unique_ptr<MonthlyTimeEntry>> m_Entries;  /* [YYYYMM] = MonthlyTimeEntry */
     std::map<int, std::unique_ptr<TimeGroupEntry>> m_Groups;     /* [id]    = TimeGroupEntry */
     boost::gregorian::date today;
 
-    // !\brief Pointer to database
-    std::unique_ptr<IDatabase> m_db{ nullptr };
+    std::filesystem::path m_databasePath;
+    std::unique_ptr<TimeTrackerStorage> m_storage;
 
     // !\brief Future for executing async database read for graph generation
     std::future<void> m_graph_future;

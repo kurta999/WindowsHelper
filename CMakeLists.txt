@@ -20,25 +20,53 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(CTest)
 
+if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
+    find_package(unofficial-sqlite3 CONFIG QUIET)
+    if(TARGET unofficial::sqlite3::sqlite3)
+        set(WINDOWSHELPER_SQLITE_TARGET unofficial::sqlite3::sqlite3)
+    else()
+        find_package(SQLite3 REQUIRED)
+        set(WINDOWSHELPER_SQLITE_TARGET SQLite::SQLite3)
+    endif()
+endif()
+
+if(BUILD_TESTING)
+    find_package(GTest CONFIG REQUIRED)
+endif()
+
 add_subdirectory(libs)
 
 if(BUILD_TESTING)
     add_executable(WindowsHelperTests
-        tests/TestMain.cpp
         tests/BitfieldTests.cpp
+        tests/CanCodecTests.cpp
+        tests/DirectoryBackupTests.cpp
+        tests/ModbusClientTests.cpp
+        tests/XmlConfigurationTests.cpp
         tests/IsoTpTests.cpp
         tests/SensorDataParserTests.cpp
         tests/Sha256Tests.cpp
         tests/StringEscaperTests.cpp
+        tests/TimeTrackerStorageTests.cpp
         src/SensorDataParser.cpp
+        src/CanCodecs.cpp
+        src/DirectoryBackupCore.cpp
+        src/ModbusClient.cpp
+        src/XmlConfigurations.cpp
         src/StringToCEscaper.cpp
+        src/TimeTrackerStorage.cpp
+        src/TimeTrackerLogic.cpp
     )
     target_compile_definitions(WindowsHelperTests PRIVATE UNIT_TESTS)
     target_include_directories(WindowsHelperTests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests"
     )
-    target_link_libraries(WindowsHelperTests PRIVATE windowshelper_protocol)
+    target_link_libraries(WindowsHelperTests PRIVATE
+        windowshelper_protocol
+        ${WINDOWSHELPER_SQLITE_TARGET}
+        GTest::gtest_main
+    )
 
     if(MSVC)
         target_compile_options(WindowsHelperTests PRIVATE /W4 /permissive-)
@@ -46,7 +74,10 @@ if(BUILD_TESTING)
         target_compile_options(WindowsHelperTests PRIVATE -Wall -Wextra -Wpedantic)
     endif()
 
-    add_test(NAME WindowsHelper.CoreTests COMMAND WindowsHelperTests)
+    include(GoogleTest)
+    gtest_discover_tests(WindowsHelperTests
+        DISCOVERY_MODE PRE_TEST
+    )
 endif()
 
 if(NOT WINDOWSHELPER_BUILD_APP)
@@ -74,14 +105,6 @@ find_package(Boost 1.74 REQUIRED COMPONENTS system program_options)
 find_package(fmt CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 
-find_package(unofficial-sqlite3 CONFIG QUIET)
-if(TARGET unofficial::sqlite3::sqlite3)
-    set(WINDOWSHELPER_SQLITE_TARGET unofficial::sqlite3::sqlite3)
-else()
-    find_package(SQLite3 REQUIRED)
-    set(WINDOWSHELPER_SQLITE_TARGET SQLite::SQLite3)
-endif()
-
 find_package(lodepng CONFIG REQUIRED)
 if(NOT TARGET lodepng)
     message(FATAL_ERROR "The lodepng package was found, but its 'lodepng' target is missing")
@@ -104,6 +127,7 @@ set(WINDOWSHELPER_SOURCES
     src/BsecHandler.cpp
     src/CanDeviceLawicel.cpp
     src/CanDeviceStm32.cpp
+    src/CanCodecs.cpp
     src/CanEntryHandler.cpp
     src/CanScriptHandler.cpp
     src/CanSerialPort.cpp
@@ -116,6 +140,7 @@ set(WINDOWSHELPER_SOURCES
     src/DatabaseLogic.cpp
     src/DidHandler.cpp
     src/DirectoryBackup.cpp
+    src/DirectoryBackupCore.cpp
     src/ExceptionHandler.cpp
     src/GraphGenerator.cpp
     src/IdlePowerSaver.cpp
@@ -123,6 +148,7 @@ set(WINDOWSHELPER_SOURCES
     src/Logger.cpp
     src/MeasurementRepository.cpp
     src/ModbusHandler.cpp
+    src/ModbusClient.cpp
     src/ModbusMasterSerialPort.cpp
     src/PathSeparator.cpp
     src/PrintScreenSaver.cpp
@@ -139,9 +165,12 @@ set(WINDOWSHELPER_SOURCES
     src/TcpMessageExecutor.cpp
     src/TerminalHotkey.cpp
     src/TimeTracker.cpp
+    src/TimeTrackerLogic.cpp
+    src/TimeTrackerStorage.cpp
     src/Utils.cpp
     src/WindowsHelper.cpp
     src/WorkingDays.cpp
+    src/XmlConfigurations.cpp
     src/utils/AsyncSerial.cpp
     src/gui/AlarmPanel.cpp
     src/gui/CanPanel/BitEditorDialog.cpp

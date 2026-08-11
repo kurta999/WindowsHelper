@@ -2,6 +2,7 @@
 
 #include <inttypes.h>
 #include <ICanDevice.hpp>
+#include "CanCodecs.hpp"
 
 class CanDeviceLawicel : public ICanDevice
 {
@@ -14,5 +15,6 @@ public:
 
 private:
     boost::circular_buffer<char>& m_CircBuff;
+    can_codec::LawicelStreamDecoder m_Decoder;
     uint8_t device_state = 0;
 };

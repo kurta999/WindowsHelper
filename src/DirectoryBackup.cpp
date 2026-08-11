@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "DirectoryBackupCore.hpp"
 
 BackupEntry::BackupEntry(std::filesystem::path&& from_, std::vector<std::filesystem::path>&& to_, std::vector<std::wstring>&& ignore_list_, int max_backups_,
 	bool compress_, bool calculate_hash_, size_t hash_buf_size_) :
@@ -330,26 +331,8 @@ void DirectoryBackup::BackupRotation(BackupEntry* backup)
 			continue;
 		}
 
-		std::vector<std::wstring> files;
-		for(auto& f : std::filesystem::directory_iterator(t))
-		{
-			std::filesystem::path folder_name = f.path().filename();
-			std::filesystem::path src_folder_name = backup->from.filename();
-
-			if(folder_name.generic_wstring().starts_with(src_folder_name.generic_wstring()))  /* Add only directories, which starts with backup source folder name */
-				files.push_back(f.path().generic_wstring());
-		}
-		if(files.size() >= static_cast<size_t>(backup->max_backups))
-		{
-			std::sort(files.begin(), files.end());
-			auto& to_remove = *files.begin();
-			std::error_code ec;
-			std::filesystem::remove_all(to_remove, ec);
-			if(ec)
-			{
-				LOG(LogLevel::Error, "Error with remove_all ({}): {}", std::filesystem::path(to_remove).generic_string(), ec.message());
-			}
-		}
+		if(!backup_core::RotateOwnedBackups(t, backup->from.filename().string(), backup->max_backups))
+			LOG(LogLevel::Error, "Failed to rotate one or more backups in {}", t.generic_string());
 	}
 }
 

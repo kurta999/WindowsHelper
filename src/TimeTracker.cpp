@@ -1,10 +1,9 @@
 #include "pch.hpp"
 
 namespace {
-    constexpr const char*  db_name       = "time_db.db";
     constexpr int64_t      SecondsPerDay = 86400;
 
-    uint64_t secondsSinceEpoch(const boost::posix_time::ptime& time)
+    int64_t secondsSinceEpoch(const boost::posix_time::ptime& time)
     {
         namespace bpt = boost::posix_time;
         const bpt::ptime epoch = bpt::from_time_t(0);
@@ -12,7 +11,8 @@ namespace {
     }
 }
 
-TimeTracker::TimeTracker()
+TimeTracker::TimeTracker(std::filesystem::path database_path) :
+    m_databasePath(std::move(database_path))
 {
 
 }
@@ -24,7 +24,12 @@ TimeTracker::~TimeTracker()
 
 void TimeTracker::Init()
 {
-    m_db = std::make_unique<Sqlite3Database>();
+    m_storage = std::make_unique<TimeTrackerStorage>(m_databasePath);
+    if(!m_storage->IsOpen())
+    {
+        LOG(LogLevel::Critical, "Failed to open the time tracker database: {}", m_storage->LastError());
+        return;
+    }
 
     today = boost::posix_time::second_clock::local_time().date();
     int current_year = today.year();
@@ -53,17 +58,17 @@ void TimeTracker::LoadEntriesForOneMonth(int year, int month)
     int64_t first_timestamp = (first_day - epoch.date()).days() * SecondsPerDay;
     int64_t last_timestamp  = (last_day  - epoch.date()).days() * SecondsPerDay + (SecondsPerDay - 1);
 
-    std::string sql = std::format("SELECT id, start, end, comment FROM time_table WHERE start >= {} AND start <= {} ORDER BY start ASC;", first_timestamp, last_timestamp);
-
-    DBStream db_stream(db_name, *m_db);
-    if (!db_stream)
+    if(!m_storage || !m_storage->IsOpen())
     {
         LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
         return;
     }
-
-    db_stream.SendQueryAndFetch(sql,
-        [this, year, month](std::unique_ptr<Result>& result) { Query_OneMonth(result, year, month); });
+    for(const auto& row : m_storage->LoadRange(first_timestamp, last_timestamp))
+    {
+        AddEntry(epoch + boost::posix_time::seconds(row.start),
+                 epoch + boost::posix_time::seconds(row.end), row.comment, row.id);
+    }
+    SerializeEntriesForOneMonth(year, month);
 }
 
 void TimeTracker::LoadGroups()
@@ -90,42 +95,17 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
 
     // First pass: group entries by day and compute overlap flags
     std::map<int, boost::posix_time::time_duration> day_totals;
-    std::map<int, std::vector<TimeEntry*>> day_entries;
+    std::vector<time_tracker_logic::Interval> intervals;
+    intervals.reserve(it->second->entries.size());
     for (auto& entry : it->second->entries)
     {
-        int day_number = entry->start.date().day().as_number();
-        day_entries[day_number].emplace_back(entry.get());
+        intervals.push_back({secondsSinceEpoch(entry->start), secondsSinceEpoch(entry->end)});
     }
 
-    for (auto& [day, entries] : day_entries)
+    const auto overlaps = time_tracker_logic::DetectOverlaps(intervals);
+    for(size_t index = 0; index < it->second->entries.size(); ++index)
     {
-        std::sort(entries.begin(), entries.end(),
-            [](const TimeEntry* a, const TimeEntry* b) { return a->start < b->start; });
-
-        for (auto entry : entries)
-            entry->is_overlap = false;
-
-        // Check all pairs — sorted order means we can break early when no overlap is possible
-        for (size_t i = 0; i < entries.size(); ++i)
-        {
-            for (size_t j = i + 1; j < entries.size(); ++j)
-            {
-                if (entries[i]->end <= entries[j]->start)
-                    break;
-
-                DBG("OVERLAP DETECTED on day %d between:\n", day);
-                DBG("  Entry 1: %s - %s\n",
-                    boost::posix_time::to_simple_string(entries[i]->start).c_str(),
-                    boost::posix_time::to_simple_string(entries[i]->end).c_str());
-                DBG("  Entry 2: %s - %s\n",
-                    boost::posix_time::to_simple_string(entries[j]->start).c_str(),
-                    boost::posix_time::to_simple_string(entries[j]->end).c_str());
-                DBG("----\n");
-
-                entries[i]->is_overlap = true;
-                entries[j]->is_overlap = true;
-            }
-        }
+        it->second->entries[index]->is_overlap = overlaps[index];
     }
 
     // Second pass: accumulate non-overlapping durations per day
@@ -180,8 +160,7 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
 
 TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment, int sqlid)
 {
-    DBStream db_stream(db_name, *m_db);
-    if (!db_stream)
+    if(!m_storage || !m_storage->IsOpen())
     {
         LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
         return nullptr;
@@ -189,14 +168,13 @@ TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_ti
 
     if (sqlid == 0)
     {
-        char table_query[] = "CREATE TABLE IF NOT EXISTS time_table(\
-id integer primary key,\
-start   INT NOT NULL,\
-end     INT     NOT NULL,\
-comment VARCHAR(256)  NOT NULL);";
-        db_stream.ExecuteQuery(table_query);
-        const std::string query = std::format("INSERT INTO time_table(start, end, comment) VALUES({}, 0, '{}')", secondsSinceEpoch(start), comment);
-        m_LastId = db_stream.ExecuteQueryAndGetLastId(query);
+        const auto inserted_id = m_storage->Insert(secondsSinceEpoch(start), 0, comment);
+        if(!inserted_id)
+        {
+            LOG(LogLevel::Error, "Failed to insert time entry: {}", m_storage->LastError());
+            return nullptr;
+        }
+        m_LastId = *inserted_id;
         sqlid = m_LastId;
     }
 
@@ -215,15 +193,16 @@ void TimeTracker::EditEntry(TimeEntry* entry, boost::posix_time::ptime start, bo
 {
 	if (entry == nullptr)
 		return;
-	DBStream db_stream(db_name, *m_db);
-	if (!db_stream)
+	if(!m_storage || !m_storage->IsOpen())
 	{
 		LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
 		return;
 	}
-	std::string query = std::format("UPDATE time_table SET start = {}, end = {}, comment = '{}' WHERE id = {}",
-		secondsSinceEpoch(start), secondsSinceEpoch(end), comment, entry->sql_id);
-	db_stream.ExecuteQuery(query);
+	if(!m_storage->Update(entry->sql_id, secondsSinceEpoch(start), secondsSinceEpoch(end), comment))
+    {
+        LOG(LogLevel::Error, "Failed to edit time entry: {}", m_storage->LastError());
+        return;
+    }
 	entry->start = start;
 	entry->end = end;
 	entry->desc = comment;
@@ -233,29 +212,29 @@ void TimeTracker::SaveEntry(TimeEntry* entry)
 {
 	if (entry == nullptr)
 		return;
-	DBStream db_stream(db_name, *m_db);
-	if (!db_stream)
+	if(!m_storage || !m_storage->IsOpen())
 	{
 		LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
 		return;
 	}
-    std::string query = std::format("UPDATE time_table SET start = {}, end = {}, comment = '{}' WHERE id = {}",
-        secondsSinceEpoch(entry->start), secondsSinceEpoch(entry->end), entry->desc, entry->sql_id);
-    db_stream.ExecuteQuery(query);
+    if(!m_storage->Update(entry->sql_id, secondsSinceEpoch(entry->start), secondsSinceEpoch(entry->end), entry->desc))
+        LOG(LogLevel::Error, "Failed to save time entry: {}", m_storage->LastError());
 }
 
 void TimeTracker::RemoveEntry(TimeEntry* entry)
 {
 	if (entry == nullptr)
 		return;
-	DBStream db_stream(db_name, *m_db);
-	if (!db_stream)
+	if(!m_storage || !m_storage->IsOpen())
 	{
 		LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
 		return;
 	}
-	std::string query = std::format("DELETE FROM time_table WHERE id = {}", entry->sql_id);
-	db_stream.ExecuteQuery(query);
+	if(!m_storage->Remove(entry->sql_id))
+    {
+        LOG(LogLevel::Error, "Failed to remove time entry: {}", m_storage->LastError());
+        return;
+    }
 	int map_key = CalculateMapDateOffset(entry->start);
 	auto it = m_Entries.find(map_key);
 	if (it != m_Entries.end())
@@ -270,21 +249,4 @@ int TimeTracker::CalculateMapDateOffset(const boost::posix_time::ptime& start)
 {
     const boost::gregorian::date date = start.date();
     return date.year() * 100 + date.month();
-}
-
-void TimeTracker::Query_OneMonth(std::unique_ptr<Result>& result, int year, int month)
-{
-    while (!m_destructing)
-    {
-        if (!result->StepNext())
-            break;
-
-        int            id    = result->GetColumnInt(0);
-        int64_t        start = result->GetColumnInt(1);
-        int64_t        end   = result->GetColumnInt(2);
-        std::string desc_str{result->GetColumnText(3)};
-        AddEntry(boost::posix_time::from_time_t(start), boost::posix_time::from_time_t(end), desc_str, id);
-    }
-
-    SerializeEntriesForOneMonth(year, month);
 }
