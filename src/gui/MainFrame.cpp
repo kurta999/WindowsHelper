@@ -1,6 +1,9 @@
 #include "pch.hpp"
+#ifdef WINDOWSHELPER_CMAKE_BUILD
+#include "commitid.h"
+#else
 #include "../commitid.h"
-#include <hidapi/hidapi.h>
+#endif
 
 #define HOTKEY_ID_TERMINAL 0x3000		/* any value between 0 and 0xBFFF */
 //#define HOTKEY_ID_NUM_LOCK 0x3001		/* any value between 0 and 0xBFFF */

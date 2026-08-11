@@ -106,11 +106,16 @@ G4 = BIND_NAME[reddit CPP button] CMD_FG[chrome.exe,C++] CMD_IMG[test_image.png,
 - [opencv](https://opencv.org/ "OpenCV's Homepage")
 
 Required external dependencies:
+
 - [Boost](https://www.boost.org/ "Boost's Homepage")
 - [wxWidgets](https://www.wxwidgets.org/ "wxWidgets' Homepage")
+- [fmt](https://fmt.dev/ "fmt's Homepage")
+- [SQLite](https://www.sqlite.org/ "SQLite's Homepage")
+- [LodePNG](https://lodev.org/lodepng/ "LodePNG's Homepage")
 - [HIDAPI](https://github.com/libusb/hidapi "HIDAPI's Homepage")
 
 Required external hardware:
+
 - Second keyboard & Sensors: [AirQualitySensors](https://github.com/kurta999/AirQualitySensors "AirQualitySensors + UsbHost")
 - Second keyboard only: [UsbHost](https://github.com/kurta999/UsbHost "UsbHost")
 - CAN: [STM32 CAN USB](https://github.com/kurta999/CanUsbTransceiver "STM32 CAN USB") OR [Lawicel CAN USB](https://www.canusb.com/products/canusb/ "Lawicel CAN USB")
@@ -119,23 +124,43 @@ Required external hardware:
 
 **Windows**
 
-1. Install Visual Studio 2022 and vcpkg, then install the required libraries:
-```
-vcpkg install boost wxwidgets opencv sqlite3 lodepng hidapi
+1. Install Visual Studio 2022 or newer with the C++ desktop workload, CMake, and vcpkg. The code requires C++23. Install the required x64 libraries:
+
+```powershell
+vcpkg install boost wxwidgets fmt sqlite3 lodepng hidapi --triplet x64-windows
 ```
 
-> **Note:** If you are concerned about keylogging due to the HIDAPI dependency, you can remove the CorsairHID component and HIDAPI from the project and recompile.
+2. Configure, build, and test from the repository root. `VCPKG_ROOT` must point to the vcpkg installation:
 
-2. Open `CustomKeyboard.sln` and build the desired configuration.
+```powershell
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
+```
+
+The executable is generated as `build/Release/WindowsHelper.exe` with a Visual Studio generator, or `build/WindowsHelper.exe` with a single-configuration generator such as Ninja.
+
+To build and run only the dependency-free core unit tests:
+
+```powershell
+cmake -S . -B build-tests -DWINDOWSHELPER_BUILD_APP=OFF -DBUILD_TESTING=ON
+cmake --build build-tests --config Release --parallel
+ctest --test-dir build-tests -C Release --output-on-failure
+```
+
+Useful CMake options:
+
+- `-DWINDOWSHELPER_USE_HIDAPI=OFF` builds without HID access.
+- `-DWINDOWSHELPER_USE_OPENCV=ON` enables OpenCV support and requires the `opencv4` vcpkg port.
+- `-DWINDOWSHELPER_USE_BSEC=ON` enables the bundled Bosch BSEC library for 64-bit Windows.
+- `-DBUILD_TESTING=OFF` skips the unit-test target.
+
+The Visual Studio solution remains available as `WindowsHelper.sln` for MSBuild-based development.
 
 Available build configurations:
+
 - x86: Debug, Release, Static Release, Release_BSec (with Bosch BSec library)
 - x64: Debug, Release, Static Release, Release_BSec (with Bosch BSec library)
-
-CMake support for Windows is available but not actively maintained — use the `.sln` file instead. Example CMake command:
-```
-cmake .. -DCMAKE_PREFIX_PATH="C:\GIT_Local\CustomKeyboard\fmt-8.1.1\build;C:\Program Files\boost\boost_1_83_0\stage\lib\cmake" -DwxWidgets_ROOT_DIR=C:\wxWidgets-3.2.2 -DBoost_INCLUDE_DIR="C:\Program Files\boost\boost_1_83_0" -DBoost_LIBRARY_DIR="C:\Program Files\boost\boost_1_83_0\stage\lib" -DFMT_LIB_DIR=C:\GIT_Local\CustomKeyboard\fmt-8.1.1 -G "Visual Studio 17 2022"
-```
 
 When debugging under Visual Studio (x64 Debug, Release, or Release_BSec), create symlinks to the config files:
 ```
@@ -149,27 +174,25 @@ mklink "settings.ini" ..\..\settings.ini
 
 **Linux**
 
-The project uses C++20 features — use a recent compiler (GCC 12+ or Clang 15+ recommended).
+The project uses C++23 features — use a recent compiler (GCC 13+ or Clang 17+ recommended).
 
-1. Install dependencies: Boost 1.83.0, wxWidgets 3.2.2, fmt 8.0.0, hidapi
+1. Install development packages for Boost, wxWidgets, fmt, SQLite, LodePNG, and HIDAPI.
 2. Run the following commands from the project root:
 
-To build without HIDAPI support, pass `-DUSE_HIDAPI=false` to CMake (or set it via CMake GUI).
+To build without HIDAPI support, pass `-DWINDOWSHELPER_USE_HIDAPI=OFF` to CMake.
 
 With Make:
-```
-mkdir build
-cd build
-cmake ..
-make -j$(nproc)
+```bash
+cmake -S . -B build
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
 ```
 
 With Ninja:
-```
-mkdir build
-cd build
-cmake -GNinja ..
-ninja
+```bash
+cmake -S . -B build -G Ninja
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
 ```
 
 ## Advanced topics

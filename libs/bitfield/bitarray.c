@@ -109,7 +109,7 @@ bool copy_bits(const uint8_t* source_origin, const uint16_t source_length,
 }
 
 uint16_t bits_to_bytes(uint32_t bits) {
-    uint8_t byte_count = bits / CHAR_BIT;
+    uint16_t byte_count = (uint16_t)(bits / CHAR_BIT);
     if(bits % CHAR_BIT != 0) {
         ++byte_count;
     }

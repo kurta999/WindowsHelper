@@ -1,127 +1,270 @@
-cmake_minimum_required(VERSION 3.7)
-project(CustomKeyboard)
+cmake_minimum_required(VERSION 3.21)
 
-set (CMAKE_CXX_STANDARD 20)
-
-set(wxWidgets_USE_DEBUG ON)
-set(wxWidgets_USE_STATIC OFF)
-find_package(wxWidgets COMPONENTS core base stc propgrid aui REQUIRED)
-include(${wxWidgets_USE_FILE})
-
-set(Boost_USE_STATIC_LIBS ON) 
-set(Boost_USE_MULTITHREADED ON)  
-set(Boost_USE_STATIC_RUNTIME OFF) 
-find_package(Boost REQUIRED system program_options)
-
-find_package(fmt REQUIRED)
-
-set(USE_HIDAPI true CACHE BOOL "Use HIDAPI library?")
-if(USE_HIDAPI)
-	find_package(hidapi REQUIRED)
-	add_definitions(-DUSE_HIDAPI)
+if(POLICY CMP0167)
+    cmake_policy(SET CMP0167 NEW)
 endif()
 
-include_directories(libs)
-#include_directories(libs/bitfield)
-#include_directories(libs/isotp)
-include_directories(src/interface)
-include_directories(wxWidgets_INCLUDE_DIRS)
+project(WindowsHelper VERSION 1.7 LANGUAGES C CXX)
+
+option(WINDOWSHELPER_BUILD_APP "Build the WindowsHelper desktop application" ON)
+option(WINDOWSHELPER_USE_HIDAPI "Enable HIDAPI support" ON)
+option(WINDOWSHELPER_USE_OPENCV "Enable OpenCV-based image recognition" OFF)
+option(WINDOWSHELPER_USE_BSEC "Enable the bundled Bosch BSEC library (64-bit Windows only)" OFF)
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+include(CTest)
 
 add_subdirectory(libs)
 
-set(src_SOURCES_pch
-	#${CMAKE_CURRENT_SOURCE_DIR}/src/pch.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/AntiLock.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/CanEntryHandler.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/CanDeviceLawicel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/CanDeviceStm32.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/CanSerialPort.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/CryptoPrice.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/CmdExecutor.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/CustomKeyboard.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/CustomMacro.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/CorsairHid.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/DatabaseImpl.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/DatabaseLogic.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/DirectoryBackup.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/ExceptionHandler.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/GuiEditor.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/IdlePowerSaver.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/Logger.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/MacroRecorder.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/PathSeparator.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/PrintScreenSaver.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/Sensors.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/Server.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/Session.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/Settings.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/StructParser.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/SymlinkCreator.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/TerminalHotkey.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/TcpMessageExecutor.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/ModbusMasterSerialPort.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/MapConverter.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/SerialPort.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/SerialTcpBackend.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/StringToCEscaper.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/Utils.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/CanPanel/BitEditorDialog.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/CanPanel/CanLogPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/CanPanel/CanPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/CanPanel/CanScriptPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/CanPanel/CanSenderPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/CanPanel/CanUdsRawDialog.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/Configuration.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/ConfigurationBackup.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/CmdExecutorPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/Editor.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/EscaperPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/FilePanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/LogPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/MainFrame.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/MainPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/ModbusMasterPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/MapConverterPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/ParserPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/DebugPanel.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/src/gui/TrayIcon.cpp
-)
- 
- set(src_SOURCES
-	${CMAKE_CURRENT_SOURCE_DIR}/src/utils/AsyncSerial.cpp
-)
-if(MSVC)
-	add_definitions(-DWXUSINGDLL=1 -D_CRT_SECURE_NO_WARNINGS -DWIN32 -D_WINDOWS -D_WIN32_WINNT=0x0601)
-	#target_precompile_headers(${PROJECT_NAME} PRIVATE src/pch.hpp)
+if(BUILD_TESTING)
+    add_executable(WindowsHelperTests
+        tests/TestMain.cpp
+        tests/BitfieldTests.cpp
+        tests/IsoTpTests.cpp
+        tests/SensorDataParserTests.cpp
+        tests/Sha256Tests.cpp
+        tests/StringEscaperTests.cpp
+        src/SensorDataParser.cpp
+        src/StringToCEscaper.cpp
+    )
+    target_compile_definitions(WindowsHelperTests PRIVATE UNIT_TESTS)
+    target_include_directories(WindowsHelperTests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests"
+    )
+    target_link_libraries(WindowsHelperTests PRIVATE windowshelper_protocol)
 
-	set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/src/pch.cpp
-        PROPERTIES
-        COMPILE_FLAGS "/Ycpch.hpp"
-        )
-    foreach( myproject_SOURCE_FILES ${src_SOURCES_pch} )
-		message("src file: "${myproject_SOURCE_FILES})
-        set_source_files_properties(
-            ${myproject_SOURCE_FILES}
-            PROPERTIES
-            COMPILE_FLAGS "/Yupch.hpp"
-            )
-    endforeach( myproject_SOURCE_FILES ${src_SOURCES_pch} )
-    list(APPEND src_SOURCES_pch ${CMAKE_CURRENT_SOURCE_DIR}/src/pch.cpp)
-	#add_precompiled_header( ${PROJECT_NAME} pch.hpp FORCEINCLUDE src_SOURCES_pch pch.cpp )
-	
-	# Create the source groups for source tree with root at VD_SRC.
-	source_group(TREE ${CMAKE_CURRENT_SOURCE_DIR}/src FILES ${src_SOURCES_pch})
-else()
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-return-type")
+    if(MSVC)
+        target_compile_options(WindowsHelperTests PRIVATE /W4 /permissive-)
+    else()
+        target_compile_options(WindowsHelperTests PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+
+    add_test(NAME WindowsHelper.CoreTests COMMAND WindowsHelperTests)
 endif()
 
-#message("wxWidgets_LIBRARIES: " ${wxWidgets_LIBRARIES})
-
-add_executable(${PROJECT_NAME} WIN32 ${src_SOURCES_pch} ${src_SOURCES})
-if(USE_HIDAPI)
-	target_link_libraries(${PROJECT_NAME} $<TARGET_OBJECTS:libs> ${wxWidgets_LIBRARIES} ${Boost_LIBRARIES} ${CMAKE_DL_LIBS} fmt::fmt hidapi::hidapi)
-else()
-	target_link_libraries(${PROJECT_NAME} $<TARGET_OBJECTS:libs> ${wxWidgets_LIBRARIES} ${Boost_LIBRARIES} ${CMAKE_DL_LIBS} fmt::fmt)
+if(NOT WINDOWSHELPER_BUILD_APP)
+    return()
 endif()
 
-install (TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
+# Prefer the config package supplied by vcpkg, but retain compatibility with
+# distro-provided wxWidgets packages on Linux.
+find_package(wxWidgets CONFIG QUIET)
+if(wxWidgets_FOUND AND TARGET wx::core)
+    set(WINDOWSHELPER_WX_LIBRARIES
+        wx::core
+        wx::base
+        wx::aui
+        wx::stc
+        wx::propgrid
+    )
+else()
+    find_package(wxWidgets REQUIRED COMPONENTS core base aui stc propgrid)
+    include("${wxWidgets_USE_FILE}")
+    set(WINDOWSHELPER_WX_LIBRARIES ${wxWidgets_LIBRARIES})
+endif()
+
+find_package(Boost 1.74 REQUIRED COMPONENTS system program_options)
+find_package(fmt CONFIG REQUIRED)
+find_package(Threads REQUIRED)
+
+find_package(unofficial-sqlite3 CONFIG QUIET)
+if(TARGET unofficial::sqlite3::sqlite3)
+    set(WINDOWSHELPER_SQLITE_TARGET unofficial::sqlite3::sqlite3)
+else()
+    find_package(SQLite3 REQUIRED)
+    set(WINDOWSHELPER_SQLITE_TARGET SQLite::SQLite3)
+endif()
+
+find_package(lodepng CONFIG REQUIRED)
+if(NOT TARGET lodepng)
+    message(FATAL_ERROR "The lodepng package was found, but its 'lodepng' target is missing")
+endif()
+
+if(WINDOWSHELPER_USE_HIDAPI)
+    find_package(hidapi CONFIG REQUIRED)
+    if(NOT TARGET hidapi::hidapi)
+        message(FATAL_ERROR "The hidapi package was found, but its 'hidapi::hidapi' target is missing")
+    endif()
+endif()
+
+if(WINDOWSHELPER_USE_OPENCV)
+    find_package(OpenCV CONFIG REQUIRED)
+endif()
+
+set(WINDOWSHELPER_SOURCES
+    src/Alarms.cpp
+    src/AntiLock.cpp
+    src/BsecHandler.cpp
+    src/CanDeviceLawicel.cpp
+    src/CanDeviceStm32.cpp
+    src/CanEntryHandler.cpp
+    src/CanScriptHandler.cpp
+    src/CanSerialPort.cpp
+    src/CanXmlLoaders.cpp
+    src/CmdExecutor.cpp
+    src/CorsairHid.cpp
+    src/CryptoPrice.cpp
+    src/CustomMacro.cpp
+    src/DatabaseImpl.cpp
+    src/DatabaseLogic.cpp
+    src/DidHandler.cpp
+    src/DirectoryBackup.cpp
+    src/ExceptionHandler.cpp
+    src/GraphGenerator.cpp
+    src/IdlePowerSaver.cpp
+    src/ImageRecognition.cpp
+    src/Logger.cpp
+    src/MeasurementRepository.cpp
+    src/ModbusHandler.cpp
+    src/ModbusMasterSerialPort.cpp
+    src/PathSeparator.cpp
+    src/PrintScreenSaver.cpp
+    src/ScriptLauncher.cpp
+    src/SensorDataParser.cpp
+    src/Sensors.cpp
+    src/SerialPort.cpp
+    src/SerialPortBase.cpp
+    src/SerialTcpBackend.cpp
+    src/Server.cpp
+    src/Session.cpp
+    src/Settings.cpp
+    src/StringToCEscaper.cpp
+    src/TcpMessageExecutor.cpp
+    src/TerminalHotkey.cpp
+    src/TimeTracker.cpp
+    src/Utils.cpp
+    src/WindowsHelper.cpp
+    src/WorkingDays.cpp
+    src/utils/AsyncSerial.cpp
+    src/gui/AlarmPanel.cpp
+    src/gui/CanPanel/BitEditorDialog.cpp
+    src/gui/CanPanel/CanLogPanel.cpp
+    src/gui/CanPanel/CanPanel.cpp
+    src/gui/CanPanel/CanScriptPanel.cpp
+    src/gui/CanPanel/CanSenderPanel.cpp
+    src/gui/CanPanel/CanUdsRawDialog.cpp
+    src/gui/CmdExecutorPanel.cpp
+    src/gui/ConfigurationBackup.cpp
+    src/gui/DebugPanel.cpp
+    src/gui/DidPanel.cpp
+    src/gui/EscaperPanel.cpp
+    src/gui/FilePanel.cpp
+    src/gui/LogPanel.cpp
+    src/gui/MainFrame.cpp
+    src/gui/MainPanel.cpp
+    src/gui/ModbusMasterPanel.cpp
+    src/gui/TimeTrackerPanel.cpp
+    src/gui/TrayIcon.cpp
+)
+
+if(WIN32)
+    list(APPEND WINDOWSHELPER_SOURCES
+        libs/enumser/enumser.cpp
+        cmake/WindowsHelper.rc
+    )
+endif()
+
+find_package(Git QUIET)
+set(WINDOWSHELPER_COMMIT_TAG "${PROJECT_VERSION}")
+set(WINDOWSHELPER_COMMIT_ID "unknown")
+set(WINDOWSHELPER_COMMIT_DIRTY "")
+if(Git_FOUND)
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" describe --tags --abbrev=0
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE WINDOWSHELPER_COMMIT_TAG
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE WINDOWSHELPER_COMMIT_ID
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" diff --shortstat
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE WINDOWSHELPER_COMMIT_DIRTY
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+    )
+endif()
+if(NOT WINDOWSHELPER_COMMIT_TAG)
+    set(WINDOWSHELPER_COMMIT_TAG "${PROJECT_VERSION}")
+endif()
+if(NOT WINDOWSHELPER_COMMIT_ID)
+    set(WINDOWSHELPER_COMMIT_ID "unknown")
+endif()
+
+set(WINDOWSHELPER_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+file(MAKE_DIRECTORY "${WINDOWSHELPER_GENERATED_DIR}")
+configure_file(
+    cmake/commitid.h.in
+    "${WINDOWSHELPER_GENERATED_DIR}/commitid.h"
+    @ONLY
+)
+
+add_executable(WindowsHelper WIN32 ${WINDOWSHELPER_SOURCES})
+target_precompile_headers(WindowsHelper PRIVATE src/pch.hpp)
+target_include_directories(WindowsHelper PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/libs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
+    "${WINDOWSHELPER_GENERATED_DIR}"
+)
+target_compile_definitions(WindowsHelper PRIVATE
+    WINDOWSHELPER_CMAKE_BUILD
+    $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601>
+    $<$<BOOL:${WINDOWSHELPER_USE_HIDAPI}>:USE_HIDAPI>
+    $<$<BOOL:${WINDOWSHELPER_USE_OPENCV}>:USE_OPENCV>
+    $<$<BOOL:${WINDOWSHELPER_USE_BSEC}>:USE_BSEC>
+)
+target_link_libraries(WindowsHelper PRIVATE
+    windowshelper_protocol
+    ${WINDOWSHELPER_WX_LIBRARIES}
+    Boost::system
+    Boost::program_options
+    fmt::fmt
+    Threads::Threads
+    ${WINDOWSHELPER_SQLITE_TARGET}
+    lodepng
+    ${CMAKE_DL_LIBS}
+)
+
+if(WINDOWSHELPER_USE_HIDAPI)
+    target_link_libraries(WindowsHelper PRIVATE hidapi::hidapi)
+endif()
+
+if(WINDOWSHELPER_USE_OPENCV)
+    target_include_directories(WindowsHelper PRIVATE ${OpenCV_INCLUDE_DIRS})
+    target_link_libraries(WindowsHelper PRIVATE ${OpenCV_LIBS})
+endif()
+
+if(WINDOWSHELPER_USE_BSEC)
+    if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "WINDOWSHELPER_USE_BSEC requires a 64-bit Windows build")
+    endif()
+    target_link_libraries(WindowsHelper PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/BSECLibrary64.lib")
+endif()
+
+if(WIN32)
+    target_link_libraries(WindowsHelper PRIVATE
+        Dbghelp
+        PowrProf
+        Shlwapi
+        Urlmon
+        Wlanapi
+        Wtsapi32
+    )
+endif()
+
+install(TARGETS WindowsHelper RUNTIME DESTINATION bin)
