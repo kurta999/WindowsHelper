@@ -87,7 +87,7 @@ void Session::SendAsync(const std::string& buffer)
 	if(writeInProgress)
 	{
 		pendingMessages.push(buffer);
-		transferTimer.expires_from_now(boost::posix_time::milliseconds(100));
+		transferTimer.expires_after(std::chrono::milliseconds(100));
 		transferTimer.async_wait(std::bind(&Session::HandleTransferTimer, shared_from_this(), std::placeholders::_1));
 	}
 	else

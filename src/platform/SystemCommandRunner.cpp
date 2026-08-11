@@ -16,7 +16,8 @@
 bool SystemCommandRunner::Start(std::string_view command, bool hidden)
 {
 #ifdef _WIN32
-    STARTUPINFOA startup_info{sizeof(STARTUPINFOA)};
+    STARTUPINFOA startup_info{};
+    startup_info.cb = sizeof(startup_info);
     startup_info.dwFlags = STARTF_USESHOWWINDOW;
     startup_info.wShowWindow = hidden ? SW_HIDE : SW_SHOW;
 

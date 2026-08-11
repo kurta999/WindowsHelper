@@ -1,3 +1,7 @@
+[![CI](https://github.com/kurta999/WindowsHelper/actions/workflows/ci.yml/badge.svg)](https://github.com/kurta999/WindowsHelper/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/kurta999/WindowsHelper/actions/workflows/codeql.yml/badge.svg)](https://github.com/kurta999/WindowsHelper/actions/workflows/codeql.yml)
+[![codecov](https://codecov.io/gh/kurta999/WindowsHelper/branch/master/graph/badge.svg)](https://codecov.io/gh/kurta999/WindowsHelper)
+
 A personal open-source project aimed at improving daily computer usage, particularly for programming and testing workflows. It bundles utilities I built to reduce repetitive tasks and speed up daily work, and is shared freely in case others find it useful.
 
 Feel free to open a Pull Request if you want to use or reuse any part of the project, or if you have a question or suggestion. Bugs and anti-patterns may occur — this is a solo side project maintained alongside a full-time job, so not everything gets retested after every change. Functionality takes priority over perfection.
@@ -129,11 +133,7 @@ Required external hardware:
 
 **Windows**
 
-1. Install Visual Studio 2022 or newer with the C++ desktop workload, CMake, and vcpkg. The code requires C++23. Install the required x64 libraries:
-
-```powershell
-vcpkg install boost wxwidgets fmt sqlite3 lodepng hidapi --triplet x64-windows
-```
+1. Install Visual Studio 2022 or newer with the C++ desktop workload, CMake, and vcpkg. The code requires C++23. Dependencies are declared in `vcpkg.json` and are installed automatically when the vcpkg toolchain is used.
 
 2. Configure, build, and test from the repository root. `VCPKG_ROOT` must point to the vcpkg installation:
 
@@ -155,12 +155,22 @@ ctest --test-dir build-tests -C Release --output-on-failure
 
 Useful CMake options:
 
+- `-DWINDOWSHELPER_BUILD_EXTERNAL_TESTS=OFF` excludes the SQLite/Boost-backed tests; this is the default when the application is disabled.
+- `-DWINDOWSHELPER_WARNINGS_AS_ERRORS=ON` enables `/WX` with MSVC or `-Werror` with GCC/Clang for repository-owned targets.
+- `-DWINDOWSHELPER_ENABLE_SANITIZERS=ON` enables ASan and UBSan for GCC/Clang core builds.
+- `-DWINDOWSHELPER_ENABLE_COVERAGE=ON` enables GCC/Clang coverage instrumentation.
 - `-DWINDOWSHELPER_USE_HIDAPI=OFF` builds without HID access.
 - `-DWINDOWSHELPER_USE_OPENCV=ON` enables OpenCV support and requires the `opencv4` vcpkg port.
 - `-DWINDOWSHELPER_USE_BSEC=ON` enables the bundled Bosch BSEC library for 64-bit Windows.
 - `-DBUILD_TESTING=OFF` skips the unit-test target.
 
 The Visual Studio solution remains available as `WindowsHelper.sln` for MSBuild-based development.
+
+## Continuous integration
+
+GitHub Actions builds the dependency-free core on Windows with MSVC and on Ubuntu with both GCC and Clang. All three builds treat project warnings as errors. A separate Clang job runs ASan and UBSan, while the full Windows Release job restores a vcpkg binary cache, builds the desktop application, runs all tests, and publishes the executable as a workflow artifact.
+
+CodeQL performs a weekly and per-change C/C++ analysis of the full Windows application. The coverage job always publishes `coverage.xml` as a workflow artifact and makes a non-blocking OIDC upload to Codecov; connect the repository in Codecov to activate the coverage badge.
 
 Available build configurations:
 

@@ -8,7 +8,7 @@
 #include <set>
 #include <string>
 #include <vector>
-#include <boost/asio/deadline_timer.hpp>
+#include <boost/asio/steady_timer.hpp>
 
 #include "TcpMessageExecutor.hpp"
 
@@ -76,8 +76,8 @@ public:
 	// !\brief Is session close pending?
 	bool is_close_pending = false;
 
-	// !\brief ASIO Deadline Timer for sending message chunks
-	boost::asio::deadline_timer transferTimer;
+	// !\brief ASIO steady timer for sending message chunks
+	boost::asio::steady_timer transferTimer;
 	
 	// !\brief Pointer to TCP message executor
 	std::unique_ptr<ITcpMessageExecutor> m_msgExecutor;

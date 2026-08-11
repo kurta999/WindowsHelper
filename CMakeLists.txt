@@ -10,6 +10,10 @@ option(WINDOWSHELPER_BUILD_APP "Build the WindowsHelper desktop application" ON)
 option(WINDOWSHELPER_USE_HIDAPI "Enable HIDAPI support" ON)
 option(WINDOWSHELPER_USE_OPENCV "Enable OpenCV-based image recognition" OFF)
 option(WINDOWSHELPER_USE_BSEC "Enable the bundled Bosch BSEC library (64-bit Windows only)" OFF)
+option(WINDOWSHELPER_BUILD_EXTERNAL_TESTS "Build tests that require SQLite and Boost" ${WINDOWSHELPER_BUILD_APP})
+option(WINDOWSHELPER_WARNINGS_AS_ERRORS "Treat warnings from WindowsHelper code as errors" OFF)
+option(WINDOWSHELPER_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(WINDOWSHELPER_ENABLE_COVERAGE "Enable coverage instrumentation" OFF)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -20,7 +24,16 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(CTest)
 
-if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
+if(WINDOWSHELPER_ENABLE_SANITIZERS AND WINDOWSHELPER_ENABLE_COVERAGE)
+    message(FATAL_ERROR "Sanitizers and coverage cannot be enabled in the same build")
+endif()
+
+if((WINDOWSHELPER_ENABLE_SANITIZERS OR WINDOWSHELPER_ENABLE_COVERAGE) AND
+   NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    message(FATAL_ERROR "Sanitizers and coverage require GCC or Clang")
+endif()
+
+if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS))
     find_package(unofficial-sqlite3 CONFIG QUIET)
     if(TARGET unofficial::sqlite3::sqlite3)
         set(WINDOWSHELPER_SQLITE_TARGET unofficial::sqlite3::sqlite3)
@@ -30,19 +43,54 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
     endif()
 endif()
 
-if(BUILD_TESTING)
-    find_package(GTest CONFIG REQUIRED)
+if(WINDOWSHELPER_BUILD_APP)
+    find_package(Boost 1.74 REQUIRED COMPONENTS system program_options)
+elseif(BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS)
+    find_package(Boost 1.74 REQUIRED)
 endif()
-
-add_subdirectory(libs)
 
 function(windowshelper_enable_warnings target)
     if(MSVC)
-        target_compile_options(${target} PRIVATE /W4 /permissive-)
+        target_compile_options(${target} PRIVATE
+            /W4
+            $<$<COMPILE_LANGUAGE:CXX>:/EHsc>
+            $<$<COMPILE_LANGUAGE:CXX>:/permissive->
+        )
+        if(WINDOWSHELPER_WARNINGS_AS_ERRORS)
+            target_compile_options(${target} PRIVATE /WX)
+        endif()
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+        if(WINDOWSHELPER_WARNINGS_AS_ERRORS)
+            target_compile_options(${target} PRIVATE -Werror)
+        endif()
     endif()
 endfunction()
+
+function(windowshelper_enable_instrumentation target)
+    if(WINDOWSHELPER_ENABLE_SANITIZERS)
+        target_compile_options(${target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(${target} PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    elseif(WINDOWSHELPER_ENABLE_COVERAGE)
+        target_compile_options(${target} PRIVATE --coverage -O0 -g)
+        target_link_options(${target} PRIVATE --coverage)
+    endif()
+endfunction()
+
+function(windowshelper_configure_own_target target)
+    windowshelper_enable_warnings(${target})
+    windowshelper_enable_instrumentation(${target})
+endfunction()
+
+function(windowshelper_allow_legacy_gui_warnings target)
+    if(MSVC)
+        # wxWidgets event handlers intentionally have fixed callback signatures,
+        # and the legacy GUI still contains some side-effect-only locals/shadowing.
+        target_compile_options(${target} PRIVATE /wd4100 /wd4189 /wd4456 /wd4458)
+    endif()
+endfunction()
+
+add_subdirectory(libs)
 
 if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
     add_library(windowshelper_protocols STATIC
@@ -52,14 +100,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
     )
     target_include_directories(windowshelper_protocols PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_link_libraries(windowshelper_protocols PUBLIC windowshelper_protocol)
-    windowshelper_enable_warnings(windowshelper_protocols)
-
-    add_library(windowshelper_persistence STATIC
-        src/TimeTrackerStorage.cpp
-    )
-    target_include_directories(windowshelper_persistence PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-    target_link_libraries(windowshelper_persistence PUBLIC ${WINDOWSHELPER_SQLITE_TARGET})
-    windowshelper_enable_warnings(windowshelper_persistence)
+    windowshelper_configure_own_target(windowshelper_protocols)
 
     add_library(windowshelper_automation STATIC
         src/automation/ScriptLaunchService.cpp
@@ -68,7 +109,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
         src/TimeTrackerLogic.cpp
     )
     target_include_directories(windowshelper_automation PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-    windowshelper_enable_warnings(windowshelper_automation)
+    windowshelper_configure_own_target(windowshelper_automation)
 
     add_library(windowshelper_platform STATIC
         src/platform/StandardFileSystem.cpp
@@ -79,46 +120,71 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
     target_compile_definitions(windowshelper_platform PRIVATE
         $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN;NOMINMAX>
     )
-    windowshelper_enable_warnings(windowshelper_platform)
+    windowshelper_configure_own_target(windowshelper_platform)
 
     add_library(WindowsHelper::Protocols ALIAS windowshelper_protocols)
-    add_library(WindowsHelper::Persistence ALIAS windowshelper_persistence)
     add_library(WindowsHelper::Automation ALIAS windowshelper_automation)
     add_library(WindowsHelper::Platform ALIAS windowshelper_platform)
 endif()
 
+if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS))
+    add_library(windowshelper_persistence STATIC
+        src/TimeTrackerStorage.cpp
+    )
+    target_include_directories(windowshelper_persistence PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(windowshelper_persistence PUBLIC ${WINDOWSHELPER_SQLITE_TARGET})
+    windowshelper_configure_own_target(windowshelper_persistence)
+    add_library(WindowsHelper::Persistence ALIAS windowshelper_persistence)
+endif()
+
 if(BUILD_TESTING)
-    add_executable(WindowsHelperTests
+    add_library(windowshelper_test_framework STATIC tests/TestFramework.cpp)
+    target_include_directories(windowshelper_test_framework PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/tests")
+    windowshelper_configure_own_target(windowshelper_test_framework)
+
+    add_executable(WindowsHelperCoreTests
         tests/BitfieldTests.cpp
         tests/CanCodecTests.cpp
         tests/DirectoryBackupTests.cpp
         tests/ModbusClientTests.cpp
         tests/ScriptLaunchServiceTests.cpp
-        tests/XmlConfigurationTests.cpp
         tests/IsoTpTests.cpp
         tests/SensorDataParserTests.cpp
         tests/Sha256Tests.cpp
         tests/StringEscaperTests.cpp
-        tests/TimeTrackerStorageTests.cpp
-        src/XmlConfigurations.cpp
     )
-    target_include_directories(WindowsHelperTests PRIVATE
+    target_include_directories(WindowsHelperCoreTests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests"
     )
-    target_link_libraries(WindowsHelperTests PRIVATE
+    target_link_libraries(WindowsHelperCoreTests PRIVATE
         WindowsHelper::Protocols
-        WindowsHelper::Persistence
         WindowsHelper::Automation
         WindowsHelper::Platform
-        GTest::gtest_main
+        windowshelper_test_framework
     )
-    windowshelper_enable_warnings(WindowsHelperTests)
+    windowshelper_configure_own_target(WindowsHelperCoreTests)
+    add_test(NAME WindowsHelper.Core COMMAND WindowsHelperCoreTests)
 
-    include(GoogleTest)
-    gtest_discover_tests(WindowsHelperTests
-        DISCOVERY_MODE PRE_TEST
-    )
+    if(WINDOWSHELPER_BUILD_EXTERNAL_TESTS)
+        add_executable(WindowsHelperExternalTests
+            tests/TimeTrackerStorageTests.cpp
+            tests/XmlConfigurationTests.cpp
+            src/XmlConfigurations.cpp
+        )
+        target_include_directories(WindowsHelperExternalTests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests"
+        )
+        target_link_libraries(WindowsHelperExternalTests PRIVATE
+            WindowsHelper::Persistence
+            WindowsHelper::Automation
+            windowshelper_test_framework
+            Boost::headers
+        )
+        windowshelper_configure_own_target(WindowsHelperExternalTests)
+        add_test(NAME WindowsHelper.External COMMAND WindowsHelperExternalTests)
+    endif()
 endif()
 
 if(NOT WINDOWSHELPER_BUILD_APP)
@@ -142,7 +208,6 @@ else()
     set(WINDOWSHELPER_WX_LIBRARIES ${wxWidgets_LIBRARIES})
 endif()
 
-find_package(Boost 1.74 REQUIRED COMPONENTS system program_options)
 find_package(fmt CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 
@@ -235,6 +300,10 @@ if(WIN32)
         libs/enumser/enumser.cpp
         cmake/WindowsHelper.rc
     )
+    # enumser is legacy third-party code stored in its original Windows codepage.
+    set_source_files_properties(libs/enumser/enumser.cpp PROPERTIES
+        COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/wd4828>"
+    )
 endif()
 
 find_package(Git QUIET)
@@ -299,7 +368,8 @@ foreach(target IN LISTS WINDOWSHELPER_APP_TARGETS)
         $<$<BOOL:${WINDOWSHELPER_USE_OPENCV}>:USE_OPENCV>
         $<$<BOOL:${WINDOWSHELPER_USE_BSEC}>:USE_BSEC>
     )
-    windowshelper_enable_warnings(${target})
+    windowshelper_configure_own_target(${target})
+    windowshelper_allow_legacy_gui_warnings(${target})
 endforeach()
 
 set(WINDOWSHELPER_APP_LIBRARIES

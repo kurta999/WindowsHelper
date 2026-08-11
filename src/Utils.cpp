@@ -528,7 +528,7 @@ namespace utils
 		}
 	}
 
-	const std::unordered_map<std::string, int> color_code_str_mapping =
+	const std::unordered_map<std::string, uint32_t> color_code_str_mapping =
 	{
 		{"red",			0xFF0000},
 		{"green",       0x33FF33},
