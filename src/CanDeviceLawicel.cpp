@@ -17,7 +17,7 @@ CanDeviceLawicel::~CanDeviceLawicel()
 
 }
 
-void CanDeviceLawicel::ProcessReceivedFrames(std::mutex& rx_mutex)
+void CanDeviceLawicel::ProcessReceivedFrames(std::mutex& rx_mutex, const CanFrameReceiver& receiver)
 {
     std::unique_lock lock(rx_mutex);
     std::string received(m_CircBuff.begin(), m_CircBuff.end());
@@ -25,7 +25,7 @@ void CanDeviceLawicel::ProcessReceivedFrames(std::mutex& rx_mutex)
     lock.unlock();
     for(auto& frame : m_Decoder.Feed(received))
     {
-        CanSerialPort::Get()->AddToRxQueue(frame.id, static_cast<uint8_t>(frame.data.size()), frame.data.data());
+        receiver(frame.id, static_cast<uint8_t>(frame.data.size()), frame.data.data());
     }
 }
 

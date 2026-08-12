@@ -59,6 +59,19 @@ TEST_CASE(BackupRotationHonorsMaxBackupBoundaries)
     EXPECT_TRUE(backup_core::RotationCandidates(temp.path, "source", 2).empty());
 }
 
+TEST_CASE(BackupSourceMetricsCountOnlyIncludedFiles)
+{
+    TempDirectory temp;
+    WriteFile(temp.path / "source" / "one.bin", "1234");
+    WriteFile(temp.path / "source" / "cache" / "ignored.bin", "12345678");
+    WriteFile(temp.path / "source" / "nested" / "two.bin", "12");
+
+    const auto metrics = backup_core::MeasureSource(temp.path / "source", {"cache"});
+    EXPECT_TRUE(metrics.success);
+    EXPECT_EQ(metrics.file_count, std::size_t{2});
+    EXPECT_EQ(metrics.bytes, std::uintmax_t{6});
+}
+
 TEST_CASE(BackupCopyAppliesIgnoreRulesAndPreservesSymlinksWhenSupported)
 {
     TempDirectory temp;

@@ -15,13 +15,15 @@
 #include "TimeTrackerStorage.hpp"
 #include "ScriptLauncher.hpp"
 #include "automation/ScriptCommandResolver.hpp"
+#include "automation/CommandTextResolver.hpp"
 #include "interface/IBackupEventSink.hpp"
 #include "interface/ICanEventSink.hpp"
+#include "interface/IModbusEventSink.hpp"
 #include "platform/StandardFileSystem.hpp"
 #include "platform/SystemClock.hpp"
 #include "platform/SystemCommandRunner.hpp"
 
-class MyApp : public wxApp, public ICanEventSink, public IBackupEventSink
+class MyApp : public wxApp, public ICanEventSink, public IBackupEventSink, public IModbusEventSink
 {
 public:
     bool OnInit() override;
@@ -32,6 +34,7 @@ public:
     void OnCanRecordingSaved(const std::filesystem::path& path, std::int64_t duration_ns) override;
     void OnBackupStarted() override;
     void OnBackupFinished(const BackupSummary& summary) override;
+    void OnModbusRecordingSaved(const std::filesystem::path& path, std::int64_t duration_ns) override;
 
     // !\brief Helper variable for logger to avoid crash when inserting log messages befor logger frame is created
     bool is_init_finished = false;
@@ -46,6 +49,7 @@ public:
     SystemClock clock;
     StandardFileSystem file_system;
     SystemCommandRunner command_runner;
+    CommandTextResolver command_text_resolver;
     ScriptCommandResolver script_command_resolver;
     std::unique_ptr<CanEntryHandler> can_entry;
     std::unique_ptr<CmdExecutor> cmd_executor;

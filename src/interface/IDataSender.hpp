@@ -1,6 +1,14 @@
 #pragma once
 
 #include <filesystem>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "IBasicGuiCustomization.hpp"
 
 class DataEntry;
 
@@ -47,23 +55,17 @@ public:
             response.insert(response.end(), response_data_, response_data_ + response_data_len);
     }
 
-    DataEntryBase(const DataEntryBase& from) :
-        data(from.data)
-    {
-
-    }
+    DataEntryBase(const DataEntryBase&) = default;
+    DataEntryBase& operator=(const DataEntryBase&) = default;
     std::vector<uint8_t> data{};
     std::vector<uint8_t> response{};
     std::chrono::steady_clock::time_point lastExecution;
 };
 
-class DataEntryGui : public BasicGuiTextCustomization
+class DataEntryPresentation : public TextStyle
 {
 public:
-    DataEntryGui() = default;
-
-    // !\brief Associated button
-    wxStaticText* m_Text = nullptr;
+    DataEntryPresentation() = default;
 
     std::string m_TextName;
 
@@ -72,7 +74,7 @@ public:
     std::string m_LastResponse;
 };
 
-class DataEntry : public DataEntryBase, public DataEntryGui
+class DataEntry : public DataEntryBase, public DataEntryPresentation
 {
 public:
     DataEntry() = default;
@@ -104,7 +106,7 @@ public:
     int m_addCrc{};
 
     // !\brief Type of data
-    DataEntryType m_type;
+    DataEntryType m_type{ DataEntryType::Hex };
 
     // !\brief Type of sending
     DataEntrySendType m_sendType{ DataEntrySendType::Auto };

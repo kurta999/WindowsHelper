@@ -35,13 +35,13 @@ enum ModbusValueFormat : uint8_t
     MVF_DEC, MVF_HEX, MVF_BIN
 };
 
-class ModbusMap : public BasicGuiTextCustomization
+class ModbusMap : public TextStyle
 {
 public:
     ModbusMap(const std::string& name, ModbusBitfieldType type, uint8_t size, size_t min_val, size_t max_val, const std::string& description,
         uint32_t color, uint32_t bg_color, bool is_bold, float scale) :
-        m_Name(name), m_Type(type), m_Size(size), m_MinVal(min_val), m_MaxVal(max_val), m_Description(description),
-        BasicGuiTextCustomization(color, bg_color, is_bold, scale)
+        TextStyle(color, bg_color, is_bold, scale), m_Name(name), m_Type(type), m_Size(size),
+        m_MinVal(min_val), m_MaxVal(max_val), m_Description(description)
     {
 
     }

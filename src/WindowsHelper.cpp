@@ -25,9 +25,9 @@ bool MyApp::OnInit()
     ExceptionHandler::Register();
 
     can_entry = std::make_unique<CanEntryHandler>(xml, rx_xml, mapping_xml, *CanSerialPort::Get(), clock, this);
-    cmd_executor = std::make_unique<CmdExecutor>(command_runner);
+    cmd_executor = std::make_unique<CmdExecutor>(command_runner, command_text_resolver);
     did_handler = std::make_unique<DidHandler>(did_xml_loader, did_xml_chace_loader, can_entry.get());
-    modbus_handler = std::make_unique<ModbusEntryHandler>(modbus_entry_loader);
+    modbus_handler = std::make_unique<ModbusEntryHandler>(modbus_entry_loader, this);
     alarm_entry = std::make_unique<AlarmEntryHandler>(alarm_entry_loader);
     time_tracker = std::make_unique<TimeTracker>(std::make_unique<TimeTrackerStorage>("time_db.db"));
     script_launcher = std::make_unique<ScriptLauncher>(
@@ -88,7 +88,7 @@ int MyApp::OnExit()
     CryptoPrice::CSingleton::Destroy();
     PrintScreenSaver::CSingleton::Destroy();
 
-    // Graph generation can publish into Sensors, so wait for it first.
+    // Stop the graph worker before releasing the sensor coordinator.
     DatabaseLogic::CSingleton::Destroy();
     Sensors::CSingleton::Destroy();
     BsecHandler::CSingleton::Destroy();
@@ -127,44 +127,61 @@ void MyApp::OnUnhandledException()
 
 void MyApp::OnCanFrameTransmitted(std::uint32_t frame_id, std::size_t count)
 {
-    if(!is_init_finished)
-        return;
-    auto* frame = dynamic_cast<MyFrame*>(GetTopWindow());
-    if(frame && frame->is_initialized && frame->can_panel && frame->can_panel->sender)
-        frame->can_panel->sender->can_grid_tx->UpdateTxCounter(frame_id, count);
+    CallAfter([this, frame_id, count]
+    {
+        if(!is_init_finished)
+            return;
+        auto* frame = dynamic_cast<MyFrame*>(GetTopWindow());
+        if(frame && frame->is_initialized && frame->can_panel && frame->can_panel->sender)
+            frame->can_panel->sender->can_grid_tx->UpdateTxCounter(frame_id, count);
+    });
 }
 
 void MyApp::OnCanRecordingSaved(const std::filesystem::path& path, std::int64_t duration_ns)
 {
-    auto* frame = dynamic_cast<MyFrame*>(GetTopWindow());
-    if(!frame)
-        return;
-    std::unique_lock lock(frame->mtx);
-    frame->pending_msgs.push_back({static_cast<uint8_t>(PopupMsgIds::CanLogSaved), duration_ns, path.generic_string()});
+    CallAfter([this, path, duration_ns]
+    {
+        if(auto* frame = dynamic_cast<MyFrame*>(GetTopWindow()))
+            frame->PostNotification(FileSavedNotification{SavedFileKind::CanLog, duration_ns, path.generic_string()});
+    });
+}
+
+void MyApp::OnModbusRecordingSaved(const std::filesystem::path& path, std::int64_t duration_ns)
+{
+    CallAfter([this, path, duration_ns]
+    {
+        if(auto* frame = dynamic_cast<MyFrame*>(GetTopWindow()))
+            frame->PostNotification(FileSavedNotification{SavedFileKind::ModbusLog, duration_ns, path.generic_string()});
+    });
 }
 
 void MyApp::OnBackupStarted()
 {
-    if(auto* frame = dynamic_cast<MyFrame*>(GetTopWindow()))
-        frame->show_backup_dlg = true;
+    CallAfter([this]
+    {
+        if(auto* frame = dynamic_cast<MyFrame*>(GetTopWindow()))
+            frame->show_backup_dlg = true;
+    });
 }
 
 void MyApp::OnBackupFinished(const BackupSummary& summary)
 {
-    auto* frame = dynamic_cast<MyFrame*>(GetTopWindow());
-    if(!frame)
-        return;
+    CallAfter([this, summary]
+    {
+        auto* frame = dynamic_cast<MyFrame*>(GetTopWindow());
+        if(!frame)
+            return;
 
-    std::lock_guard lock(frame->mtx);
-    if(summary.success)
-    {
-        frame->pending_msgs.push_back({static_cast<uint8_t>(PopupMsgIds::BackupCompleted),
-            summary.duration_ns, summary.file_count, summary.bytes_copied,
-            summary.destination_count, summary.destination});
-    }
-    else
-    {
-        frame->pending_msgs.push_back({static_cast<uint8_t>(PopupMsgIds::BackupFailed), summary.destination});
-    }
-    frame->show_backup_dlg = false;
+        if(summary.success)
+        {
+            frame->PostNotification(BackupCompletedNotification{
+                summary.duration_ns, summary.file_count, summary.bytes_copied,
+                summary.destination_count, summary.destination});
+        }
+        else
+        {
+            frame->PostNotification(BackupFailedNotification{summary.destination});
+        }
+        frame->show_backup_dlg = false;
+    });
 }

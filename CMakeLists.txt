@@ -103,6 +103,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
     windowshelper_configure_own_target(windowshelper_protocols)
 
     add_library(windowshelper_automation STATIC
+        src/automation/CommandTextResolver.cpp
         src/automation/ScriptCommandResolver.cpp
         src/automation/ScriptLaunchService.cpp
         src/DirectoryBackupCore.cpp
@@ -146,12 +147,15 @@ if(BUILD_TESTING)
     add_executable(WindowsHelperCoreTests
         tests/BitfieldTests.cpp
         tests/CanCodecTests.cpp
+        tests/CommandTextResolverTests.cpp
         tests/DirectoryBackupTests.cpp
         tests/ModbusClientTests.cpp
         tests/ObserverTests.cpp
+        tests/PresentationModelTests.cpp
         tests/ScriptLaunchServiceTests.cpp
         tests/SingletonTests.cpp
         tests/IsoTpTests.cpp
+        tests/MeasurementTests.cpp
         tests/SensorDataParserTests.cpp
         tests/Sha256Tests.cpp
         tests/StringEscaperTests.cpp
@@ -234,6 +238,7 @@ set(WINDOWSHELPER_SOURCES
     src/Alarms.cpp
     src/AntiLock.cpp
     src/BsecHandler.cpp
+    src/CanDeviceFactory.cpp
     src/CanDeviceLawicel.cpp
     src/CanDeviceStm32.cpp
     src/CanEntryHandler.cpp

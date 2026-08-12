@@ -115,6 +115,45 @@ bool RotateOwnedBackups(const std::filesystem::path& destination, std::string_vi
     return success;
 }
 
+SourceMetrics MeasureSource(const std::filesystem::path& source, const std::vector<std::string>& ignore_rules)
+{
+    SourceMetrics metrics;
+    std::error_code error;
+    std::filesystem::recursive_directory_iterator iterator(source,
+        std::filesystem::directory_options::skip_permission_denied, error);
+    const std::filesystem::recursive_directory_iterator end;
+    while(!error && iterator != end)
+    {
+        const auto& item = *iterator;
+        const auto relative = item.path().lexically_relative(source);
+        if(ShouldIgnore(relative, ignore_rules))
+        {
+            if(item.is_directory(error))
+                iterator.disable_recursion_pending();
+            error.clear();
+            iterator.increment(error);
+            continue;
+        }
+
+        if(item.is_regular_file(error))
+        {
+            const auto size = item.file_size(error);
+            if(!error)
+            {
+                ++metrics.file_count;
+                metrics.bytes += size;
+            }
+        }
+        if(!error)
+            iterator.increment(error);
+    }
+
+    metrics.success = !error;
+    if(error)
+        metrics.error = error.message();
+    return metrics;
+}
+
 std::vector<DestinationResult> CopyToDestinations(const std::filesystem::path& source,
                                                    const std::vector<std::filesystem::path>& destination_roots,
                                                    const std::filesystem::path& backup_name,

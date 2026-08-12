@@ -270,8 +270,8 @@ void TimeTrackerPanel::ToggleWorktime()
     is_working = !is_working;
 
     MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
-    std::lock_guard lock(frame->mtx);
-    frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::WorktimeToggled), is_working, duration });
+    frame->PostNotification(WorktimeToggledNotification{is_working,
+        std::chrono::seconds{duration.total_seconds()}});
 }
 
 TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
@@ -626,7 +626,7 @@ void TimeTrackerPanel::OnKeyDown(wxKeyEvent& evt)
                         wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
                         wxTheClipboard->Close();
                         MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
-                        frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::SelectedLogsCopied) });
+                        frame->PostNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
                     }
                 }
                 break;

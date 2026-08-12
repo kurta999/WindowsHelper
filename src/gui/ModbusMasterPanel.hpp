@@ -195,7 +195,7 @@ class ModbusLogPanel : public wxPanel, public IModbusHelper
 {
 public:
 	ModbusLogPanel(wxWindow* parent);
-	~ModbusLogPanel() = default;
+	~ModbusLogPanel() override;
 
 	void AppendLog(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint8_t fcode, uint8_t error, const std::vector<uint8_t>& data) override;
 	void OnMaxEntriesReached() override;

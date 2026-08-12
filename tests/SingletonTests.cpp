@@ -60,3 +60,17 @@ TEST_CASE(SingletonConstructionIsSerializedAcrossThreads)
     EXPECT_EQ(ResettableSingleton::construction_count, constructions_before + 1);
     ResettableSingleton::Destroy();
 }
+
+TEST_CASE(SingletonTryGetNeverCreatesOrResurrectsAnInstance)
+{
+    ResettableSingleton::Destroy();
+    const int constructions_before = ResettableSingleton::construction_count;
+
+    EXPECT_EQ(ResettableSingleton::TryGet(), nullptr);
+    EXPECT_EQ(ResettableSingleton::construction_count, constructions_before);
+
+    auto* instance = ResettableSingleton::Get();
+    EXPECT_EQ(ResettableSingleton::TryGet(), instance);
+    ResettableSingleton::Destroy();
+    EXPECT_EQ(ResettableSingleton::TryGet(), nullptr);
+}

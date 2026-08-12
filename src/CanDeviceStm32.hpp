@@ -13,7 +13,7 @@ public:
     CanDeviceStm32(boost::circular_buffer<char>& CircBuff);
     ~CanDeviceStm32();
 
-    void ProcessReceivedFrames(std::mutex& rx_mutex) override;
+    void ProcessReceivedFrames(std::mutex& rx_mutex, const CanFrameReceiver& receiver) override;
     size_t PrepareSendDataFormat(const std::shared_ptr<CanData>& data_ptr, char* out, size_t size, bool& remove_from_queue) override;
 
 private:

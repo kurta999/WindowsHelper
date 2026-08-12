@@ -43,6 +43,17 @@ struct DestinationResult
     std::string error;
 };
 
+struct SourceMetrics
+{
+    std::size_t file_count = 0;
+    std::uintmax_t bytes = 0;
+    bool success = false;
+    std::string error;
+};
+
+[[nodiscard]] SourceMetrics MeasureSource(const std::filesystem::path& source,
+                                          const std::vector<std::string>& ignore_rules = {});
+
 [[nodiscard]] std::vector<DestinationResult> CopyToDestinations(
     const std::filesystem::path& source,
     const std::vector<std::filesystem::path>& destination_roots,

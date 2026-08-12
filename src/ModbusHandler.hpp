@@ -2,6 +2,7 @@
 
 #include "IModbusEntry.hpp"
 #include "IModbusRecorder.hpp"
+#include "IModbusEventSink.hpp"
 #include <map>
 
 class XmlModbusEntryLoader : public IModbusEntryLoader
@@ -72,7 +73,7 @@ class ModbusMasterSerialPort;
 class ModbusEntryHandler : public IModbusRecorder
 {
 public:
-    ModbusEntryHandler(XmlModbusEntryLoader& loader);
+    ModbusEntryHandler(XmlModbusEntryLoader& loader, IModbusEventSink* event_sink = nullptr);
     ~ModbusEntryHandler();
 
     void Init();
@@ -150,17 +151,18 @@ public:
     std::mutex m;
 
 private:
-    void HandleBoolReading(std::vector<uint8_t>& reg, ModbusItemType& items, size_t num_items, ModbusItemPanel* panel);
-    void HandleRegisterReading(std::vector<uint16_t>& reg, ModbusItemType& items, size_t num_items, ModbusItemPanel* panel);
+    void HandleBoolReading(std::vector<uint8_t>& reg, ModbusItemType& items, size_t num_items);
+    void HandleRegisterReading(std::vector<uint16_t>& reg, ModbusItemType& items, size_t num_items);
     void WaitUntilInited(std::stop_token token);
     void WaitIfPaused(std::stop_token token);
     void HandlePolling();
     void HandleWrites();
     void ModbusWorker(std::stop_token token);
 
-    static void NotifySaved(const std::filesystem::path& path, int64_t duration_ns);
+    void NotifySaved(const std::filesystem::path& path, int64_t duration_ns);
 
     IModbusEntryLoader& m_ModbusEntryLoader;
+    IModbusEventSink* m_EventSink = nullptr;
     bool is_enabled{ true };
     uint16_t m_pollingRate{ 500 };
     std::string m_DefaultConfigName{ "Modbus.xml" };
@@ -177,4 +179,5 @@ private:
     bool m_isCloseInProgress = false;
     std::unique_ptr<ModbusMasterSerialPort> m_Serial;
     IModbusHelper* m_helper = nullptr;
+    std::mutex m_helperMutex;
 };

@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <string>
+#include <thread>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -11,6 +12,13 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <cerrno>
+#include <spawn.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+
+extern char** environ;
 #endif
 
 bool SystemCommandRunner::Start(std::string_view command, bool hidden)
@@ -36,6 +44,23 @@ bool SystemCommandRunner::Start(std::string_view command, bool hidden)
     return true;
 #else
     (void)hidden;
-    return std::system(std::string(command).c_str()) == 0;
+    std::string command_copy(command);
+    char shell[] = "/bin/sh";
+    char option[] = "-c";
+    char* arguments[] = {shell, option, command_copy.data(), nullptr};
+    pid_t process_id{};
+    if(posix_spawn(&process_id, shell, nullptr, nullptr, arguments, environ) != 0)
+        return false;
+
+    // Reap the child asynchronously. This preserves ICommandRunner's
+    // non-blocking contract without leaking a zombie process.
+    std::thread([process_id]
+    {
+        int status = 0;
+        while(waitpid(process_id, &status, 0) == -1 && errno == EINTR)
+        {
+        }
+    }).detach();
+    return true;
 #endif
 }

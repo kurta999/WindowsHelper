@@ -350,8 +350,11 @@ void ModbusEntryHandler::ImportValues(const std::filesystem::path& path)
         else if (currentSection == Section::HoldingRegisters) applyToHolding();
     }
 
-    if (m_helper)
-        m_helper->RefreshItems();
+    {
+        std::scoped_lock helper_lock(m_helperMutex);
+        if(m_helper)
+            m_helper->RefreshItems();
+    }
 }
 
 ModbusBitfieldType XmlModbusEntryLoader::GetTypeFromString(const std::string_view& input)
@@ -371,7 +374,8 @@ const std::string_view XmlModbusEntryLoader::GetStringFromType(ModbusBitfieldTyp
     return m_ModbusBitfieldTypeMap[MBT_INVALID];
 }
 
-ModbusEntryHandler::ModbusEntryHandler(XmlModbusEntryLoader& loader) : m_ModbusEntryLoader(loader)
+ModbusEntryHandler::ModbusEntryHandler(XmlModbusEntryLoader& loader, IModbusEventSink* event_sink)
+    : m_ModbusEntryLoader(loader), m_EventSink(event_sink)
 {
     start_time = std::chrono::steady_clock::now();
     m_Serial = std::make_unique<ModbusMasterSerialPort>();
@@ -402,6 +406,7 @@ void ModbusEntryHandler::Save()
 
 void ModbusEntryHandler::SetModbusHelper(IModbusHelper* helper)
 {
+    std::scoped_lock lock(m_helperMutex);
     m_helper = helper;
 }
 
@@ -452,9 +457,8 @@ void ModbusEntryHandler::ClearRecording()
 
 void ModbusEntryHandler::NotifySaved(const std::filesystem::path& path, int64_t duration_ns)
 {
-    MyFrame* frame = static_cast<MyFrame*>(wxGetApp().GetTopWindow());
-    std::unique_lock lock(frame->mtx);
-    frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::ModbusLogSaved), duration_ns, path.generic_string() });
+    if(m_EventSink)
+        m_EventSink->OnModbusRecordingSaved(path, duration_ns);
 }
 
 bool ModbusEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
@@ -593,9 +597,9 @@ void ModbusEntryHandler::ApplyEditingOnHolding(size_t id, std::vector<std::strin
     EditHolding(id, value);
 }
 
-void ModbusEntryHandler::HandleBoolReading(std::vector<uint8_t>& reg, ModbusItemType& items, size_t num_items, ModbusItemPanel* panel)
+void ModbusEntryHandler::HandleBoolReading(std::vector<uint8_t>& reg, ModbusItemType& items, size_t num_items)
 {
-    std::vector<uint8_t> changed_rows;
+    std::scoped_lock state_lock(m);
     bool done = false;
     for(int cnt = 0; !done && cnt < (int)reg.size(); cnt++)
     {
@@ -609,13 +613,10 @@ void ModbusEntryHandler::HandleBoolReading(std::vector<uint8_t>& reg, ModbusItem
                 if(items[coil_pos]->m_Value != (uint64_t)bit_val)
                 {
                     items[coil_pos]->m_Value = bit_val;
-                    changed_rows.push_back(coil_pos);
                 }
             }
         }
     }
-    if(panel)
-        panel->UpdateChangesOnly(changed_rows);
     rx_frame_cnt++;
 }
 
@@ -625,9 +626,9 @@ typedef union
     uint16_t asShorts[2];
 } FloatUnion;
 
-void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, ModbusItemType& items, size_t num_items, ModbusItemPanel* panel)
+void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, ModbusItemType& items, size_t num_items)
 {
-    std::vector<uint8_t> changed_rows;
+    std::scoped_lock state_lock(m);
     int pos = 0;
     for(auto i = reg.begin(); i != reg.end(); i++, pos++)
     {
@@ -639,13 +640,13 @@ void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, Modbu
         const auto type = items[pos]->m_Type;
         if (type == ModbusBitfieldType::MBT_UI16 || type == ModbusBitfieldType::MBT_I16)
         {
-            if (items[pos]->m_Value != *i) { items[pos]->m_Value = *i; changed_rows.push_back(pos); }
+            if(items[pos]->m_Value != *i)
+                items[pos]->m_Value = *i;
         }
         else if (type == ModbusBitfieldType::MBT_UI32 || type == ModbusBitfieldType::MBT_I32)
         {
             if (i + 1 == reg.end()) { LOG(LogLevel::Warning, "End reached!"); break; }
             items[pos]->m_Value = (*(i + 1) << 16 | *i) & 0xFFFFFFFF;
-            changed_rows.push_back(pos);
             ++i;
         }
         else if (type == ModbusBitfieldType::MBT_FLOAT)
@@ -655,13 +656,10 @@ void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, Modbu
             un.asShorts[0] = *i;
             un.asShorts[1] = *(i + 1);
             items[pos]->m_fValue = un.asFloat;
-            changed_rows.push_back(pos);
             ++i;
         }
     }
 
-    if(panel)
-        panel->UpdateChangesOnly(changed_rows);
     rx_frame_cnt++;
 }
 
@@ -680,23 +678,10 @@ void ModbusEntryHandler::WaitIfPaused(std::stop_token token)
 
 void ModbusEntryHandler::HandlePolling()
 {
-    ModbusItemPanel* panel_coil     = nullptr;
-    ModbusItemPanel* panel_input    = nullptr;
-    ModbusItemPanel* panel_holding  = nullptr;
-    ModbusItemPanel* panel_inputReg = nullptr;
-    MyFrame* frame = static_cast<MyFrame*>(wxGetApp().GetTopWindow());
-    if(frame && frame->is_initialized && frame->modbus_master_panel)
-    {
-        panel_coil     = frame->modbus_master_panel->data_panel->m_coil;
-        panel_input    = frame->modbus_master_panel->data_panel->m_input;
-        panel_holding  = frame->modbus_master_panel->data_panel->m_holding;
-        panel_inputReg = frame->modbus_master_panel->data_panel->m_inputReg;
-    }
-
     if (m_numEntries.coils > 0)
     {
         auto reg = m_Serial->ReadCoilStatus(m_slaveId, 0, m_numEntries.coils);
-        if (reg.has_value() && !reg->empty()) HandleBoolReading(*reg, m_coils, m_numEntries.coils, panel_coil);
+        if(reg.has_value() && !reg->empty()) HandleBoolReading(*reg, m_coils, m_numEntries.coils);
         else err_frame_cnt++;
         tx_frame_cnt++;
     }
@@ -704,7 +689,7 @@ void ModbusEntryHandler::HandlePolling()
     if(m_numEntries.inputStatus > 0)
     {
         auto reg = m_Serial->ReadInputStatus(m_slaveId, m_numEntries.inputStatusOffset, m_numEntries.inputStatus);
-        if (reg.has_value() && !reg->empty()) HandleBoolReading(*reg, m_inputStatus, m_numEntries.inputStatus, panel_input);
+        if(reg.has_value() && !reg->empty()) HandleBoolReading(*reg, m_inputStatus, m_numEntries.inputStatus);
         else err_frame_cnt++;
         tx_frame_cnt++;
     }
@@ -712,7 +697,7 @@ void ModbusEntryHandler::HandlePolling()
     if (m_numEntries.holdingRegisters > 0)
     {
         auto reg = m_Serial->ReadHoldingRegisters(m_slaveId, m_numEntries.holdingOffset, m_numEntries.holdingRegisters);
-        if (reg.has_value() && !reg->empty()) HandleRegisterReading(*reg, m_Holding, m_numEntries.holdingRegisters, panel_holding);
+        if(reg.has_value() && !reg->empty()) HandleRegisterReading(*reg, m_Holding, m_numEntries.holdingRegisters);
         else err_frame_cnt++;
         tx_frame_cnt++;
     }
@@ -720,10 +705,14 @@ void ModbusEntryHandler::HandlePolling()
     if (m_numEntries.inputRegisters > 0)
     {
         auto reg = m_Serial->ReadInputRegister(m_slaveId, m_numEntries.inputOffset, m_numEntries.inputRegisters);
-        if(reg.has_value() && !reg->empty()) HandleRegisterReading(*reg, m_Input, m_numEntries.inputRegisters, panel_inputReg);
+        if(reg.has_value() && !reg->empty()) HandleRegisterReading(*reg, m_Input, m_numEntries.inputRegisters);
         else err_frame_cnt++;
         tx_frame_cnt++;
     }
+
+    std::scoped_lock helper_lock(m_helperMutex);
+    if(m_helper)
+        m_helper->RefreshItems();
 }
 
 void ModbusEntryHandler::HandleWrites()

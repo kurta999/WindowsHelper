@@ -20,6 +20,15 @@ public:
         return instance;
     }
 
+    // Returns the current instance without creating one. Teardown code should
+    // use this to avoid resurrecting services after the composition root has
+    // destroyed them.
+    [[nodiscard]] static T* TryGet() noexcept
+    {
+        std::scoped_lock lock(InstanceMutex());
+        return Instance();
+    }
+
     // Legacy singletons are explicitly released by the application composition
     // root. Unlike std::once_flag, this implementation can be constructed again
     // after shutdown, which is important for repeatable application/test cycles.

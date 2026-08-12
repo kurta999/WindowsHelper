@@ -77,8 +77,8 @@ void Settings::LoadFile()
         SerialTcpBackend::Get()->bind_ip = std::move(pt.get_child("COM_TcpBackend").find("ListeningIp")->second.data());
         SerialTcpBackend::Get()->tcp_port = utils::stoi<uint16_t>(pt.get_child("COM_TcpBackend").find("ListeningPort")->second.data());
 
-        Server::Get()->is_enabled = utils::stob(pt.get_child("Sensors").find("Enable")->second.data());
-        Server::Get()->tcp_port = utils::stoi<uint16_t>(pt.get_child("Sensors").find("TCP_Port")->second.data());
+        Server::Get()->SetEnabled(utils::stob(pt.get_child("Sensors").find("Enable")->second.data()));
+        Server::Get()->SetPort(utils::stoi<uint16_t>(pt.get_child("Sensors").find("TCP_Port")->second.data()));
         Sensors::Get()->SetGraphGenerationInterval(utils::stoi<uint16_t>(pt.get_child("Sensors").find("GraphGenerationInterval")->second.data()));
         Sensors::Get()->SetGraphResolution(utils::stoi<uint16_t>(pt.get_child("Sensors").find("GraphResolution")->second.data()));
         Sensors::Get()->SetIntegrationTime(utils::stoi<uint16_t>(pt.get_child("Sensors").find("IntegrationTime")->second.data()));
@@ -168,7 +168,8 @@ void Settings::LoadFile()
         IdlePowerSaver::Get()->min_load_threshold = utils::stoi<uint8_t>(pt.get_child("IdlePowerSaver").find("MinLoadThreshold")->second.data());
         IdlePowerSaver::Get()->max_load_threshold = utils::stoi<uint8_t>(pt.get_child("IdlePowerSaver").find("MaxLoadThreshold")->second.data());
 
-        DirectoryBackup::Get()->backup_time_format = std::move(pt.get_child("BackupSettings").find("BackupFileFormat")->second.data());
+        DirectoryBackup::Get()->SetBackupTimeFormat(
+            std::move(pt.get_child("BackupSettings").find("BackupFileFormat")->second.data()));
 
         /* load backup configs */
         DirectoryBackup::Get()->Clear();
@@ -294,8 +295,8 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
 
     out << "\n";
     out << "[Sensors]\n";
-    out << "Enable = " << Server::Get()->is_enabled << " # Toggle TCP server" << "\n";
-    out << "TCP_Port = " << Server::Get()->tcp_port << " # TCP Port for receiving measurements from sensors\n";
+    out << "Enable = " << Server::Get()->IsEnabled() << " # Toggle TCP server" << "\n";
+    out << "TCP_Port = " << Server::Get()->GetPort() << " # TCP Port for receiving measurements from sensors\n";
     out << "GraphGenerationInterval = " << Sensors::Get()->GetGraphGenerationInterval() << " # Minutes\n";
     out << "GraphResolution = " << Sensors::Get()->GetGraphResolution() << " # Number of different measurement points in generated graph\n";
     out << "IntegrationTime = " << Sensors::Get()->GetIntegrationTime() << " # Seconds\n";
@@ -388,17 +389,17 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     out << "MaxLoadThreshold = " << static_cast<int>(IdlePowerSaver::Get()->max_load_threshold) << "\n";
     out << "\n";
     out << "[BackupSettings]\n";
-    out << "BackupFileFormat = " << DirectoryBackup::Get()->backup_time_format << "\n";
+    out << "BackupFileFormat = " << DirectoryBackup::Get()->GetBackupTimeFormat() << "\n";
     if(!write_default_macros)
     {
         int cnt = 1;
         std::wstring key;
-        for(auto& i : DirectoryBackup::Get()->backups)
+        for(const auto& i : DirectoryBackup::Get()->GetEntries())
         {
             out << std::format("\n[Backup_{}]\n", cnt++);
-            out << "From = " << i->from.generic_string() << '\n';
+            out << "From = " << i.from.generic_string() << '\n';
             key.clear();
-            for(auto& x : i->to)
+            for(const auto& x : i.to)
             {
                 key += x.generic_wstring() + L'|';
             }
@@ -406,7 +407,7 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
                 key.pop_back();
             out << "To = " << std::string(key.begin(), key.end()) << '\n';
             key.clear();
-            for(auto& x : i->ignore_list)
+            for(const auto& x : i.ignore_list)
             {
                 key += x + L'|';
             }
@@ -416,10 +417,10 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
             std::string ignore_list;
             utils::WStringToMBString(key, ignore_list);
             out << "Ignore = " << ignore_list << '\n';
-            out << "MaxBackups = " << i->max_backups << '\n';
-            out << "Compress = " << i->m_Compress << '\n';
-            out << "CalculateHash = " << i->calculate_hash << '\n';
-            out << "BufferSize = " << i->hash_buf_size << " # Buffer size for file operations - determines how much data is read once, Unit: Megabytes" << '\n';
+            out << "MaxBackups = " << i.max_backups << '\n';
+            out << "Compress = " << i.m_Compress << '\n';
+            out << "CalculateHash = " << i.calculate_hash << '\n';
+            out << "BufferSize = " << i.hash_buf_size << " # Buffer size for file operations - determines how much data is read once, Unit: Megabytes" << '\n';
         }
     }
     else

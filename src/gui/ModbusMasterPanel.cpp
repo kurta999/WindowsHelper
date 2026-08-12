@@ -916,6 +916,12 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent) :
     Show();
 }
 
+ModbusLogPanel::~ModbusLogPanel()
+{
+    if(wxGetApp().modbus_handler)
+        wxGetApp().modbus_handler->SetModbusHelper(nullptr);
+}
+
 ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent) :
     wxPanel(parent, wxID_ANY)
 {
@@ -1259,8 +1265,16 @@ void ModbusLogPanel::OnMaxEntriesReached()
 
 void ModbusLogPanel::RefreshItems()
 {
+    if(!wxIsMainThread())
+    {
+        CallAfter(&ModbusLogPanel::RefreshItems);
+        return;
+    }
+
     auto& handler = wxGetApp().modbus_handler;
     if (!handler) return;
+
+    std::scoped_lock state_lock(handler->m);
 
     ModbusMasterPanel* parent = dynamic_cast<ModbusMasterPanel*>(GetParent());
     if (!parent || !parent->data_panel) return;
@@ -1380,7 +1394,7 @@ void ModbusLogPanel::OnKeyDown(wxKeyEvent& evt)
                         wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
                         wxTheClipboard->Close();
                         MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
-                        frame->pending_msgs.push_back({ static_cast<uint8_t>(PopupMsgIds::SelectedLogsCopied) });
+                        frame->PostNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
                     }
                 }
                 break;

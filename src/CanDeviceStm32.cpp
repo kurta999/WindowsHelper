@@ -11,7 +11,7 @@ CanDeviceStm32::~CanDeviceStm32()
     
 }
 
-void CanDeviceStm32::ProcessReceivedFrames(std::mutex& rx_mutex)
+void CanDeviceStm32::ProcessReceivedFrames(std::mutex& rx_mutex, const CanFrameReceiver& receiver)
 {
     std::unique_lock lock(rx_mutex);
     std::vector<uint8_t> received;
@@ -23,7 +23,7 @@ void CanDeviceStm32::ProcessReceivedFrames(std::mutex& rx_mutex)
 
     for(auto& frame : m_Decoder.Feed(received))
     {
-        CanSerialPort::Get()->AddToRxQueue(frame.id, static_cast<uint8_t>(frame.data.size()), frame.data.data());
+        receiver(frame.id, static_cast<uint8_t>(frame.data.size()), frame.data.data());
     }
 }
 
