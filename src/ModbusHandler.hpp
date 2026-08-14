@@ -3,6 +3,8 @@
 #include "IModbusEntry.hpp"
 #include "IModbusRecorder.hpp"
 #include "IModbusEventSink.hpp"
+#include "ModbusRegisterGrouping.hpp"
+#include <atomic>
 #include <map>
 
 class XmlModbusEntryLoader : public IModbusEntryLoader
@@ -35,6 +37,28 @@ private:
         {MBT_STRING, "string"},
         {MBT_INVALID, "invalid"}
     };
+};
+
+// Preserves the existing XML format while also accepting the multi-device
+// JSON format used by PGL_DebugApp.
+class HybridModbusEntryLoader : public IModbusEntryLoader
+{
+public:
+    bool Load(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils,
+        ModbusItemType& input_status, ModbusItemType& holding, ModbusItemType& input,
+        NumModbusEntries& num_entries, uint32_t branch) override;
+    bool Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils,
+        ModbusItemType& input_status, ModbusItemType& holding, ModbusItemType& input,
+        NumModbusEntries& num_entries) const override;
+    std::vector<std::string> GetAvailableDevices(const std::filesystem::path& path) const override;
+    bool SelectDevice(const std::string& device) override;
+    std::string GetSelectedDevice() const override { return m_selectedDevice; }
+
+private:
+    static bool IsJson(const std::filesystem::path& path);
+
+    XmlModbusEntryLoader m_xml;
+    std::string m_selectedDevice;
 };
 
 class ModbusLogEntry
@@ -73,10 +97,12 @@ class ModbusMasterSerialPort;
 class ModbusEntryHandler : public IModbusRecorder
 {
 public:
-    ModbusEntryHandler(XmlModbusEntryLoader& loader, IModbusEventSink* event_sink = nullptr);
+    ModbusEntryHandler(IModbusEntryLoader& loader, IModbusEventSink* event_sink = nullptr);
     ~ModbusEntryHandler();
 
     void Init();
+    void Start();
+    void Shutdown();
     void Save();
     void ClearValues();
     void ExportValues(std::filesystem::path& path);
@@ -93,8 +119,10 @@ public:
     void ClearRecording();
     bool SaveRecordingToFile(std::filesystem::path& path);
     bool SaveSpecialRecordingToFile(std::filesystem::path& path);
-    void SetPollingRate(uint16_t rate_ms) { m_pollingRate = rate_ms; }
-    uint16_t GetPollingRate() const { return m_pollingRate; }
+    void SetPollingRate(uint16_t rate_ms) { m_pollingRate.store(rate_ms, std::memory_order_relaxed); }
+    uint16_t GetPollingRate() const { return m_pollingRate.load(std::memory_order_relaxed); }
+    void SetSlaveId(uint8_t slave_id) { std::scoped_lock lock(m); m_slaveId = slave_id; }
+    uint8_t GetSlaveId() const { std::scoped_lock lock(m); return m_slaveId; }
     void SetDefaultConfigName(const std::string& default_config) { m_DefaultConfigName = default_config; }
     const std::string& GetDefaultConfigName() const { return m_DefaultConfigName; }
     uint8_t GetFavouriteLevel() const { return m_DefaultFavouriteLevel; }
@@ -107,8 +135,13 @@ public:
         m_used_branch = getBranchIDByName(branch);
     }
     const std::string& GetDefaultBranch() const { return m_DefaultBranch; }
-    void EditCoil(size_t id, bool value) { m_pendingCoilWrites.push_back({ id, value }); }
-    void EditHolding(size_t id, uint64_t value) { m_pendingHoldingWrites.push_back({ id, value }); }
+    std::vector<std::string> GetAvailableDevices() const;
+    std::string GetSelectedDevice() const;
+    bool ChangeDevice(const std::string& device);
+    void EditCoil(size_t id, bool value) { std::scoped_lock lock(m); m_pendingCoilWrites.push_back({ id, value }); }
+    void EditHolding(size_t id, uint64_t value) { std::scoped_lock lock(m); m_pendingHoldingWrites.push_back({ id, value }); }
+    void EditHoldingFloat(size_t id, float value) { std::scoped_lock lock(m); m_pendingHoldingWritesFloat.push_back({ id, value }); }
+    void EditHoldingDouble(size_t id, double value) { std::scoped_lock lock(m); m_pendingHoldingWritesDouble.push_back({ id, value }); }
 
     template <typename T> void HandleBitReading(size_t id, bool is_holding, std::unique_ptr<ModbusMap>& m, size_t offset, ModbusBitfieldInfo& info);
     template <typename T> void HandleBitWriting(size_t id, uint8_t& pos, uint8_t offset, uint8_t size, uint8_t* byte_array, std::vector<std::string>& new_data);
@@ -117,9 +150,9 @@ public:
     void ApplyEditingOnHolding(size_t id, std::vector<std::string> new_data);
 
     ModbusMasterSerialPort& GetSerial() { return *m_Serial; }
-    size_t GetTxFrameCount() { return tx_frame_cnt; }
-    size_t GetRxFrameCount() { return rx_frame_cnt; }
-    size_t GetErrFrameCount() { return err_frame_cnt; }
+    size_t GetTxFrameCount() const { return tx_frame_cnt.load(std::memory_order_relaxed); }
+    size_t GetRxFrameCount() const { return rx_frame_cnt.load(std::memory_order_relaxed); }
+    size_t GetErrFrameCount() const { return err_frame_cnt.load(std::memory_order_relaxed); }
     std::chrono::steady_clock::time_point GetStartTime() { return start_time; }
 
     // IModbusRecorder
@@ -146,15 +179,24 @@ public:
     bool is_recording = false;
     size_t max_recorded_entries = 30000;
     std::string m_DefaultBranch = "default";
-    uint16_t m_used_branch = 0;
+    uint16_t m_used_branch = 1;
     std::chrono::steady_clock::time_point start_time;
-    std::mutex m;
+    mutable std::mutex m;
 
 private:
+    enum class RegisterTable { Holding, Input };
+
     void HandleBoolReading(std::vector<uint8_t>& reg, ModbusItemType& items, size_t num_items);
+    void HandleBoolReadingByOffset(const std::map<size_t, uint8_t>& reg, ModbusItemType& items,
+        IModbusHelper::Table table);
     void HandleRegisterReading(std::vector<uint16_t>& reg, ModbusItemType& items, size_t num_items);
-    void WaitUntilInited(std::stop_token token);
-    void WaitIfPaused(std::stop_token token);
+    void HandleRegisterReadingByOffset(const std::map<size_t, uint16_t>& reg, ModbusItemType& items,
+        IModbusHelper::Table table);
+    std::optional<GroupedModbusRegisterReadResult> ReadRegisterGroups(const ModbusItemType& items,
+        RegisterTable table);
+    std::optional<GroupedModbusBitReadResult> ReadBitGroups(const ModbusItemType& items, bool input_status);
+    bool WaitIfPaused(std::stop_token token);
+    void StopWorker();
     void HandlePolling();
     void HandleWrites();
     void ModbusWorker(std::stop_token token);
@@ -163,18 +205,20 @@ private:
 
     IModbusEntryLoader& m_ModbusEntryLoader;
     IModbusEventSink* m_EventSink = nullptr;
-    bool is_enabled{ true };
-    uint16_t m_pollingRate{ 500 };
+    std::atomic_bool is_enabled{ true };
+    std::atomic_uint16_t m_pollingRate{ 500 };
     std::string m_DefaultConfigName{ "Modbus.xml" };
-    size_t tx_frame_cnt = 0;
-    size_t rx_frame_cnt = 0;
-    size_t err_frame_cnt = 0;
+    std::atomic_size_t tx_frame_cnt = 0;
+    std::atomic_size_t rx_frame_cnt = 0;
+    std::atomic_size_t err_frame_cnt = 0;
     uint8_t m_DefaultFavouriteLevel = 0;
-    std::vector<std::pair<int, bool>> m_pendingCoilWrites;
-    std::vector<std::pair<int, uint64_t>> m_pendingHoldingWrites;
+    std::vector<std::pair<size_t, bool>> m_pendingCoilWrites;
+    std::vector<std::pair<size_t, uint64_t>> m_pendingHoldingWrites;
+    std::vector<std::pair<size_t, float>> m_pendingHoldingWritesFloat;
+    std::vector<std::pair<size_t, double>> m_pendingHoldingWritesDouble;
     std::unique_ptr<std::jthread> m_workerModbus;
     std::condition_variable_any cv;
-    bool m_isMainThreadPaused = false;
+    std::atomic_bool m_isMainThreadPaused = false;
     bool m_isOpenInProgress = false;
     bool m_isCloseInProgress = false;
     std::unique_ptr<ModbusMasterSerialPort> m_Serial;

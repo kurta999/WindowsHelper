@@ -237,6 +237,9 @@ void Settings::LoadFile()
         modbus_handler->ToggleAutoRecord(utils::stob(read_setting("ModbusMaster", "AutoRecord")));
         modbus_handler->SetMaxRecordedEntries(utils::stoi<size_t>(read_setting("ModbusMaster", "MaxRecordedEntries")));
         modbus_handler->SetDefaultBranch(read_setting("ModbusMaster", "Branch"));
+        if(const auto modbus_settings = pt.get_child_optional("ModbusMaster"))
+            if(const auto device = modbus_settings->get_optional<std::string>("Device"))
+                wxGetApp().modbus_entry_loader.SelectDevice(*device);
 
         minimize_on_exit = utils::stob(read_setting("App", "MinimizeOnExit"));
         minimize_on_startup = utils::stob(read_setting("App", "MinimizeOnStartup"));
@@ -485,6 +488,9 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     out << "AutoSend = " << modbus_handler->IsAutoSend() << "\n";
     out << "AutoRecord = " << modbus_handler->IsAutoRecord() << "\n";
     out << "MaxRecordedEntries = " << modbus_handler->GetMaxRecordedEntries() << "\n";
+    out << "Branch = " << modbus_handler->GetDefaultBranch() << "\n";
+    if(!modbus_handler->GetSelectedDevice().empty())
+        out << "Device = " << modbus_handler->GetSelectedDevice() << "\n";
     out << "\n";
     out << "[App]\n";
     out << "MinimizeOnExit = " << minimize_on_exit << "\n";

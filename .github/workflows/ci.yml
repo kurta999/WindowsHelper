@@ -78,6 +78,36 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ctest --test-dir build/sanitizers --output-on-failure
 
+  fuzz-smoke:
+    name: Core / Clang libFuzzer smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Configure fuzzers
+        run: >-
+          cmake -S . -B build/fuzz
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DWINDOWSHELPER_BUILD_APP=OFF
+          -DWINDOWSHELPER_BUILD_EXTERNAL_TESTS=OFF
+          -DWINDOWSHELPER_BUILD_FUZZERS=ON
+          -DWINDOWSHELPER_ENABLE_SANITIZERS=ON
+          -DBUILD_TESTING=OFF
+
+      - name: Build fuzzers
+        run: >-
+          cmake --build build/fuzz --parallel
+          --target WindowsHelperNetworkMessageFuzzer WindowsHelperProtocolParsersFuzzer
+
+      - name: Exercise network message parser
+        run: ./build/fuzz/WindowsHelperNetworkMessageFuzzer -runs=2000 -max_len=2048
+
+      - name: Exercise protocol parsers
+        run: ./build/fuzz/WindowsHelperProtocolParsersFuzzer -runs=2000 -max_len=2048
+
   coverage:
     name: Core / Coverage
     runs-on: ubuntu-latest

@@ -59,6 +59,7 @@ bool MyApp::OnInit()
     MyFrame* frame = new MyFrame(wxT("WindowsHelper"));
     SetTopWindow(frame);
     is_init_finished = true;
+    modbus_handler->Start();
     TerminalHotkey::Get()->UpdateHotkeyRegistration();
     return true;
 }
@@ -71,6 +72,8 @@ int MyApp::OnExit()
     alarm_entry.reset();
     did_handler.reset();
     can_entry.reset();
+    if(modbus_handler)
+        modbus_handler->Shutdown();
     modbus_handler.reset();
     cmd_executor.reset();
     script_launcher.reset();

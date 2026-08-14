@@ -1,4 +1,9 @@
 #include "pch.hpp"
+#include "ModbusConditionalColors.hpp"
+#include "ModbusRegisterValueCodec.hpp"
+#include "ModbusCustomCommand.hpp"
+#include <wx/dcbuffer.h>
+#include <cmath>
 
 wxBEGIN_EVENT_TABLE(ModbusDataPanel, wxPanel)
 EVT_GRID_CELL_CHANGED(ModbusDataPanel::OnCellValueChanged)
@@ -27,12 +32,228 @@ wxBEGIN_EVENT_TABLE(ModbusDataEditDialog, wxDialog)
 EVT_BUTTON(wxID_APPLY, ModbusDataEditDialog::OnApply)
 wxEND_EVENT_TABLE()
 
+wxBEGIN_EVENT_TABLE(ModbusConditionalColorsDialog, wxDialog)
+EVT_BUTTON(wxID_APPLY, ModbusConditionalColorsDialog::OnApply)
+wxEND_EVENT_TABLE()
+
+wxBEGIN_EVENT_TABLE(ModbusScalingDialog, wxDialog)
+EVT_BUTTON(wxID_APPLY, ModbusScalingDialog::OnApply)
+wxEND_EVENT_TABLE()
+
 wxBEGIN_EVENT_TABLE(ModbusBitEditorDialog, wxDialog)
 EVT_BUTTON(wxID_APPLY, ModbusBitEditorDialog::OnApply)
 EVT_BUTTON(wxID_OK, ModbusBitEditorDialog::OnOk)
 EVT_BUTTON(wxID_CLOSE, ModbusBitEditorDialog::OnCancel)
 EVT_CLOSE(ModbusBitEditorDialog::OnClose)
 wxEND_EVENT_TABLE()
+
+namespace
+{
+std::optional<size_t> GetItemIndexForGridRow(ModbusItemPanel* panel, const ModbusItemType& items, int row)
+{
+    if(!panel || row < 0)
+        return {};
+    const auto entry = panel->grid_to_entry.find(static_cast<uint16_t>(row));
+    if(entry == panel->grid_to_entry.end())
+        return {};
+    for(size_t index = 0; index < items.size(); ++index)
+        if(items[index].get() == entry->second)
+            return index;
+    return {};
+}
+
+ModbusRegisterByteOrder ByteOrderFromMenuId(int id)
+{
+    switch(id)
+    {
+        case ID_ModbusByteOrderBigEndian: return ModbusRegisterByteOrder::BigEndian;
+        case ID_ModbusByteOrderLittleEndian: return ModbusRegisterByteOrder::LittleEndian;
+        case ID_ModbusByteOrderBigEndianByteSwap: return ModbusRegisterByteOrder::BigEndianByteSwap;
+        case ID_ModbusByteOrderLittleEndianByteSwap: return ModbusRegisterByteOrder::LittleEndianByteSwap;
+        default: return ModbusRegisterByteOrder::Default;
+    }
+}
+
+ModbusBitfieldType TypeFromMenuId(int id)
+{
+    switch(id)
+    {
+        case ID_ModbusTypeUInt16: return MBT_UI16;
+        case ID_ModbusTypeInt16: return MBT_I16;
+        case ID_ModbusTypeUInt32: return MBT_UI32;
+        case ID_ModbusTypeInt32: return MBT_I32;
+        case ID_ModbusTypeUInt64: return MBT_UI64;
+        case ID_ModbusTypeInt64: return MBT_I64;
+        case ID_ModbusTypeFloat: return MBT_FLOAT;
+        case ID_ModbusTypeDouble: return MBT_DOUBLE;
+        default: return MBT_INVALID;
+    }
+}
+
+int ComparisonToChoice(ModbusConditionalColorComparison comparison)
+{
+    return comparison == ModbusConditionalColorComparison::EqualTo ? 1 :
+        comparison == ModbusConditionalColorComparison::GreaterThan ? 2 :
+        comparison == ModbusConditionalColorComparison::LessThan ? 3 :
+        comparison == ModbusConditionalColorComparison::GreaterThanOrEqualTo ? 4 :
+        comparison == ModbusConditionalColorComparison::LessThanOrEqualTo ? 5 : 0;
+}
+
+ModbusConditionalColorComparison ChoiceToComparison(int choice)
+{
+    switch(choice)
+    {
+        case 1: return ModbusConditionalColorComparison::EqualTo;
+        case 2: return ModbusConditionalColorComparison::GreaterThan;
+        case 3: return ModbusConditionalColorComparison::LessThan;
+        case 4: return ModbusConditionalColorComparison::GreaterThanOrEqualTo;
+        case 5: return ModbusConditionalColorComparison::LessThanOrEqualTo;
+        default: return ModbusConditionalColorComparison::NotUsed;
+    }
+}
+
+wxColour GraphColor(size_t index)
+{
+    static const std::array colors = { wxColour(30,117,219), wxColour(219,88,30), wxColour(28,143,75),
+        wxColour(173,61,184), wxColour(201,151,27), wxColour(24,156,166), wxColour(190,45,80),
+        wxColour(81,93,191), wxColour(95,126,42), wxColour(94,94,94) };
+    return colors[index % colors.size()];
+}
+}
+
+ModbusGraphCanvas::ModbusGraphCanvas(ModbusGraphFrame* parent) : wxPanel(parent), m_owner(parent)
+{
+    SetBackgroundStyle(wxBG_STYLE_PAINT);
+    Bind(wxEVT_PAINT, &ModbusGraphCanvas::OnPaint, this);
+}
+
+void ModbusGraphCanvas::OnPaint(wxPaintEvent&)
+{
+    wxAutoBufferedPaintDC dc(this);
+    dc.SetBackground(*wxWHITE_BRUSH);
+    dc.Clear();
+    const auto series = m_owner->GetSeriesSnapshot();
+    if(series.empty())
+        return;
+    const wxRect area = GetClientRect().Deflate(45, 25);
+    dc.SetPen(*wxLIGHT_GREY_PEN);
+    dc.DrawRectangle(area);
+    double min_value = std::numeric_limits<double>::max();
+    double max_value = std::numeric_limits<double>::lowest();
+    double max_time = 1.0;
+    for(const auto& item : series)
+        for(const auto& point : item.points)
+        {
+            min_value = std::min(min_value, point.value);
+            max_value = std::max(max_value, point.value);
+            max_time = std::max(max_time, point.seconds);
+        }
+    if(min_value == std::numeric_limits<double>::max())
+        return;
+    if(std::abs(max_value - min_value) < 0.000001)
+    {
+        min_value -= 1.0;
+        max_value += 1.0;
+    }
+    for(const auto& item : series)
+    {
+        dc.SetPen(wxPen(item.color, 2));
+        wxPoint previous;
+        bool have_previous = false;
+        for(const auto& point : item.points)
+        {
+            const int x = area.x + static_cast<int>((point.seconds / max_time) * area.width);
+            const int y = area.GetBottom() - static_cast<int>(((point.value - min_value) / (max_value - min_value)) * area.height);
+            const wxPoint current(x, y);
+            if(have_previous)
+                dc.DrawLine(previous, current);
+            previous = current;
+            have_previous = true;
+        }
+    }
+    dc.SetTextForeground(*wxBLACK);
+    dc.DrawText(wxString::Format("%.3g", max_value), 2, area.y);
+    dc.DrawText(wxString::Format("%.3g", min_value), 2, area.GetBottom() - 15);
+}
+
+ModbusGraphFrame::ModbusGraphFrame(wxWindow* parent)
+    : wxFrame(parent, wxID_ANY, "Modbus live graph", wxDefaultPosition, wxSize(900, 500)),
+      m_startTime(std::chrono::steady_clock::now())
+{
+    auto* root = new wxBoxSizer(wxHORIZONTAL);
+    auto* side = new wxBoxSizer(wxVERTICAL);
+    m_items = new wxListBox(this, wxID_ANY);
+    m_removeButton = new wxButton(this, wxID_ANY, "Remove");
+    m_removeButton->Bind(wxEVT_BUTTON, &ModbusGraphFrame::OnRemoveSelected, this);
+    side->Add(m_items, 1, wxEXPAND | wxALL, 5);
+    side->Add(m_removeButton, 0, wxEXPAND | wxALL, 5);
+    root->Add(side, 0, wxEXPAND);
+    m_canvas = new ModbusGraphCanvas(this);
+    root->Add(m_canvas, 1, wxEXPAND | wxALL, 5);
+    SetSizer(root);
+    Bind(wxEVT_CLOSE_WINDOW, &ModbusGraphFrame::OnClose, this);
+}
+
+bool ModbusGraphFrame::AddItem(ModbusItem* item)
+{
+    if(!item)
+        return false;
+    std::scoped_lock lock(m_seriesMutex);
+    if(m_series.size() >= MaxItems || std::ranges::any_of(m_series, [item](const auto& s) { return s.item == item; }))
+        return false;
+    m_series.push_back({ item, item->m_Name, GraphColor(m_series.size()), {} });
+    RefreshWatchedItems();
+    return true;
+}
+
+void ModbusGraphFrame::RemoveItem(ModbusItem* item)
+{
+    std::scoped_lock lock(m_seriesMutex);
+    std::erase_if(m_series, [item](const auto& series) { return series.item == item; });
+    RefreshWatchedItems();
+}
+
+void ModbusGraphFrame::RecordSamples(const ModbusItemType&)
+{
+    std::scoped_lock lock(m_seriesMutex);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_startTime).count();
+    for(auto& series : m_series)
+    {
+        series.points.push_back({ seconds, GetModbusItemDisplayNumericValue(*series.item) });
+        if(series.points.size() > MaxSamplesPerItem)
+            series.points.pop_front();
+    }
+    m_canvas->Refresh(false);
+}
+
+std::vector<ModbusGraphSeries> ModbusGraphFrame::GetSeriesSnapshot() const
+{
+    std::scoped_lock lock(m_seriesMutex);
+    return m_series;
+}
+
+void ModbusGraphFrame::RefreshWatchedItems()
+{
+    m_items->Clear();
+    for(const auto& series : m_series)
+        m_items->Append(series.name);
+}
+
+void ModbusGraphFrame::OnRemoveSelected(wxCommandEvent&)
+{
+    const int selected = m_items->GetSelection();
+    if(selected == wxNOT_FOUND)
+        return;
+    std::scoped_lock lock(m_seriesMutex);
+    m_series.erase(m_series.begin() + selected);
+    RefreshWatchedItems();
+}
+
+void ModbusGraphFrame::OnClose(wxCloseEvent& event)
+{
+    Hide();
+    event.Veto();
+}
 
 ModbusItemPanel::ModbusItemPanel(wxWindow* parent, const wxString& header_name, ModbusItemType& items, bool is_read_only)
     : m_items(items), m_isReadOnly(is_read_only)
@@ -166,39 +387,18 @@ void ModbusItemPanel::UpdatePanel()
     }
 }
 
-void ModbusItemPanel::UpdateChangesOnly(std::vector<uint8_t>& changed_rows)
+void ModbusItemPanel::ApplyPendingChanges()
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-
-    //if (changed_rows.size() > m_items.size())
-       // return;
-
-    int last_row = 0xFF;
-    int skipped_rows = 0;
-    for (auto& i : changed_rows)
+    const auto changed_rows = m_pendingChanges.Take();
+    for(uint8_t index : changed_rows)
     {
-        int num_row = m_grid->GetNumberRows() + skipped_rows;
-        if (i == 0xFF) continue;
-
-        if (i != 0xFF)
-        {
-            if (i + skipped_rows >= num_row)  /* was break */
-                m_grid->AppendRows(1);
-            else
-                num_row = i + skipped_rows;
-        }
-        else
-        {
-            num_row = last_row + 1;
-            skipped_rows++;
-        }
-
-        // m_grid->SetRowLabelValue(num_row, wxString::Format("%d", num_row));
-
-        UpdateItem(i, num_row, m_items[i].get());
-
-        last_row = num_row;
-        m_grid->Update();
+        if(index >= m_items.size())
+            continue;
+        ModbusItem* changed = m_items[index].get();
+        const auto row = std::ranges::find_if(grid_to_entry, [changed](const auto& entry)
+            { return entry.second == changed; });
+        if(row != grid_to_entry.end())
+            UpdateItem(index, row->first, changed);
     }
 }
 
@@ -221,24 +421,55 @@ void ModbusItemPanel::UpdateItem(int has_value, int num_row, ModbusItem* item)
     {
         //m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Name), m_items[i]->m_Name);
 
-        if (item->m_Type == ModbusBitfieldType::MBT_FLOAT)
+        wxString display;
+        if(IsModbusScalingActive(*item))
         {
-            m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%.3f", item->m_fValue));
+            display = wxString::Format("%.*f", static_cast<int>(item->m_ValueScaling.precision),
+                GetModbusItemDisplayNumericValue(*item));
+        }
+        else if (item->m_Type == ModbusBitfieldType::MBT_FLOAT)
+        {
+            display = wxString::Format("%.*f", static_cast<int>(item->m_FloatPrecision), item->m_fValue);
+        }
+        else if(item->m_Type == ModbusBitfieldType::MBT_DOUBLE)
+        {
+            display = wxString::Format("%.*f", static_cast<int>(item->m_FloatPrecision), item->m_dValue);
         }
         else
         {
             if (item->m_Format == ModbusValueFormat::MVF_DEC)
             {
-                m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%lld", item->m_Value));
+                if(item->m_Type == MBT_I16)
+                    display = wxString::Format("%d", static_cast<int>(static_cast<int16_t>(item->m_Value)));
+                else if(item->m_Type == MBT_I32)
+                    display = wxString::Format("%d", static_cast<int32_t>(item->m_Value));
+                else if(item->m_Type == MBT_I64)
+                    display = wxString::Format("%lld", static_cast<int64_t>(item->m_Value));
+                else
+                    display = wxString::Format("%llu", item->m_Value);
             }
             else if (item->m_Format == ModbusValueFormat::MVF_HEX)
             {
-                m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%llx", item->m_Value));
+                display = wxString::Format("%llX", item->m_Value);
             }
             else if (item->m_Format == ModbusValueFormat::MVF_BIN)
             {
-                m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%llx", item->m_Value));  /* TODO */
+                std::string binary = std::bitset<64>(item->m_Value).to_string();
+                const auto first = binary.find('1');
+                display = first == std::string::npos ? "0" : binary.substr(first);
             }
+        }
+        m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), display);
+
+        const auto* conditional = FindMatchingModbusConditionalColorRule(*item);
+        for(int column = 0; column < ModbusGridCol::Modbus_Max; ++column)
+        {
+            const auto color = conditional && conditional->color ? conditional->color : item->m_color;
+            const auto background = conditional && conditional->background_color
+                ? conditional->background_color : item->m_bg_color;
+            m_grid->SetCellTextColour(num_row, column, color ? RGB_TO_WXCOLOR(*color) : *wxBLACK);
+            m_grid->SetCellBackgroundColour(num_row, column,
+                background ? RGB_TO_WXCOLOR(*background) : wxColour((num_row & 1) ? 0xE6E6E6 : 0xFFFFFF));
         }
 
         m_grid->SetReadOnly(num_row, ModbusGridCol::Modbus_Value, m_isReadOnly);
@@ -258,27 +489,22 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
 {
     std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     m_StyleEditDialog = new ModbusDataEditDialog(this);
+    m_ConditionalColorsDialog = new ModbusConditionalColorsDialog(this);
+    m_ScalingDialog = new ModbusScalingDialog(this);
+    m_BitfieldEditor = new ModbusBitEditorDialog(this);
 
-    if (modbus_handler->m_numEntries.coils)
-        m_coil = new ModbusItemPanel(this, wxString::Format("Coil Status - %lld", modbus_handler->m_numEntries.coils), modbus_handler->m_coils, false);
-    if (modbus_handler->m_numEntries.inputStatus)
-        m_input = new ModbusItemPanel(this, wxString::Format("Input Status - %lld", modbus_handler->m_numEntries.inputStatus), modbus_handler->m_inputStatus, true);
-    if (modbus_handler->m_numEntries.holdingRegisters)
-        m_holding = new ModbusItemPanel(this, wxString::Format("Holding Registers - %lld", modbus_handler->m_numEntries.holdingRegisters), modbus_handler->m_Holding, false);
-    if (modbus_handler->m_numEntries.inputRegisters)
-        m_inputReg = new ModbusItemPanel(this, wxString::Format("Input Registers - %lld", modbus_handler->m_numEntries.inputRegisters), modbus_handler->m_Input, true);
+    m_coil = new ModbusItemPanel(this, wxString::Format("Coil Status - %lld", modbus_handler->m_numEntries.coils), modbus_handler->m_coils, false);
+    m_input = new ModbusItemPanel(this, wxString::Format("Input Status - %lld", modbus_handler->m_numEntries.inputStatus), modbus_handler->m_inputStatus, true);
+    m_holding = new ModbusItemPanel(this, wxString::Format("Holding Registers - %lld", modbus_handler->m_numEntries.holdingRegisters), modbus_handler->m_Holding, false);
+    m_inputReg = new ModbusItemPanel(this, wxString::Format("Input Registers - %lld", modbus_handler->m_numEntries.inputRegisters), modbus_handler->m_Input, true);
 
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
     m_hSizer = new wxBoxSizer(wxHORIZONTAL);
 
-    if (modbus_handler->m_numEntries.coils)
-        m_hSizer->Add(m_coil->static_box);
-    if (modbus_handler->m_numEntries.inputStatus)
-        m_hSizer->Add(m_input->static_box);
-    if (modbus_handler->m_numEntries.holdingRegisters)
-        m_hSizer->Add(m_holding->static_box);
-    if (modbus_handler->m_numEntries.inputRegisters)
-        m_hSizer->Add(m_inputReg->static_box);
+    m_hSizer->Add(m_coil->static_box);
+    m_hSizer->Add(m_input->static_box);
+    m_hSizer->Add(m_holding->static_box);
+    m_hSizer->Add(m_inputReg->static_box);
 
     v_sizer->Add(m_hSizer);
 
@@ -332,6 +558,14 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
         });
 
     h_sizer2->Add(m_PollingRate);
+
+    h_sizer2->AddSpacer(10);
+    h_sizer2->Add(new wxStaticText(this, wxID_ANY, "Slave ID:"), 0, wxALIGN_CENTER_VERTICAL);
+    m_SlaveId = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
+        wxSP_ARROW_KEYS, 0, 247, modbus_handler->GetSlaveId());
+    m_SlaveId->Bind(wxEVT_SPINCTRL, [this](wxSpinEvent& event)
+        { wxGetApp().modbus_handler->SetSlaveId(static_cast<uint8_t>(event.GetValue())); });
+    h_sizer2->Add(m_SlaveId);
 
     h_sizer2->AddSpacer(10);
     h_sizer2->Add(new wxStaticText(this, wxID_ANY, "Response timeout [ms]: "));
@@ -402,6 +636,25 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
     m_DefaultBranch->SetLabelText(modbus_handler->GetDefaultBranch());
     h_sizer3_2->Add(m_DefaultBranch);
 
+    const auto devices = modbus_handler->GetAvailableDevices();
+    if(!devices.empty())
+    {
+        h_sizer3_2->AddSpacer(10);
+        h_sizer3_2->Add(new wxStaticText(this, wxID_ANY, "Device:"), 0, wxALIGN_CENTER_VERTICAL);
+        wxArrayString choices;
+        for(const auto& device : devices)
+            choices.Add(device);
+        m_DeviceChoice = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, choices);
+        const int selected = m_DeviceChoice->FindString(modbus_handler->GetSelectedDevice());
+        m_DeviceChoice->SetSelection(selected == wxNOT_FOUND ? 0 : selected);
+        m_DeviceChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent& event)
+        {
+            if(!ChangeDevice(event.GetString().ToStdString()))
+                wxMessageBox("Failed to load the selected Modbus device.", "Modbus", wxOK | wxICON_ERROR, this);
+        });
+        h_sizer3_2->Add(m_DeviceChoice);
+    }
+
     h_sizer3_2->AddSpacer(10);
     m_ExportButton = new wxButton(this, wxID_ANY, wxT("Export"), wxDefaultPosition, wxDefaultSize, 0);
     m_ExportButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
@@ -435,6 +688,50 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
         });
     h_sizer3_2->Add(m_ImportButton);
 
+    auto make_edit_button = [&](const wxString& text, const wxString& tooltip, ModbusRegisterEditAction action)
+    {
+        auto* button = new wxButton(this, wxID_ANY, text, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+        button->SetToolTip(tooltip);
+        button->Bind(wxEVT_BUTTON, [this, action](wxCommandEvent&) { HandleRegisterEdit(action); });
+        h_sizer3_2->Add(button);
+        return button;
+    };
+    m_RegisterMoveUpButton = make_edit_button("Up", "Move the selected holding register up", ModbusRegisterEditAction::MoveUp);
+    m_RegisterMoveDownButton = make_edit_button("Down", "Move the selected holding register down", ModbusRegisterEditAction::MoveDown);
+    m_RegisterInsertButton = make_edit_button("Insert", "Insert a register after the selected row", ModbusRegisterEditAction::InsertAfter);
+    m_RegisterDeleteButton = make_edit_button("Delete", "Delete the selected holding register", ModbusRegisterEditAction::Delete);
+
+    m_GraphButton = new wxButton(this, wxID_ANY, "Graph");
+    m_GraphButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
+    {
+        if(!m_GraphFrame)
+            m_GraphFrame = new ModbusGraphFrame(this);
+        m_GraphFrame->Show();
+        m_GraphFrame->Raise();
+    });
+    h_sizer3_2->Add(m_GraphButton);
+
+    auto* custom = new wxButton(this, wxID_ANY, "Custom frame");
+    custom->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
+    {
+        wxTextEntryDialog dialog(this, "Enter hexadecimal Modbus frame bytes", "Custom Modbus frame");
+        if(dialog.ShowModal() != wxID_OK)
+            return;
+        auto bytes = modbus_custom_command::ParseHexBytes(dialog.GetValue().ToStdString());
+        if(!bytes)
+        {
+            wxMessageBox(bytes.error(), "Invalid frame", wxOK | wxICON_ERROR, this);
+            return;
+        }
+        auto& serial = wxGetApp().modbus_handler->GetSerial();
+        if(!serial.IsTcp())
+            modbus_custom_command::AppendCheck(*bytes, modbus_custom_command::CheckType::Crc);
+        const auto result = serial.SendCustomCommand(*bytes);
+        wxMessageBox(result.response.empty() ? "No response" : modbus_custom_command::FormatHexBytes(result.response),
+            result.Ok() ? "Modbus response" : "Modbus error", wxOK | (result.Ok() ? wxICON_INFORMATION : wxICON_ERROR), this);
+    });
+    h_sizer3_2->Add(custom);
+
     v_sizer->Add(h_sizer3_2);
 
     wxBoxSizer* h_sizer4 = new wxBoxSizer(wxHORIZONTAL);
@@ -446,6 +743,57 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
     Show();
 }
 
+bool ModbusDataPanel::ChangeDevice(const std::string& device)
+{
+    if(m_GraphFrame)
+    {
+        m_GraphFrame->Destroy();
+        m_GraphFrame = nullptr;
+    }
+    if(!wxGetApp().modbus_handler->ChangeDevice(device))
+        return false;
+    m_SlaveId->SetValue(wxGetApp().modbus_handler->GetSlaveId());
+    RefreshDevicePanels();
+    return true;
+}
+
+void ModbusDataPanel::RefreshDevicePanels()
+{
+    auto& handler = wxGetApp().modbus_handler;
+    m_coil->static_box->GetStaticBox()->SetLabelText(wxString::Format("Coil Status - %zu", handler->m_numEntries.coils));
+    m_input->static_box->GetStaticBox()->SetLabelText(wxString::Format("Input Status - %zu", handler->m_numEntries.inputStatus));
+    m_holding->static_box->GetStaticBox()->SetLabelText(wxString::Format("Holding Registers - %zu", handler->m_numEntries.holdingRegisters));
+    m_inputReg->static_box->GetStaticBox()->SetLabelText(wxString::Format("Input Registers - %zu", handler->m_numEntries.inputRegisters));
+    for(ModbusItemPanel* panel : { m_coil, m_input, m_holding, m_inputReg })
+        panel->UpdatePanel();
+    Layout();
+}
+
+void ModbusDataPanel::HandleRegisterEdit(ModbusRegisterEditAction action)
+{
+    if(!m_holding || m_holding->m_grid->GetGridCursorRow() < 0)
+        return;
+    auto& items = wxGetApp().modbus_handler->m_Holding;
+    const auto index = GetItemIndexForGridRow(m_holding, items, m_holding->m_grid->GetGridCursorRow());
+    if(!index)
+        return;
+    const auto result = EditModbusRegisterLayout(items, *index, action);
+    if(!result.success)
+    {
+        wxMessageBox(result.error, "Register layout", wxOK | wxICON_WARNING, this);
+        return;
+    }
+    wxGetApp().modbus_handler->m_numEntries.holdingRegisters = GetModbusRegisterCount(items);
+    m_holding->UpdatePanel();
+    if(result.selected_index < items.size())
+    {
+        const auto row = std::ranges::find_if(m_holding->grid_to_entry, [&](const auto& entry)
+            { return entry.second == items[result.selected_index].get(); });
+        if(row != m_holding->grid_to_entry.end())
+            m_holding->m_grid->SetGridCursor(row->first, ModbusGridCol::Modbus_Name);
+    }
+}
+
 void ModbusDataPanel::OnCellValueChanged(wxGridEvent& ev)
 {
     std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
@@ -455,50 +803,83 @@ void ModbusDataPanel::OnCellValueChanged(wxGridEvent& ev)
 
     if(m_coil && ev.GetEventObject() == dynamic_cast<wxObject*>(m_coil->m_grid))
     {
+        const auto index = GetItemIndexForGridRow(m_coil, modbus_handler->m_coils, row);
+        if(!index) return;
         wxString new_value = m_coil->m_grid->GetCellValue(row, col);
         switch(col)
         {
             case ModbusGridCol::Modbus_Name:
             {
-                m_coil->m_items[row]->m_Name = new_value.ToStdString();
+                modbus_handler->m_coils[*index]->m_Name = new_value.ToStdString();
                 break;
             }
             case ModbusGridCol::Modbus_Value:
             {
                 bool is_set = std::stoi(new_value.ToStdString()) != 0;
 
-                modbus_handler->EditCoil(row, is_set);
+                modbus_handler->EditCoil(*index, is_set);
                 break;
             }
         }
     }
     else if(m_input && ev.GetEventObject() == dynamic_cast<wxObject*>(m_input->m_grid))
     {
+        const auto index = GetItemIndexForGridRow(m_input, modbus_handler->m_inputStatus, row);
+        if(!index) return;
         wxString new_value = m_input->m_grid->GetCellValue(row, col);
         switch(col)
         {
             case ModbusGridCol::Modbus_Name:
             {
-                m_input->m_items[row]->m_Name = new_value.ToStdString();
+                modbus_handler->m_inputStatus[*index]->m_Name = new_value.ToStdString();
                 break;
             }
         }
     }
     else if(m_holding && ev.GetEventObject() == dynamic_cast<wxObject*>(m_holding->m_grid))
     {
+        const auto index = GetItemIndexForGridRow(m_holding, modbus_handler->m_Holding, row);
+        if(!index) return;
+        ModbusItem& item = *modbus_handler->m_Holding[*index];
         wxString new_value = m_holding->m_grid->GetCellValue(row, col);
         switch(col)
         {
             case ModbusGridCol::Modbus_Name:
             {
-                m_holding->m_items[row]->m_Name = new_value.ToStdString();
+                item.m_Name = new_value.ToStdString();
                 break;
             }
             case ModbusGridCol::Modbus_Value:
             {
-                uint64_t val = std::stoi(new_value.ToStdString());
-
-                modbus_handler->EditHolding(row, val);
+                try
+                {
+                    if(item.m_Type == MBT_FLOAT)
+                        modbus_handler->EditHoldingFloat(*index, std::stof(new_value.ToStdString()));
+                    else if(item.m_Type == MBT_DOUBLE)
+                        modbus_handler->EditHoldingDouble(*index, std::stod(new_value.ToStdString()));
+                    else
+                    {
+                        double display = std::stod(new_value.ToStdString());
+                        double raw = display;
+                        if(IsModbusScalingActive(item))
+                        {
+                            const auto& scaling = item.m_ValueScaling;
+                            const double slope = (scaling.y2 - scaling.y1) / (scaling.x2 - scaling.x1);
+                            raw = ((display - scaling.y1) / slope) + scaling.x1;
+                        }
+                        const int base = item.m_Format == MVF_HEX ? 16 : item.m_Format == MVF_BIN ? 2 : 10;
+                        const uint64_t value = IsModbusScalingActive(item)
+                            ? static_cast<uint64_t>(std::llround(raw))
+                            : std::stoull(new_value.ToStdString(), nullptr, base);
+                        modbus_handler->EditHolding(*index, value);
+                    }
+                }
+                catch(const std::exception&)
+                {
+                    m_holding->UpdateItem(0, row, &item);
+                    wxMessageBox("The entered value is not valid for this register type.", "Modbus value",
+                        wxOK | wxICON_ERROR, this);
+                }
                 break;
             }
 
@@ -506,12 +887,14 @@ void ModbusDataPanel::OnCellValueChanged(wxGridEvent& ev)
     }
     else if(m_inputReg && ev.GetEventObject() == dynamic_cast<wxObject*>(m_inputReg->m_grid))
     {
+        const auto index = GetItemIndexForGridRow(m_inputReg, modbus_handler->m_Input, row);
+        if(!index) return;
         wxString new_value = m_inputReg->m_grid->GetCellValue(row, col);
         switch(col)
         {
             case ModbusGridCol::Modbus_Name:
             {
-                m_inputReg->m_items[row]->m_Name = new_value.ToStdString();
+                modbus_handler->m_Input[*index]->m_Name = new_value.ToStdString();
                 break;
             }
         }
@@ -550,10 +933,32 @@ void ModbusDataPanel::OnCellRightClick(wxGridEvent& ev)
 
     if (item_panel != nullptr && item_list != nullptr)
     {
+        const auto item_index = GetItemIndexForGridRow(item_panel, *item_list, row);
+        if(!item_index)
+            return;
+        auto& selected_item = item_list->at(*item_index);
         wxMenu menu;
         if(item_panel == m_inputReg || item_panel == m_holding)
             menu.Append(ID_ModbusShowBits, "&Show Bits")->SetBitmap(wxArtProvider::GetBitmap(wxART_QUESTION, wxART_OTHER, FromDIP(wxSize(14, 14))));
         menu.Append(ID_ModbusDataEdit, "&Edit")->SetBitmap(wxArtProvider::GetBitmap(wxART_EDIT, wxART_OTHER, FromDIP(wxSize(14, 14))));
+        menu.Append(ID_ModbusConditionalColors, "Conditional colors...");
+        if(item_panel == m_holding || item_panel == m_inputReg)
+        {
+            auto* byte_order = new wxMenu;
+            byte_order->AppendRadioItem(ID_ModbusByteOrderBigEndian, "Big endian");
+            byte_order->AppendRadioItem(ID_ModbusByteOrderLittleEndian, "Little endian");
+            byte_order->AppendRadioItem(ID_ModbusByteOrderBigEndianByteSwap, "Big endian, byte swapped");
+            byte_order->AppendRadioItem(ID_ModbusByteOrderLittleEndianByteSwap, "Little endian, byte swapped");
+            menu.AppendSubMenu(byte_order, "Byte/word order");
+            auto* type = new wxMenu;
+            type->AppendRadioItem(ID_ModbusTypeUInt16, "uint16_t"); type->AppendRadioItem(ID_ModbusTypeInt16, "int16_t");
+            type->AppendRadioItem(ID_ModbusTypeUInt32, "uint32_t"); type->AppendRadioItem(ID_ModbusTypeInt32, "int32_t");
+            type->AppendRadioItem(ID_ModbusTypeUInt64, "uint64_t"); type->AppendRadioItem(ID_ModbusTypeInt64, "int64_t");
+            type->AppendRadioItem(ID_ModbusTypeFloat, "float"); type->AppendRadioItem(ID_ModbusTypeDouble, "double");
+            menu.AppendSubMenu(type, "Register type");
+            menu.Append(ID_ModbusScaling, "Value scaling...");
+            menu.Append(ID_ModbusWatchGraph, "Watch in graph");
+        }
         menu.Append(ID_ModbusDataDec, "&Dec")->SetBitmap(wxArtProvider::GetBitmap(wxART_PLUS, wxART_OTHER, FromDIP(wxSize(14, 14))));
         menu.Append(ID_ModbusDataHex, "&Hex")->SetBitmap(wxArtProvider::GetBitmap(wxART_PLUS, wxART_OTHER, FromDIP(wxSize(14, 14))));
         menu.Append(ID_ModbusDataBin, "&Bin")->SetBitmap(wxArtProvider::GetBitmap(wxART_PLUS, wxART_OTHER, FromDIP(wxSize(14, 14))));
@@ -566,7 +971,7 @@ void ModbusDataPanel::OnCellRightClick(wxGridEvent& ev)
                 while (!to_exit)
                 {
                     bool is_holding = item_panel == m_holding;
-                    ModbusBitfieldInfo info = modbus_handler->GetMapForHolding(row, is_holding);
+                    ModbusBitfieldInfo info = modbus_handler->GetMapForHolding(*item_index, is_holding);
                     if (info.size() == 0)
                     {
                         wxMessageDialog(this, "There are no mapping found for selected CAN Frame", "Error", wxOK).ShowModal();
@@ -580,7 +985,7 @@ void ModbusDataPanel::OnCellRightClick(wxGridEvent& ev)
                     if ((m_BitfieldEditor->GetClickType() == ModbusBitEditorDialog::ClickType::Apply || m_BitfieldEditor->GetClickType() == ModbusBitEditorDialog::ClickType::Ok))
                     {
                         std::vector<std::string> ret = m_BitfieldEditor->GetOutput();
-                        modbus_handler->ApplyEditingOnHolding(row, ret);
+                        modbus_handler->ApplyEditingOnHolding(*item_index, ret);
                         /*
                         std::string hex;
                         utils::ConvertHexBufferToString(can_grid_tx->grid_to_entry[row]->data, hex);
@@ -600,8 +1005,9 @@ void ModbusDataPanel::OnCellRightClick(wxGridEvent& ev)
             case ID_ModbusDataEdit:
             {
                 std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-                auto& item = item_list->at(row);
-                m_StyleEditDialog->ShowDialog(item->m_color, item->m_bg_color, item->m_is_bold, item->m_font_face, item->m_scale);
+                auto& item = selected_item;
+                m_StyleEditDialog->ShowDialog(item->m_color, item->m_bg_color, item->m_is_bold,
+                    item->m_font_face, item->m_scale, item->m_Type, item->m_FloatPrecision);
                 if (m_StyleEditDialog->IsApplyClicked())
                 {
                     item->m_color = m_StyleEditDialog->GetTextColor();
@@ -609,15 +1015,68 @@ void ModbusDataPanel::OnCellRightClick(wxGridEvent& ev)
                     item->m_is_bold = m_StyleEditDialog->IsBold();
                     item->m_scale = m_StyleEditDialog->GetScale();
                     item->m_font_face = m_StyleEditDialog->GetFontFace();
+                    item->m_FloatPrecision = m_StyleEditDialog->GetFloatPrecision();
 
                     item_panel->UpdatePanel();
                 }
                 break;
             }
+            case ID_ModbusConditionalColors:
+                m_ConditionalColorsDialog->ShowDialog(selected_item->m_ConditionalColors);
+                if(m_ConditionalColorsDialog->IsApplyClicked())
+                {
+                    selected_item->m_ConditionalColors = m_ConditionalColorsDialog->GetRules();
+                    item_panel->UpdatePanel();
+                }
+                break;
+            case ID_ModbusByteOrderBigEndian:
+            case ID_ModbusByteOrderLittleEndian:
+            case ID_ModbusByteOrderBigEndianByteSwap:
+            case ID_ModbusByteOrderLittleEndianByteSwap:
+                selected_item->m_NetworkByteOrder = ByteOrderFromMenuId(ret);
+                break;
+            case ID_ModbusTypeUInt16:
+            case ID_ModbusTypeInt16:
+            case ID_ModbusTypeUInt32:
+            case ID_ModbusTypeInt32:
+            case ID_ModbusTypeUInt64:
+            case ID_ModbusTypeInt64:
+            case ID_ModbusTypeFloat:
+            case ID_ModbusTypeDouble:
+            {
+                const auto result = ChangeModbusRegisterType(*item_list, *item_index, TypeFromMenuId(ret));
+                if(!result.success)
+                    wxMessageBox(result.error, "Register type", wxOK | wxICON_WARNING, this);
+                else
+                {
+                    if(item_panel == m_holding)
+                        modbus_handler->m_numEntries.holdingRegisters = GetModbusRegisterCount(*item_list);
+                    else
+                        modbus_handler->m_numEntries.inputRegisters = GetModbusRegisterCount(*item_list);
+                    item_panel->UpdatePanel();
+                }
+                break;
+            }
+            case ID_ModbusScaling:
+                m_ScalingDialog->ShowDialog(selected_item->m_ValueScaling, selected_item->m_Type, selected_item->m_Format);
+                if(m_ScalingDialog->IsApplyClicked())
+                {
+                    selected_item->m_ValueScaling = m_ScalingDialog->GetScaling();
+                    item_panel->UpdatePanel();
+                }
+                break;
+            case ID_ModbusWatchGraph:
+                if(!m_GraphFrame)
+                    m_GraphFrame = new ModbusGraphFrame(this);
+                if(!m_GraphFrame->AddItem(selected_item.get()))
+                    wxMessageBox("This item is already watched or the graph is full.", "Modbus graph", wxOK | wxICON_INFORMATION, this);
+                m_GraphFrame->Show();
+                m_GraphFrame->Raise();
+                break;
             case ID_ModbusDataDec:
             {
                 std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-                auto& item = item_list->at(row);
+                auto& item = selected_item;
 
                 item->m_Format = ModbusValueFormat::MVF_DEC;
                 item_panel->UpdatePanel();
@@ -626,7 +1085,7 @@ void ModbusDataPanel::OnCellRightClick(wxGridEvent& ev)
             case ID_ModbusDataHex:
             {
                 std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-                auto& item = item_list->at(row);
+                auto& item = selected_item;
 
                 item->m_Format = ModbusValueFormat::MVF_HEX;
                 item_panel->UpdatePanel();
@@ -635,7 +1094,7 @@ void ModbusDataPanel::OnCellRightClick(wxGridEvent& ev)
             case ID_ModbusDataBin:
             {
                 std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-                auto& item = item_list->at(row);
+                auto& item = selected_item;
 
                 item->m_Format = ModbusValueFormat::MVF_BIN;
                 item_panel->UpdatePanel();
@@ -679,7 +1138,12 @@ void ModbusDataPanel::OnGridLabelLeftClick(wxGridEvent& ev)
     {
         wxPoint pos = wxGetMousePosition();
         wxWindow* w = wxFindWindowAtPoint(pos);
-        auto& item = item_list->at(row);
+        const auto index = GetItemIndexForGridRow(grid == m_coil->m_grid ? m_coil :
+            grid == m_input->m_grid ? m_input : grid == m_holding->m_grid ? m_holding : m_inputReg,
+            *item_list, row);
+        if(!index)
+            return;
+        auto& item = item_list->at(*index);
 
         wxRect size(wxSize(100, 100));
         if (!item->m_Desc.empty())
@@ -765,14 +1229,20 @@ void ModbusDataPanel::On10MsTimer()
     std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     if (modbus_handler->IsEnabled())
     {
-        if (modbus_handler->GetSerial().IsOpen())
+        const auto connection_state = modbus_handler->GetSerial().GetConnectionState();
+        if (connection_state == SerialPortConnectionState::Connected)
         {
             m_ConnectionStatus->SetLabelText("Status: Connected");
             m_ConnectionStatus->SetForegroundColour(*wxGREEN);
         }
         else
         {
-            if (modbus_handler->GetSerial().IsErrorPresent())
+            if (connection_state == SerialPortConnectionState::Connecting)
+            {
+                m_ConnectionStatus->SetLabelText("Status: Connecting");
+                m_ConnectionStatus->SetForegroundColour(wxColour(220, 140, 0));
+            }
+            else if (connection_state == SerialPortConnectionState::Error)
             {
                 m_ConnectionStatus->SetLabelText("Status: Error");
                 m_ConnectionStatus->SetForegroundColour(*wxRED);
@@ -782,6 +1252,21 @@ void ModbusDataPanel::On10MsTimer()
                 m_ConnectionStatus->SetLabelText("Status: Disconnected");
                 m_ConnectionStatus->SetForegroundColour(*wxBLACK);
             }
+        }
+    }
+
+    for(ModbusItemPanel* panel : { m_coil, m_input, m_holding, m_inputReg })
+        if(panel)
+            panel->ApplyPendingChanges();
+
+    if(m_GraphFrame && m_GraphFrame->IsShown())
+    {
+        static auto last_sample = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
+        if(now - last_sample >= 100ms)
+        {
+            m_GraphFrame->RecordSamples(modbus_handler->m_Holding);
+            last_sample = now;
         }
     }
 }
@@ -1299,6 +1784,11 @@ void ModbusLogPanel::RefreshItems()
     refreshPanel(parent->data_panel->m_coil, handler->m_coils);
 }
 
+void ModbusLogPanel::QueueValueChanges(IModbusHelper::Table table, const std::vector<uint8_t>& rows)
+{
+    m_pendingValueChanges[static_cast<size_t>(table)].Add(rows);
+}
+
 void ModbusLogPanel::ClearRecordingsFromGrid()
 {
     int num_rows = m_grid->GetNumberRows();
@@ -1313,6 +1803,17 @@ void ModbusLogPanel::ClearRecordingsFromGrid()
 void ModbusLogPanel::On10MsTimer()
 {
     std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
+
+    if(auto* parent = dynamic_cast<ModbusMasterPanel*>(GetParent()); parent && parent->data_panel)
+    {
+        const std::array<ModbusItemPanel*, 4> panels = {
+            parent->data_panel->m_coil, parent->data_panel->m_input,
+            parent->data_panel->m_holding, parent->data_panel->m_inputReg
+        };
+        for(size_t index = 0; index < panels.size(); ++index)
+            if(panels[index])
+                panels[index]->QueueChanges(m_pendingValueChanges[index].Take());
+    }
 
     static uint64_t last_tx_cnt = 0, last_rx_cnt = 0, last_err_cnt = 0;
     if(last_tx_cnt != modbus_handler->GetTxFrameCount() || last_rx_cnt != modbus_handler->GetRxFrameCount() || last_err_cnt != modbus_handler->GetErrFrameCount())
@@ -1505,6 +2006,12 @@ ModbusDataEditDialog::ModbusDataEditDialog(wxWindow* parent)
         sizerMsgs->Add(m_scale);
     }
 
+    m_floatPrecisionLabel = new wxStaticText(this, wxID_ANY, "Floating-point precision:");
+    m_floatPrecision = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition,
+        wxDefaultSize, wxSP_ARROW_KEYS, 0, 9, 3);
+    sizerMsgs->Add(m_floatPrecisionLabel);
+    sizerMsgs->Add(m_floatPrecision);
+
     sizerTop->Add(sizerMsgs, wxSizerFlags(1).Expand().Border());
 
     // finally buttons to show the resulting message box and close this dialog
@@ -1514,7 +2021,8 @@ ModbusDataEditDialog::ModbusDataEditDialog(wxWindow* parent)
     CentreOnScreen();
 }
 
-void ModbusDataEditDialog::ShowDialog(std::optional<uint32_t> color, std::optional<uint32_t> bg_color, bool is_bold, const wxString& font_face, float scale)
+void ModbusDataEditDialog::ShowDialog(std::optional<uint32_t> color, std::optional<uint32_t> bg_color,
+    bool is_bold, const wxString& font_face, float scale, ModbusBitfieldType type, uint8_t float_precision)
 {
     uint32_t color_rgb = color.has_value() ? *color : 0xFFFFFF;
     uint32_t bg_color_rgb = bg_color.has_value() ? *bg_color : 0xFFFFFF;
@@ -1532,6 +2040,12 @@ void ModbusDataEditDialog::ShowDialog(std::optional<uint32_t> color, std::option
         m_fontFace->SetSelectedFont(f);
     }
     m_scale->SetValue(static_cast<double>(scale));
+    const bool floating_point = type == MBT_FLOAT || type == MBT_DOUBLE;
+    m_floatPrecisionLabel->Show(floating_point);
+    m_floatPrecision->Show(floating_point);
+    m_floatPrecision->SetValue(float_precision);
+    Layout();
+    Fit();
 
     m_IsApplyClicked = false;
     ShowModal();
@@ -1564,6 +2078,146 @@ void ModbusDataEditDialog::OnApply(wxCommandEvent& WXUNUSED(event))
 {
     Close();
     m_IsApplyClicked = true;
+}
+
+ModbusConditionalColorsDialog::ModbusConditionalColorsDialog(wxWindow* parent)
+    : wxDialog(parent, wxID_ANY, "Conditional colors", wxDefaultPosition, wxDefaultSize,
+        wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
+{
+    auto* root = new wxBoxSizer(wxVERTICAL);
+    for(size_t index = 0; index < m_controls.size(); ++index)
+        CreateRuleControls(root, index);
+    root->Add(CreateStdDialogButtonSizer(wxAPPLY | wxCLOSE), 0, wxALIGN_RIGHT | wxALL, 8);
+    SetSizerAndFit(root);
+}
+
+void ModbusConditionalColorsDialog::CreateRuleControls(wxSizer* parent, size_t index)
+{
+    auto* box = new wxStaticBoxSizer(wxVERTICAL, this, wxString::Format("Rule %zu", index + 1));
+    const wxArrayString comparisons{ "Not used", "Equal to", "Greater than", "Less than",
+        "Greater than or equal", "Less than or equal" };
+    auto& controls = m_controls[index];
+    controls.comparison = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, comparisons);
+    controls.value = new wxSpinCtrlDouble(this, wxID_ANY, "0", wxDefaultPosition, wxDefaultSize,
+        wxSP_ARROW_KEYS, -1.0e12, 1.0e12, 0, 0.1);
+    controls.useColor = new wxCheckBox(this, wxID_ANY, "Text color");
+    controls.color = new wxColourPickerCtrl(this, wxID_ANY);
+    controls.useBackgroundColor = new wxCheckBox(this, wxID_ANY, "Background color");
+    controls.backgroundColor = new wxColourPickerCtrl(this, wxID_ANY);
+    box->Add(controls.comparison, 0, wxEXPAND | wxALL, 3);
+    box->Add(controls.value, 0, wxEXPAND | wxALL, 3);
+    auto* colors = new wxBoxSizer(wxHORIZONTAL);
+    colors->Add(controls.useColor, 0, wxALIGN_CENTER_VERTICAL | wxALL, 3);
+    colors->Add(controls.color, 0, wxALL, 3);
+    colors->Add(controls.useBackgroundColor, 0, wxALIGN_CENTER_VERTICAL | wxALL, 3);
+    colors->Add(controls.backgroundColor, 0, wxALL, 3);
+    box->Add(colors);
+    parent->Add(box, 0, wxEXPAND | wxALL, 5);
+}
+
+void ModbusConditionalColorsDialog::ShowDialog(const std::array<ModbusConditionalColorRule, 2>& rules)
+{
+    m_rules = rules;
+    for(size_t index = 0; index < rules.size(); ++index)
+    {
+        const auto& rule = rules[index];
+        auto& controls = m_controls[index];
+        controls.comparison->SetSelection(ComparisonToChoice(rule.comparison));
+        controls.value->SetValue(rule.value);
+        controls.useColor->SetValue(rule.color.has_value());
+        controls.color->SetColour(RGB_TO_WXCOLOR(rule.color.value_or(0)));
+        controls.useBackgroundColor->SetValue(rule.background_color.has_value());
+        controls.backgroundColor->SetColour(RGB_TO_WXCOLOR(rule.background_color.value_or(0xFFFFFF)));
+    }
+    m_IsApplyClicked = false;
+    ShowModal();
+}
+
+void ModbusConditionalColorsDialog::OnApply(wxCommandEvent&)
+{
+    for(size_t index = 0; index < m_rules.size(); ++index)
+    {
+        auto& rule = m_rules[index];
+        const auto& controls = m_controls[index];
+        rule.comparison = ChoiceToComparison(controls.comparison->GetSelection());
+        rule.value = controls.value->GetValue();
+        rule.color = controls.useColor->GetValue()
+            ? std::optional<uint32_t>(WXCOLOR_TO_RGB(controls.color->GetColour().GetRGB())) : std::nullopt;
+        rule.background_color = controls.useBackgroundColor->GetValue()
+            ? std::optional<uint32_t>(WXCOLOR_TO_RGB(controls.backgroundColor->GetColour().GetRGB())) : std::nullopt;
+    }
+    m_IsApplyClicked = true;
+    Close();
+}
+
+ModbusScalingDialog::ModbusScalingDialog(wxWindow* parent)
+    : wxDialog(parent, wxID_ANY, "Value scaling", wxDefaultPosition, wxDefaultSize,
+        wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
+{
+    auto* root = new wxBoxSizer(wxVERTICAL);
+    m_enable = new wxCheckBox(this, wxID_ANY, "Enable linear scaling");
+    root->Add(m_enable, 0, wxALL, 5);
+    auto make_value = [&](const wxString& label, wxSpinCtrlDouble*& control)
+    {
+        root->Add(new wxStaticText(this, wxID_ANY, label), 0, wxLEFT | wxRIGHT | wxTOP, 5);
+        control = new wxSpinCtrlDouble(this, wxID_ANY, "0", wxDefaultPosition, wxDefaultSize,
+            wxSP_ARROW_KEYS, -1.0e12, 1.0e12, 0, 0.1);
+        control->SetDigits(6);
+        root->Add(control, 0, wxEXPAND | wxALL, 5);
+    };
+    make_value("Raw X1", m_x1); make_value("Display Y1", m_y1);
+    make_value("Raw X2", m_x2); make_value("Display Y2", m_y2);
+    root->Add(new wxStaticText(this, wxID_ANY, "Display precision"), 0, wxLEFT | wxRIGHT | wxTOP, 5);
+    m_precision = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
+        wxSP_ARROW_KEYS, 0, 9, 2);
+    root->Add(m_precision, 0, wxEXPAND | wxALL, 5);
+    m_notice = new wxStaticText(this, wxID_ANY, "Scaling is available for decimal 16/32-bit integer registers.");
+    root->Add(m_notice, 0, wxALL, 5);
+    m_enable->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { UpdateEnableState(); });
+    root->Add(CreateStdDialogButtonSizer(wxAPPLY | wxCLOSE), 0, wxALIGN_RIGHT | wxALL, 8);
+    SetSizerAndFit(root);
+}
+
+void ModbusScalingDialog::UpdateEnableState()
+{
+    const bool allowed = IsModbusScalingSupported(m_type) && m_format == MVF_DEC;
+    m_enable->Enable(allowed);
+    const bool enabled = allowed && m_enable->GetValue();
+    const std::array<wxWindow*, 5> controls = { m_x1, m_y1, m_x2, m_y2, m_precision };
+    for(wxWindow* control : controls)
+        control->Enable(enabled);
+    m_notice->Show(!allowed);
+    Layout();
+}
+
+void ModbusScalingDialog::ShowDialog(const ModbusValueScaling& scaling, ModbusBitfieldType type,
+    ModbusValueFormat format)
+{
+    m_scaling = scaling;
+    m_type = type;
+    m_format = format;
+    m_enable->SetValue(scaling.enabled);
+    m_x1->SetValue(scaling.x1); m_y1->SetValue(scaling.y1);
+    m_x2->SetValue(scaling.x2); m_y2->SetValue(scaling.y2);
+    m_precision->SetValue(scaling.precision);
+    m_IsApplyClicked = false;
+    UpdateEnableState();
+    ShowModal();
+}
+
+void ModbusScalingDialog::OnApply(wxCommandEvent&)
+{
+    if(m_enable->GetValue() && std::abs(m_x1->GetValue() - m_x2->GetValue()) < 0.000001)
+    {
+        wxMessageBox("X1 and X2 must be different.", "Invalid scaling", wxOK | wxICON_ERROR, this);
+        return;
+    }
+    m_scaling.enabled = m_enable->GetValue() && IsModbusScalingSupported(m_type) && m_format == MVF_DEC;
+    m_scaling.x1 = m_x1->GetValue(); m_scaling.y1 = m_y1->GetValue();
+    m_scaling.x2 = m_x2->GetValue(); m_scaling.y2 = m_y2->GetValue();
+    m_scaling.precision = static_cast<uint8_t>(m_precision->GetValue());
+    m_IsApplyClicked = true;
+    Close();
 }
 
 ModbusBitEditorDialog::ModbusBitEditorDialog(wxWindow* parent)

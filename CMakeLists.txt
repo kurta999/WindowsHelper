@@ -167,6 +167,7 @@ if(BUILD_TESTING)
         tests/CanCodecTests.cpp
         tests/CommandTextResolverTests.cpp
         tests/DirectoryBackupTests.cpp
+        tests/ModbusEvolutionTests.cpp
         tests/ModbusClientTests.cpp
         tests/ObserverTests.cpp
         tests/PresentationModelTests.cpp
@@ -193,7 +194,10 @@ if(BUILD_TESTING)
     add_test(NAME WindowsHelper.Core COMMAND WindowsHelperCoreTests)
 
     if(WINDOWSHELPER_BUILD_EXTERNAL_TESTS)
+        find_package(GTest CONFIG REQUIRED)
+
         add_executable(WindowsHelperExternalTests
+            tests/ModbusJsonPersistenceTests.cpp
             tests/TimeTrackerStorageTests.cpp
             tests/XmlConfigurationTests.cpp
             src/XmlConfigurations.cpp
@@ -210,6 +214,40 @@ if(BUILD_TESTING)
         )
         windowshelper_configure_own_target(WindowsHelperExternalTests)
         add_test(NAME WindowsHelper.External COMMAND WindowsHelperExternalTests)
+
+        add_executable(WindowsHelperPglModbusTests
+            src/utils/AsyncSerial.cpp
+            tests/pgl/AsyncSerialTcpTests.cpp
+            tests/pgl/PendingModbusRowUpdatesTests.cpp
+            tests/pgl/SerialPortConnectionStatusTests.cpp
+            tests/pgl/ModbusConditionalColorsTests.cpp
+            tests/pgl/ModbusCustomCommandTests.cpp
+            tests/pgl/ModbusJsonPersistenceTests.cpp
+            tests/pgl/ModbusProtocolTests.cpp
+            tests/pgl/ModbusRegisterEditorTests.cpp
+            tests/pgl/ModbusRegisterGroupingTests.cpp
+            tests/pgl/ModbusRegisterValueCodecTests.cpp
+            tests/pgl/TestMain.cpp
+        )
+        target_include_directories(WindowsHelperPglModbusTests PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        )
+        target_compile_definitions(WindowsHelperPglModbusTests PRIVATE
+            UNIT_TESTS
+            $<$<PLATFORM_ID:Windows>:_WIN32_WINNT=0x0601>
+        )
+        target_link_libraries(WindowsHelperPglModbusTests PRIVATE
+            GTest::gtest
+            Boost::headers
+        )
+        if(TARGET Boost::system)
+            target_link_libraries(WindowsHelperPglModbusTests PRIVATE Boost::system)
+        endif()
+        if(WIN32)
+            target_link_libraries(WindowsHelperPglModbusTests PRIVATE Ws2_32)
+        endif()
+        windowshelper_configure_own_target(WindowsHelperPglModbusTests)
+        add_test(NAME WindowsHelper.PglModbus COMMAND WindowsHelperPglModbusTests)
     endif()
 endif()
 

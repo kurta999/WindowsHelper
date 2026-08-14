@@ -1,6 +1,9 @@
 #pragma once
 
 #include "IModbusEntry.hpp"
+#include "PendingModbusRowUpdates.hpp"
+#include "ModbusRegisterEditor.hpp"
+#include <deque>
 #include <wx/tipwin.h>
 
 enum ModbusGridCol : int
@@ -30,6 +33,9 @@ enum ModbusSpecialRegisterCol : int
 };
 
 class ModbusMap;
+class ModbusConditionalColorsDialog;
+class ModbusScalingDialog;
+class ModbusGraphFrame;
 using ModbusBitfieldInfo = std::vector<std::tuple<std::string, std::string, ModbusMap*>>;
 
 class ModbusBitEditorDialog : public wxDialog
@@ -90,7 +96,8 @@ class ModbusDataEditDialog : public wxDialog
 public:
 	ModbusDataEditDialog(wxWindow* parent);
 
-	void ShowDialog(std::optional<uint32_t> color, std::optional<uint32_t> bg_color, bool is_bold, const wxString& font_face, float scale);
+	void ShowDialog(std::optional<uint32_t> color, std::optional<uint32_t> bg_color, bool is_bold,
+		const wxString& font_face, float scale, ModbusBitfieldType type, uint8_t float_precision);
 
 	std::optional<uint32_t> GetTextColor();
 	std::optional<uint32_t> GetBgColor();
@@ -98,6 +105,7 @@ public:
 	bool IsBold() { return m_isBold->GetValue(); }
 	wxString GetFontFace() { return m_fontFace->GetSelectedFont().GetFaceName(); }
 	float GetScale() { return static_cast<float>(m_scale->GetValue()); }
+	uint8_t GetFloatPrecision() const { return static_cast<uint8_t>(m_floatPrecision->GetValue()); }
 
 	bool IsApplyClicked() { return m_IsApplyClicked; }
 protected:
@@ -111,6 +119,8 @@ private:
 	wxCheckBox* m_isBold = nullptr;
 	wxFontPickerCtrl* m_fontFace = nullptr;
 	wxSpinCtrlDouble* m_scale = nullptr;
+	wxStaticText* m_floatPrecisionLabel = nullptr;
+	wxSpinCtrl* m_floatPrecision = nullptr;
 
 	wxStaticText* m_labelResult = nullptr;
 	bool m_IsApplyClicked = false;
@@ -127,7 +137,8 @@ public:
 
 	void AddItem(std::unique_ptr<ModbusItem>& e);
 	void UpdatePanel();
-	void UpdateChangesOnly(std::vector<uint8_t>& changed_rows);
+	void QueueChanges(const std::vector<uint8_t>& changed_rows) { m_pendingChanges.Add(changed_rows); }
+	void ApplyPendingChanges();
 	void RefreshItemValues(bool is_clear);
 	void UpdateItem(int has_value, int num_row, ModbusItem* item);
 
@@ -138,6 +149,7 @@ public:
 	std::string search_pattern;
 private:
 	bool m_isReadOnly;
+	PendingModbusRowUpdates m_pendingChanges;
 
 
 	//void OnSize(wxSizeEvent& evt);
@@ -150,10 +162,14 @@ class ModbusDataPanel : public wxPanel
 public:
 	ModbusDataPanel(wxWindow* parent);
 	void On10MsTimer();
+	bool ChangeDevice(const std::string& device);
+	void RefreshDevicePanels();
 
 	wxBoxSizer* m_hSizer = nullptr;
 
 	ModbusDataEditDialog* m_StyleEditDialog = nullptr;
+	ModbusConditionalColorsDialog* m_ConditionalColorsDialog = nullptr;
+	ModbusScalingDialog* m_ScalingDialog = nullptr;
 	ModbusBitEditorDialog* m_BitfieldEditor = nullptr;
 
 	ModbusItemPanel* m_coil = nullptr;
@@ -167,12 +183,14 @@ private:
 	void OnGridLabelLeftClick(wxGridEvent& ev);
 	void OnGridLabelRightClick(wxGridEvent& ev);
 	void OnKeyDown(wxKeyEvent& evt);
+	void HandleRegisterEdit(ModbusRegisterEditAction action);
 
 	void OnSize(wxSizeEvent& event);
 
 	wxButton* m_SaveButton = nullptr;
 	wxButton* m_StartButton = nullptr;
 	wxButton* m_StopButton = nullptr;
+	wxSpinCtrl* m_SlaveId = nullptr;
 	wxSpinCtrl* m_PollingRate = nullptr;
 	wxSpinCtrl* m_ResponseTimeout = nullptr;
 	wxButton* m_Clear = nullptr;
@@ -181,11 +199,18 @@ private:
 	wxSpinCtrl* m_ComPort = nullptr;
 	wxCheckBox* m_UseTcp = nullptr;
 	wxTextCtrl* m_DefaultBranch = nullptr;
+	wxChoice* m_DeviceChoice = nullptr;
 	wxButton* m_ExportButton = nullptr;
 	wxButton* m_ImportButton = nullptr;
+	wxButton* m_RegisterMoveUpButton = nullptr;
+	wxButton* m_RegisterMoveDownButton = nullptr;
+	wxButton* m_RegisterDeleteButton = nullptr;
+	wxButton* m_RegisterInsertButton = nullptr;
+	wxButton* m_GraphButton = nullptr;
 	wxStaticText* m_ConnectionStatus = nullptr;
 	wxStaticText* m_LastErrorText = nullptr;
 	wxTipWindow* tip = nullptr;
+	ModbusGraphFrame* m_GraphFrame = nullptr;
 
 
 	wxDECLARE_EVENT_TABLE();
@@ -200,6 +225,7 @@ public:
 	void AppendLog(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint8_t fcode, uint8_t error, const std::vector<uint8_t>& data) override;
 	void OnMaxEntriesReached() override;
 	void RefreshItems() override;
+	void QueueValueChanges(IModbusHelper::Table table, const std::vector<uint8_t>& rows) override;
 	void ClearRecordingsFromGrid();
 	void On10MsTimer();
 	void OnKeyDown(wxKeyEvent& evt);
@@ -222,6 +248,7 @@ private:
 	size_t cnt = 0;
 	bool is_something_inserted = false;
 	std::size_t inserted_until = 0;
+	std::array<PendingModbusRowUpdates, 4> m_pendingValueChanges;
 
 	wxDECLARE_EVENT_TABLE();
 };
@@ -280,4 +307,91 @@ private:
 	wxAuiManager m_mgr;
 
 	wxDECLARE_EVENT_TABLE();
+};
+
+class ModbusConditionalColorsDialog : public wxDialog
+{
+public:
+	explicit ModbusConditionalColorsDialog(wxWindow* parent);
+	void ShowDialog(const std::array<ModbusConditionalColorRule, 2>& rules);
+	const std::array<ModbusConditionalColorRule, 2>& GetRules() const { return m_rules; }
+	bool IsApplyClicked() const { return m_IsApplyClicked; }
+private:
+	struct RuleControls
+	{
+		wxChoice* comparison = nullptr;
+		wxSpinCtrlDouble* value = nullptr;
+		wxCheckBox* useColor = nullptr;
+		wxColourPickerCtrl* color = nullptr;
+		wxCheckBox* useBackgroundColor = nullptr;
+		wxColourPickerCtrl* backgroundColor = nullptr;
+	};
+	void OnApply(wxCommandEvent& event);
+	void CreateRuleControls(wxSizer* parent, size_t index);
+	std::array<RuleControls, 2> m_controls;
+	std::array<ModbusConditionalColorRule, 2> m_rules;
+	bool m_IsApplyClicked = false;
+	wxDECLARE_EVENT_TABLE();
+};
+
+class ModbusScalingDialog : public wxDialog
+{
+public:
+	explicit ModbusScalingDialog(wxWindow* parent);
+	void ShowDialog(const ModbusValueScaling& scaling, ModbusBitfieldType type, ModbusValueFormat format);
+	const ModbusValueScaling& GetScaling() const { return m_scaling; }
+	bool IsApplyClicked() const { return m_IsApplyClicked; }
+private:
+	void OnApply(wxCommandEvent& event);
+	void UpdateEnableState();
+	wxSpinCtrlDouble* m_x1 = nullptr;
+	wxSpinCtrlDouble* m_y1 = nullptr;
+	wxSpinCtrlDouble* m_x2 = nullptr;
+	wxSpinCtrlDouble* m_y2 = nullptr;
+	wxSpinCtrl* m_precision = nullptr;
+	wxCheckBox* m_enable = nullptr;
+	wxStaticText* m_notice = nullptr;
+	ModbusValueScaling m_scaling;
+	ModbusBitfieldType m_type = MBT_INVALID;
+	ModbusValueFormat m_format = MVF_DEC;
+	bool m_IsApplyClicked = false;
+	wxDECLARE_EVENT_TABLE();
+};
+
+struct ModbusGraphPoint { double seconds = 0.0; double value = 0.0; };
+struct ModbusGraphSeries
+{
+	ModbusItem* item = nullptr;
+	wxString name;
+	wxColour color;
+	std::deque<ModbusGraphPoint> points;
+};
+class ModbusGraphCanvas : public wxPanel
+{
+public:
+	explicit ModbusGraphCanvas(ModbusGraphFrame* parent);
+private:
+	void OnPaint(wxPaintEvent& event);
+	ModbusGraphFrame* m_owner = nullptr;
+};
+class ModbusGraphFrame : public wxFrame
+{
+public:
+	static constexpr size_t MaxItems = 10;
+	static constexpr size_t MaxSamplesPerItem = 300;
+	explicit ModbusGraphFrame(wxWindow* parent);
+	bool AddItem(ModbusItem* item);
+	void RemoveItem(ModbusItem* item);
+	void RecordSamples(const ModbusItemType& items);
+	std::vector<ModbusGraphSeries> GetSeriesSnapshot() const;
+private:
+	void OnRemoveSelected(wxCommandEvent& event);
+	void OnClose(wxCloseEvent& event);
+	void RefreshWatchedItems();
+	ModbusGraphCanvas* m_canvas = nullptr;
+	wxListBox* m_items = nullptr;
+	wxButton* m_removeButton = nullptr;
+	std::vector<ModbusGraphSeries> m_series;
+	std::chrono::steady_clock::time_point m_startTime;
+	mutable std::mutex m_seriesMutex;
 };

@@ -1,4 +1,6 @@
 #include "pch.hpp"
+#include "ModbusJsonPersistence.hpp"
+#include "ModbusRegisterValueCodec.hpp"
 
 constexpr int NUM_EVENTLOG_ENTRIES = 8;
 constexpr int EVENTLOG_ENTRY_SIZE = 9;
@@ -13,18 +15,25 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
     boost::property_tree::ptree pt;
     try
     {
+        coils.clear();
+        input_status.clear();
+        holding.clear();
+        input.clear();
+        num_entries = {};
         size_t register_offset_coils = 0;
         size_t register_offset_input_status = 0;
         size_t register_offset_holding = 0;
         size_t register_offset_input = 0;
 
-        read_xml("Modbus.xml", pt);
+        read_xml(path.generic_string(), pt);
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("Modbus"))
         {
             if(v.first == "NumCoils")           { num_entries.coils           = v.second.get_value<size_t>(0); continue; }
             if(v.first == "NumInputStatus")     { num_entries.inputStatus     = v.second.get_value<size_t>(0); continue; }
             if(v.first == "NumHoldingRegisters"){ num_entries.holdingRegisters = v.second.get_value<size_t>(0); continue; }
-            if(v.first == "NumInput")           { num_entries.inputRegisters  = v.second.get_value<size_t>(0); continue; }
+            if(v.first == "NumInput" || v.first == "NumInputRegisters")
+                                                  { num_entries.inputRegisters  = v.second.get_value<size_t>(0); continue; }
+            if(v.first == "CoilsOffset")        { num_entries.coilsOffset     = v.second.get_value<uint16_t>(0); continue; }
             if(v.first == "InputStatusOffset")  { num_entries.inputStatusOffset = v.second.get_value<uint16_t>(0); continue; }
             if(v.first == "InputOffset")        { num_entries.inputOffset     = v.second.get_value<uint16_t>(0); continue; }
             if(v.first == "HoldingOffset")      { num_entries.holdingOffset   = v.second.get_value<uint16_t>(0); continue; }
@@ -66,7 +75,8 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
                 boost::optional<uint8_t> fav_child_val = m.second.get_optional<uint8_t>("FavLevel");
                 uint8_t fav_level = fav_child_val ? *fav_child_val : 0;
 
-                bool last_val = m.second.get_child("LastVal").get_value<bool>();
+                uint64_t last_val = m.second.get<uint64_t>("LastVal", 0);
+                const size_t configured_offset = m.second.get<size_t>("Offset", *offset);
 
                 boost::optional<std::string> data_type = m.second.get_optional<std::string>("DataType");
                 if (data_type)
@@ -163,7 +173,7 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
                     mapping.try_emplace(map_offset, std::move(ptr_map));
                 }
 
-                auto ptr = std::make_unique<ModbusItem>(name, fav_level, *offset, register_value_type, val_format, description, mapping, 0, 0, last_val,
+                auto ptr = std::make_unique<ModbusItem>(name, fav_level, configured_offset, register_value_type, val_format, description, mapping, 0, 0, last_val,
                     color_, bg_color_, is_bold_, is_scale_, is_font_face_);
 
                 if (branch_str)
@@ -173,8 +183,12 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
                     for (auto& b : branch_list)
                         ptr->branches |= ModbusEntryHandler::getBranchIDByName(b);
                 }
+                else
+                {
+                    ptr->branches = branch ? branch : 0xFFFFFFFFu;
+                }
 
-                *offset += ptr->GetSize();
+                *offset = std::max(*offset, configured_offset + ptr->GetSize());
                 item->push_back(std::move(ptr));
             }
         }
@@ -197,6 +211,72 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
     return ret;
 }
 
+bool HybridModbusEntryLoader::IsJson(const std::filesystem::path& path)
+{
+    std::string extension = path.extension().generic_string();
+    std::ranges::transform(extension, extension.begin(), [](unsigned char c)
+        { return static_cast<char>(std::tolower(c)); });
+    return extension == ".json";
+}
+
+bool HybridModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slave_id,
+    ModbusItemType& coils, ModbusItemType& input_status, ModbusItemType& holding,
+    ModbusItemType& input, NumModbusEntries& num_entries, uint32_t branch)
+{
+    if(!IsJson(path))
+        return m_xml.Load(path, slave_id, coils, input_status, holding, input, num_entries, branch);
+
+    try
+    {
+        return modbus_json::LoadDeviceFile(path, slave_id, coils, input_status, holding, input,
+            num_entries, branch, m_selectedDevice, &m_selectedDevice);
+    }
+    catch(const std::exception& e)
+    {
+        LOG(LogLevel::Error, "Failed to load Modbus JSON {}: {}", path.generic_string(), e.what());
+        return false;
+    }
+}
+
+bool HybridModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slave_id,
+    ModbusItemType& coils, ModbusItemType& input_status, ModbusItemType& holding,
+    ModbusItemType& input, NumModbusEntries& num_entries) const
+{
+    if(!IsJson(path))
+        return m_xml.Save(path, slave_id, coils, input_status, holding, input, num_entries);
+    try
+    {
+        return modbus_json::SaveDeviceFile(path, slave_id, coils, input_status, holding, input,
+            num_entries, m_selectedDevice, true);
+    }
+    catch(const std::exception& e)
+    {
+        LOG(LogLevel::Error, "Failed to save Modbus JSON {}: {}", path.generic_string(), e.what());
+        return false;
+    }
+}
+
+std::vector<std::string> HybridModbusEntryLoader::GetAvailableDevices(const std::filesystem::path& path) const
+{
+    if(!IsJson(path))
+        return {};
+    try
+    {
+        return modbus_json::LoadDeviceNames(path);
+    }
+    catch(const std::exception& e)
+    {
+        LOG(LogLevel::Error, "Failed to inspect Modbus JSON {}: {}", path.generic_string(), e.what());
+        return {};
+    }
+}
+
+bool HybridModbusEntryLoader::SelectDevice(const std::string& device)
+{
+    m_selectedDevice = device;
+    return true;
+}
+
 bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
     ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) const
 {
@@ -207,10 +287,14 @@ bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slav
     root_node.add("NumCoils", num_entries.coils);
     root_node.add("NumInputStatus", num_entries.inputStatus);
     root_node.add("NumHoldingRegisters", num_entries.holdingRegisters);
-    root_node.add("NumInput", num_entries.inputRegisters);
+    root_node.add("NumInputRegisters", num_entries.inputRegisters);
+    root_node.add("CoilsOffset", num_entries.coilsOffset);
+    root_node.add("InputStatusOffset", num_entries.inputStatusOffset);
+    root_node.add("HoldingOffset", num_entries.holdingOffset);
+    root_node.add("InputOffset", num_entries.inputOffset);
 
-    static const std::array<std::string, 4> child_names    = { "Coils", "InputStatus", "Holding", "Input" };
-    static const std::array<std::string, 4> subchild_names = { "Coils", "InputStatuses", "HoldingRegisters", "Input" };
+    static const std::array<std::string, 4> child_names    = { "Coils", "InputStatuses", "HoldingRegisters", "InputRegisters" };
+    static const std::array<std::string, 4> subchild_names = { "Coil", "InputStatus", "Holding", "Input" };
     static const std::array<std::string, 3> format_strs    = { "dec", "hex", "bin" };
 
     ModbusItemType* items[] = { &coils, &input_status, &holding, &input };
@@ -221,6 +305,7 @@ bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slav
         {
             auto& sub_node = register_node.add_child(subchild_names[id], boost::property_tree::ptree{});
             sub_node.add("Name", m->m_Name);
+            sub_node.add("Offset", m->m_Offset);
             sub_node.add("FavLevel", m->m_FavLevel);
             sub_node.add("DataType", GetStringFromType(m->m_Type));
             sub_node.add("Format", format_strs[static_cast<size_t>(m->m_Format)]);
@@ -257,7 +342,7 @@ bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slav
 void ModbusEntryHandler::ClearValues()
 {
     for (auto* items : { &m_coils, &m_inputStatus, &m_Holding, &m_Input })
-        for (auto& i : *items) { i->m_Value = 0; i->m_fValue = 0.0f; }
+        for (auto& i : *items) { i->m_Value = 0; i->m_fValue = 0.0f; i->m_dValue = 0.0; }
 }
 
 void ModbusEntryHandler::ExportValues(std::filesystem::path& path)
@@ -374,22 +459,17 @@ const std::string_view XmlModbusEntryLoader::GetStringFromType(ModbusBitfieldTyp
     return m_ModbusBitfieldTypeMap[MBT_INVALID];
 }
 
-ModbusEntryHandler::ModbusEntryHandler(XmlModbusEntryLoader& loader, IModbusEventSink* event_sink)
+ModbusEntryHandler::ModbusEntryHandler(IModbusEntryLoader& loader, IModbusEventSink* event_sink)
     : m_ModbusEntryLoader(loader), m_EventSink(event_sink)
 {
     start_time = std::chrono::steady_clock::now();
     m_Serial = std::make_unique<ModbusMasterSerialPort>();
     m_Serial->SetRecorder(this);
-    m_workerModbus = std::make_unique<std::jthread>(std::bind_front(&ModbusEntryHandler::ModbusWorker, this));
-    utils::SetThreadName(*m_workerModbus, "ModbusWorker");
 }
 
 ModbusEntryHandler::~ModbusEntryHandler()
 {
-    m_isMainThreadPaused = false;
-    cv.notify_all();
-    if(m_workerModbus)
-        m_workerModbus.reset();
+    Shutdown();
     m_Serial.reset();
 }
 
@@ -399,9 +479,93 @@ void ModbusEntryHandler::Init()
     is_recording = auto_recording;
 }
 
+void ModbusEntryHandler::Start()
+{
+    if(m_workerModbus)
+        return;
+    if(is_enabled)
+        m_Serial->Init();
+    m_workerModbus = std::make_unique<std::jthread>(std::bind_front(&ModbusEntryHandler::ModbusWorker, this));
+    utils::SetThreadName(*m_workerModbus, "ModbusWorker");
+}
+
+void ModbusEntryHandler::StopWorker()
+{
+    if(!m_workerModbus)
+        return;
+    m_workerModbus->request_stop();
+    cv.notify_all();
+    m_workerModbus->join();
+    m_workerModbus.reset();
+}
+
+void ModbusEntryHandler::Shutdown()
+{
+    {
+        std::scoped_lock helper_lock(m_helperMutex);
+        m_helper = nullptr;
+    }
+    m_isMainThreadPaused = false;
+    cv.notify_all();
+    StopWorker();
+    if(m_Serial)
+        m_Serial->DeInitInternal();
+}
+
 void ModbusEntryHandler::Save()
 {
-    m_ModbusEntryLoader.Save("Modbus2.xml", m_slaveId, m_coils, m_inputStatus, m_Holding, m_Input, m_numEntries);
+    const std::filesystem::path configured_path(m_DefaultConfigName);
+    const std::filesystem::path save_path = configured_path.extension() == ".json"
+        ? configured_path : std::filesystem::path("Modbus2.xml");
+    m_ModbusEntryLoader.Save(save_path, m_slaveId, m_coils, m_inputStatus, m_Holding, m_Input, m_numEntries);
+}
+
+std::vector<std::string> ModbusEntryHandler::GetAvailableDevices() const
+{
+    return m_ModbusEntryLoader.GetAvailableDevices(m_DefaultConfigName);
+}
+
+std::string ModbusEntryHandler::GetSelectedDevice() const
+{
+    return m_ModbusEntryLoader.GetSelectedDevice();
+}
+
+bool ModbusEntryHandler::ChangeDevice(const std::string& device)
+{
+    const bool was_running = !m_isMainThreadPaused.load(std::memory_order_acquire);
+    StopWorker();
+    if(!m_ModbusEntryLoader.SelectDevice(device))
+    {
+        if(was_running)
+            Start();
+        return false;
+    }
+
+    ModbusItemType coils;
+    ModbusItemType input_status;
+    ModbusItemType holding;
+    ModbusItemType input;
+    NumModbusEntries entries;
+    uint8_t slave_id = m_slaveId;
+    const bool loaded = m_ModbusEntryLoader.Load(m_DefaultConfigName, slave_id, coils, input_status,
+        holding, input, entries, m_used_branch);
+    if(loaded)
+    {
+        std::scoped_lock lock(m);
+        m_slaveId = slave_id;
+        m_coils = std::move(coils);
+        m_inputStatus = std::move(input_status);
+        m_Holding = std::move(holding);
+        m_Input = std::move(input);
+        m_numEntries = entries;
+        m_pendingCoilWrites.clear();
+        m_pendingHoldingWrites.clear();
+        m_pendingHoldingWritesFloat.clear();
+        m_pendingHoldingWritesDouble.clear();
+    }
+    if(was_running)
+        Start();
+    return loaded;
 }
 
 void ModbusEntryHandler::SetModbusHelper(IModbusHelper* helper)
@@ -414,8 +578,14 @@ void ModbusEntryHandler::SetEnabled(bool enable)
 {
     m_Serial->SetEnabled(enable);
     is_enabled = enable;
-    if(enable)
+    if(enable && m_workerModbus)
         m_Serial->Init();
+    else if(!enable)
+    {
+        if(m_Serial->IsOpen())
+            m_Serial->Close();
+        m_Serial->DeInitInternal();
+    }
 }
 
 bool ModbusEntryHandler::IsEnabled() const
@@ -620,6 +790,33 @@ void ModbusEntryHandler::HandleBoolReading(std::vector<uint8_t>& reg, ModbusItem
     rx_frame_cnt++;
 }
 
+void ModbusEntryHandler::HandleBoolReadingByOffset(const std::map<size_t, uint8_t>& reg,
+    ModbusItemType& items, IModbusHelper::Table table)
+{
+    std::vector<uint8_t> changed_rows;
+    {
+        std::scoped_lock state_lock(m);
+        for(size_t index = 0; index < items.size(); ++index)
+        {
+            auto& item = items[index];
+            if(!item || !(item->branches & m_used_branch))
+                continue;
+            const auto value = reg.find(item->m_Offset);
+            if(value == reg.end() || item->m_Value == value->second)
+                continue;
+            item->m_Value = value->second;
+            if(index <= std::numeric_limits<uint8_t>::max())
+                changed_rows.push_back(static_cast<uint8_t>(index));
+        }
+    }
+    if(!changed_rows.empty())
+    {
+        std::scoped_lock helper_lock(m_helperMutex);
+        if(m_helper)
+            m_helper->QueueValueChanges(table, changed_rows);
+    }
+}
+
 typedef union
 {
     float asFloat;
@@ -663,85 +860,270 @@ void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, Modbu
     rx_frame_cnt++;
 }
 
-void ModbusEntryHandler::WaitUntilInited(std::stop_token token)
+void ModbusEntryHandler::HandleRegisterReadingByOffset(const std::map<size_t, uint16_t>& reg,
+    ModbusItemType& items, IModbusHelper::Table table)
 {
-    std::unique_lock lk(m);
-    cv.wait(lk, token, [this] { return m_Serial != nullptr && m_Serial->IsInstanceInited(); });
-    std::this_thread::sleep_for(100ms);
+    std::vector<uint8_t> changed_rows;
+    auto word = [&](size_t offset) -> std::optional<uint16_t>
+    {
+        const auto found = reg.find(offset);
+        return found == reg.end() ? std::nullopt : std::optional<uint16_t>(found->second);
+    };
+
+    {
+        std::scoped_lock state_lock(m);
+        for(size_t index = 0; index < items.size(); ++index)
+        {
+            auto& item = items[index];
+            if(!item || !(item->branches & m_used_branch))
+                continue;
+            const auto w0 = word(item->m_Offset);
+            if(!w0)
+                continue;
+
+            bool changed = false;
+            switch(item->m_Type)
+            {
+                case MBT_UI8:
+                case MBT_I8:
+                case MBT_UI16:
+                case MBT_I16:
+                case MBT_BOOL:
+                {
+                    const uint64_t value = DecodeModbusRegister16(*w0, item->m_NetworkByteOrder);
+                    changed = item->m_Value != value;
+                    item->m_Value = value;
+                    break;
+                }
+                case MBT_UI32:
+                case MBT_I32:
+                case MBT_FLOAT:
+                {
+                    const auto w1 = word(item->m_Offset + 1);
+                    if(!w1)
+                        break;
+                    if(item->m_Type == MBT_FLOAT)
+                    {
+                        const float value = DecodeModbusRegisterFloat(*w0, *w1, item->m_NetworkByteOrder);
+                        changed = item->m_fValue != value;
+                        item->m_fValue = value;
+                    }
+                    else
+                    {
+                        const uint64_t value = DecodeModbusRegister32(*w0, *w1, item->m_NetworkByteOrder);
+                        changed = item->m_Value != value;
+                        item->m_Value = value;
+                    }
+                    break;
+                }
+                case MBT_UI64:
+                case MBT_I64:
+                case MBT_DOUBLE:
+                {
+                    const auto w1 = word(item->m_Offset + 1);
+                    const auto w2 = word(item->m_Offset + 2);
+                    const auto w3 = word(item->m_Offset + 3);
+                    if(!w1 || !w2 || !w3)
+                        break;
+                    if(item->m_Type == MBT_DOUBLE)
+                    {
+                        const double value = DecodeModbusRegisterDouble(*w0, *w1, *w2, *w3,
+                            item->m_NetworkByteOrder);
+                        changed = item->m_dValue != value;
+                        item->m_dValue = value;
+                    }
+                    else
+                    {
+                        const uint64_t value = DecodeModbusRegister64(*w0, *w1, *w2, *w3,
+                            item->m_NetworkByteOrder);
+                        changed = item->m_Value != value;
+                        item->m_Value = value;
+                    }
+                    break;
+                }
+                case MBT_STRING:
+                case MBT_INVALID:
+                    break;
+            }
+            if(changed && index <= std::numeric_limits<uint8_t>::max())
+                changed_rows.push_back(static_cast<uint8_t>(index));
+        }
+    }
+
+    if(!changed_rows.empty())
+    {
+        std::scoped_lock helper_lock(m_helperMutex);
+        if(m_helper)
+            m_helper->QueueValueChanges(table, changed_rows);
+    }
 }
 
-void ModbusEntryHandler::WaitIfPaused(std::stop_token token)
+std::optional<GroupedModbusRegisterReadResult> ModbusEntryHandler::ReadRegisterGroups(
+    const ModbusItemType& items, RegisterTable table)
+{
+    const uint16_t base = table == RegisterTable::Holding ? m_numEntries.holdingOffset : m_numEntries.inputOffset;
+    return ReadGroupedModbusRegisters(items, m_used_branch,
+        [&](uint16_t offset, uint16_t count) -> std::expected<std::vector<uint16_t>, ModbusError>
+        {
+            return table == RegisterTable::Holding
+                ? m_Serial->ReadHoldingRegisters(GetSlaveId(), offset, count)
+                : m_Serial->ReadInputRegisters(GetSlaveId(), offset, count);
+        }, base);
+}
+
+std::optional<GroupedModbusBitReadResult> ModbusEntryHandler::ReadBitGroups(
+    const ModbusItemType& items, bool input_status)
+{
+    const uint16_t base = input_status ? m_numEntries.inputStatusOffset : m_numEntries.coilsOffset;
+    return ReadGroupedModbusBits(items, m_used_branch,
+        [&](uint16_t offset, uint16_t count) -> std::expected<std::vector<uint8_t>, ModbusError>
+        {
+            return input_status ? m_Serial->ReadInputStatus(GetSlaveId(), offset, count)
+                : m_Serial->ReadCoilStatus(GetSlaveId(), offset, count);
+        }, base);
+}
+
+bool ModbusEntryHandler::WaitIfPaused(std::stop_token token)
 {
     std::unique_lock lk(m);
     cv.wait(lk, token, [this] { return !m_isMainThreadPaused; });
+    return !token.stop_requested();
 }
 
 void ModbusEntryHandler::HandlePolling()
 {
-    if (m_numEntries.coils > 0)
+    if(!m_coils.empty())
     {
-        auto reg = m_Serial->ReadCoilStatus(m_slaveId, 0, m_numEntries.coils);
-        if(reg.has_value() && !reg->empty()) HandleBoolReading(*reg, m_coils, m_numEntries.coils);
-        else err_frame_cnt++;
-        tx_frame_cnt++;
+        const auto result = ReadBitGroups(m_coils, false);
+        if(result)
+        {
+            tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
+            rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
+            err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
+            HandleBoolReadingByOffset(result->values, m_coils, IModbusHelper::Table::Coils);
+        }
     }
 
-    if(m_numEntries.inputStatus > 0)
+    if(!m_inputStatus.empty())
     {
-        auto reg = m_Serial->ReadInputStatus(m_slaveId, m_numEntries.inputStatusOffset, m_numEntries.inputStatus);
-        if(reg.has_value() && !reg->empty()) HandleBoolReading(*reg, m_inputStatus, m_numEntries.inputStatus);
-        else err_frame_cnt++;
-        tx_frame_cnt++;
+        const auto result = ReadBitGroups(m_inputStatus, true);
+        if(result)
+        {
+            tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
+            rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
+            err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
+            HandleBoolReadingByOffset(result->values, m_inputStatus, IModbusHelper::Table::InputStatus);
+        }
     }
 
-    if (m_numEntries.holdingRegisters > 0)
+    if(!m_Holding.empty())
     {
-        auto reg = m_Serial->ReadHoldingRegisters(m_slaveId, m_numEntries.holdingOffset, m_numEntries.holdingRegisters);
-        if(reg.has_value() && !reg->empty()) HandleRegisterReading(*reg, m_Holding, m_numEntries.holdingRegisters);
-        else err_frame_cnt++;
-        tx_frame_cnt++;
+        const auto result = ReadRegisterGroups(m_Holding, RegisterTable::Holding);
+        if(result)
+        {
+            tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
+            rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
+            err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
+            HandleRegisterReadingByOffset(result->values, m_Holding, IModbusHelper::Table::Holding);
+        }
     }
 
-    if (m_numEntries.inputRegisters > 0)
+    if(!m_Input.empty())
     {
-        auto reg = m_Serial->ReadInputRegister(m_slaveId, m_numEntries.inputOffset, m_numEntries.inputRegisters);
-        if(reg.has_value() && !reg->empty()) HandleRegisterReading(*reg, m_Input, m_numEntries.inputRegisters);
-        else err_frame_cnt++;
-        tx_frame_cnt++;
+        const auto result = ReadRegisterGroups(m_Input, RegisterTable::Input);
+        if(result)
+        {
+            tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
+            rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
+            err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
+            HandleRegisterReadingByOffset(result->values, m_Input, IModbusHelper::Table::Input);
+        }
     }
-
-    std::scoped_lock helper_lock(m_helperMutex);
-    if(m_helper)
-        m_helper->RefreshItems();
 }
 
 void ModbusEntryHandler::HandleWrites()
 {
-    for(auto& c : m_pendingCoilWrites)
+    decltype(m_pendingCoilWrites) coil_writes;
+    decltype(m_pendingHoldingWrites) holding_writes;
+    decltype(m_pendingHoldingWritesFloat) float_writes;
+    decltype(m_pendingHoldingWritesDouble) double_writes;
     {
-        auto reg = m_Serial->ForceSingleCoil(m_slaveId, c.first, c.second);
+        std::scoped_lock lock(m);
+        coil_writes.swap(m_pendingCoilWrites);
+        holding_writes.swap(m_pendingHoldingWrites);
+        float_writes.swap(m_pendingHoldingWritesFloat);
+        double_writes.swap(m_pendingHoldingWritesDouble);
+    }
+
+    for(auto& c : coil_writes)
+    {
+        if(c.first >= m_coils.size())
+            continue;
+        const auto& item = *m_coils[c.first];
+        const size_t offset = item.m_ManualAddress >= 0
+            ? static_cast<size_t>(item.m_ManualAddress) : item.m_Offset;
+        if(offset > std::numeric_limits<uint16_t>::max() - m_numEntries.coilsOffset)
+        {
+            err_frame_cnt++;
+            continue;
+        }
+        auto reg = m_Serial->ForceSingleCoil(GetSlaveId(),
+            static_cast<uint16_t>(m_numEntries.coilsOffset + offset), c.second);
         if(reg.has_value() && !reg->empty()) { tx_frame_cnt++; rx_frame_cnt++; }
         else err_frame_cnt++;
     }
-    for(auto& c : m_pendingHoldingWrites)
+    for(auto& c : holding_writes)
     {
-        std::vector<uint16_t> vec;
-        if (m_Holding[c.first]->m_Type == ModbusBitfieldType::MBT_UI32)
+        if(c.first >= m_Holding.size())
+            continue;
+        const auto& item = *m_Holding[c.first];
+        const std::vector<uint16_t> vec = EncodeModbusRegisterValue(item, c.second);
+        const size_t reg_offset = item.m_ManualAddress >= 0
+            ? static_cast<size_t>(item.m_ManualAddress) : item.m_Offset;
+        if(reg_offset > std::numeric_limits<uint16_t>::max() - m_numEntries.holdingOffset)
         {
-            vec.push_back(c.second & 0xFFFF);
-            vec.push_back(c.second >> 16 & 0xFFFF);
+            err_frame_cnt++;
+            continue;
         }
-        else
-        {
-            vec.push_back(c.second & 0xFFFF);
-        }
-        size_t reg_offset = m_Holding[c.first]->m_Offset;
-        auto reg = m_Serial->WriteHoldingRegister(m_slaveId, m_numEntries.holdingOffset + reg_offset, vec.size(), vec);
+        auto reg = m_Serial->WriteHoldingRegister(GetSlaveId(),
+            static_cast<uint16_t>(m_numEntries.holdingOffset + reg_offset), vec.size(), vec);
         if(reg.has_value() && !reg->empty()) { tx_frame_cnt++; rx_frame_cnt++; }
         else err_frame_cnt++;
     }
-    m_pendingCoilWrites.clear();
-    m_pendingHoldingWrites.clear();
+    for(auto& c : float_writes)
+    {
+        if(c.first >= m_Holding.size())
+            continue;
+        const auto& item = *m_Holding[c.first];
+        const auto vec = EncodeModbusRegisterFloatValue(item, c.second);
+        const size_t offset = item.m_ManualAddress >= 0 ? static_cast<size_t>(item.m_ManualAddress) : item.m_Offset;
+        if(offset > std::numeric_limits<uint16_t>::max() - m_numEntries.holdingOffset)
+        {
+            err_frame_cnt++;
+            continue;
+        }
+        auto reg = m_Serial->WriteHoldingRegister(GetSlaveId(),
+            static_cast<uint16_t>(m_numEntries.holdingOffset + offset), vec.size(), vec);
+        if(reg.has_value() && !reg->empty()) { tx_frame_cnt++; rx_frame_cnt++; }
+        else err_frame_cnt++;
+    }
+    for(auto& c : double_writes)
+    {
+        if(c.first >= m_Holding.size())
+            continue;
+        const auto& item = *m_Holding[c.first];
+        const auto vec = EncodeModbusRegisterDoubleValue(item, c.second);
+        const size_t offset = item.m_ManualAddress >= 0 ? static_cast<size_t>(item.m_ManualAddress) : item.m_Offset;
+        if(offset > std::numeric_limits<uint16_t>::max() - m_numEntries.holdingOffset)
+        {
+            err_frame_cnt++;
+            continue;
+        }
+        auto reg = m_Serial->WriteHoldingRegister(GetSlaveId(),
+            static_cast<uint16_t>(m_numEntries.holdingOffset + offset), vec.size(), vec);
+        if(reg.has_value() && !reg->empty()) { tx_frame_cnt++; rx_frame_cnt++; }
+        else err_frame_cnt++;
+    }
 }
 
 void ModbusEntryHandler::ModbusWorker(std::stop_token token)
@@ -749,7 +1131,13 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
     m_Serial->SetStopToken(token);
     while(!token.stop_requested())
     {
-        WaitUntilInited(token);
+        while(!token.stop_requested() && !m_Serial->IsInstanceInited())
+        {
+            std::unique_lock lock(m);
+            cv.wait_for(lock, token, 10ms, [] { return false; });
+        }
+        if(token.stop_requested())
+            break;
 
         if (m_isMainThreadPaused)
         {
@@ -767,7 +1155,8 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
             }
         }
 
-        WaitIfPaused(token);
+        if(!WaitIfPaused(token))
+            break;
 
         if (is_enabled)
         {
@@ -796,8 +1185,13 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
 
                 {
                     std::unique_lock lock(m);
-                    cv.wait_until(lock, token, std::chrono::system_clock::now() + std::chrono::milliseconds(m_pollingRate), []{ return false; });
+                    cv.wait_for(lock, token, std::chrono::milliseconds(GetPollingRate()), []{ return false; });
                 }
+            }
+            else if(!token.stop_requested())
+            {
+                std::unique_lock lock(m);
+                cv.wait_for(lock, token, 100ms, [] { return false; });
             }
         }
     }
@@ -805,8 +1199,9 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
 
 const std::map<uint32_t, std::string> ModbusEntryHandler::gModbusBranches = {
     {0, "unknown"},
-    {1, "branch_1"},
-    {2, "branch_2"}
+    {1, "default"},
+    {2, "branch_1"},
+    {4, "branch_2"}
 };
 
 std::string ModbusEntryHandler::getBranchNameByID(uint32_t id)

@@ -22,7 +22,7 @@ dependency-injection migration rules.
 3. **UDS DID Reader & Writer** - Read and write UDS DIDs via GUI. DIDs must be defined in DidList.xml and can optionally be cached locally
 
 ### 2. For General development:
-1. **Modbus Master** - Simple Modbus master for polling Modbus slave devices with GUI support. Coils, Discrete Input, Holding and Input registers supported over Serial and TCP/IP. Supported register types: (u)int16_t, (u)int32_t, (u)int64_t, float, double. Includes logging and error handling.
+1. **Modbus Master** - Modbus RTU/TCP master for polling coils, discrete inputs, holding registers, and input registers. Supports XML or multi-device JSON layouts, sparse grouped reads, runtime register editing, byte-order selection, scaling, conditional colors, custom frames, and live graphs. Register types include (u)int16_t, (u)int32_t, (u)int64_t, float, and double.
 2. **Command Executor** - Bind commands to GUI buttons with parameter support, executed on button click — see details below
 3. **TerminalHotkey** - System-wide terminal hotkey, similar to Linux. Can be launched from Windows Explorer using the current path, or from the Desktop
 4. **File Explorer Opener** - Open a file explorer window by sending a specific TCP packet to this application
@@ -50,7 +50,7 @@ dependency-injection migration rules.
 3. **UDS DID Reader & Writer** - Supported DID types: uint8_t, uint16_t, uint32_t, uint64_t, string, bytearray. Strings and byte arrays are padded when their length is less than the predefined length, and truncated if longer.
 
 ### 2. For General development:
-1. **Modbus Master** - Registers must be configured in Modbus.xml. They can be edited on the fly in the GUI, and the communication log can be viewed and exported to a .csv file.
+1. **Modbus Master** - Registers can be configured in `Modbus.xml` or a multi-device JSON file selected through `[ModbusMaster] Device` in `settings.ini`. JSON layouts can be switched and edited at runtime; layout/style changes are persisted with a backup. The GUI supports typed and scaled values, byte-order changes, conditional colors, custom RTU/TCP commands, live value graphs, and CSV communication-log export.
 
 2. **Command Executor** - Commands are configured in Cmds.xml or directly in the "CMD Executor" panel. Each command is executed via Windows CreateProcess when its button is clicked. This is particularly useful for frequently used command-line calls — no more copy-pasting or remembering aliases. Each command supports up to 16 variable parameters, which can be edited before execution by middle-clicking the button. Button appearance (font, color, bold) and duplication are fully configurable via the GUI.
 
