@@ -161,10 +161,20 @@ Useful CMake options:
 - `-DWINDOWSHELPER_ENABLE_COVERAGE=ON` enables GCC/Clang coverage instrumentation.
 - `-DWINDOWSHELPER_USE_HIDAPI=OFF` builds without HID access.
 - `-DWINDOWSHELPER_USE_OPENCV=ON` enables OpenCV support and requires the `opencv4` vcpkg port.
-- `-DWINDOWSHELPER_USE_BSEC=ON` enables the bundled Bosch BSEC library for 64-bit Windows.
+- `-DWINDOWSHELPER_USE_BSEC=ON` enables Bosch BSEC for 64-bit Windows. Supply the
+  proprietary binary separately with
+  `-DWINDOWSHELPER_BSEC_LIBRARY="C:/path/to/BSECLibrary64.lib"`.
+- `-DWINDOWSHELPER_BUILD_FUZZERS=ON` builds the Clang/libFuzzer network and
+  protocol parser targets and requires `-DWINDOWSHELPER_ENABLE_SANITIZERS=ON`.
 - `-DBUILD_TESTING=OFF` skips the unit-test target.
 
 The Visual Studio solution remains available as `WindowsHelper.sln` for MSBuild-based development.
+Run `vcpkg integrate install` first; the project defaults to wxWidgets 3.3
+library names. Set the `WxLibraryVersion` MSBuild property to `32` when using a
+manual wxWidgets 3.2 installation.
+For its `Release_Bsec|x64` configuration, set the `BSEC_LIBRARY_DIR` environment
+or MSBuild property to the directory containing your separately obtained
+`BSECLibrary64.lib`.
 
 ## Continuous integration
 

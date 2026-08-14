@@ -9,11 +9,15 @@ project(WindowsHelper VERSION 1.7 LANGUAGES C CXX)
 option(WINDOWSHELPER_BUILD_APP "Build the WindowsHelper desktop application" ON)
 option(WINDOWSHELPER_USE_HIDAPI "Enable HIDAPI support" ON)
 option(WINDOWSHELPER_USE_OPENCV "Enable OpenCV-based image recognition" OFF)
-option(WINDOWSHELPER_USE_BSEC "Enable the bundled Bosch BSEC library (64-bit Windows only)" OFF)
+option(WINDOWSHELPER_USE_BSEC "Enable an externally supplied Bosch BSEC library (64-bit Windows only)" OFF)
 option(WINDOWSHELPER_BUILD_EXTERNAL_TESTS "Build tests that require SQLite and Boost" ${WINDOWSHELPER_BUILD_APP})
+option(WINDOWSHELPER_BUILD_FUZZERS "Build libFuzzer targets for network and protocol parsers" OFF)
 option(WINDOWSHELPER_WARNINGS_AS_ERRORS "Treat warnings from WindowsHelper code as errors" OFF)
 option(WINDOWSHELPER_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(WINDOWSHELPER_ENABLE_COVERAGE "Enable coverage instrumentation" OFF)
+
+set(WINDOWSHELPER_BSEC_LIBRARY "" CACHE FILEPATH
+    "Path to the externally supplied 64-bit BSECLibrary64.lib")
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -31,6 +35,19 @@ endif()
 if((WINDOWSHELPER_ENABLE_SANITIZERS OR WINDOWSHELPER_ENABLE_COVERAGE) AND
    NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     message(FATAL_ERROR "Sanitizers and coverage require GCC or Clang")
+endif()
+
+if(WINDOWSHELPER_BUILD_FUZZERS AND
+   (NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR NOT WINDOWSHELPER_ENABLE_SANITIZERS))
+    message(FATAL_ERROR
+        "Fuzzers require Clang and -DWINDOWSHELPER_ENABLE_SANITIZERS=ON")
+endif()
+
+# LLVM's Windows libFuzzer runtime is built against the static release CRT.
+# Keep every target in a Windows fuzz build ABI-compatible with that runtime.
+if(WINDOWSHELPER_BUILD_FUZZERS AND WIN32)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+    add_compile_definitions(_ITERATOR_DEBUG_LEVEL=0)
 endif()
 
 if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS))
@@ -92,11 +109,12 @@ endfunction()
 
 add_subdirectory(libs)
 
-if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP)
+if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
     add_library(windowshelper_protocols STATIC
         src/CanCodecs.cpp
         src/ModbusClient.cpp
         src/SensorDataParser.cpp
+        src/TcpMessageParser.cpp
     )
     target_include_directories(windowshelper_protocols PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_link_libraries(windowshelper_protocols PUBLIC windowshelper_protocol)
@@ -159,6 +177,7 @@ if(BUILD_TESTING)
         tests/SensorDataParserTests.cpp
         tests/Sha256Tests.cpp
         tests/StringEscaperTests.cpp
+        tests/TcpMessageParserTests.cpp
     )
     target_include_directories(WindowsHelperCoreTests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -192,6 +211,16 @@ if(BUILD_TESTING)
         windowshelper_configure_own_target(WindowsHelperExternalTests)
         add_test(NAME WindowsHelper.External COMMAND WindowsHelperExternalTests)
     endif()
+endif()
+
+if(WINDOWSHELPER_BUILD_FUZZERS)
+    foreach(fuzzer IN ITEMS NetworkMessage ProtocolParsers)
+        add_executable(WindowsHelper${fuzzer}Fuzzer "fuzz/${fuzzer}Fuzz.cpp")
+        target_link_libraries(WindowsHelper${fuzzer}Fuzzer PRIVATE WindowsHelper::Protocols)
+        target_compile_options(WindowsHelper${fuzzer}Fuzzer PRIVATE -fsanitize=fuzzer)
+        target_link_options(WindowsHelper${fuzzer}Fuzzer PRIVATE -fsanitize=fuzzer)
+        windowshelper_configure_own_target(WindowsHelper${fuzzer}Fuzzer)
+    endforeach()
 endif()
 
 if(NOT WINDOWSHELPER_BUILD_APP)
@@ -417,8 +446,12 @@ if(WINDOWSHELPER_USE_BSEC)
     if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
         message(FATAL_ERROR "WINDOWSHELPER_USE_BSEC requires a 64-bit Windows build")
     endif()
-    target_link_libraries(windowshelper_gui PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/BSECLibrary64.lib")
-    target_link_libraries(WindowsHelper PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/BSECLibrary64.lib")
+    if(NOT WINDOWSHELPER_BSEC_LIBRARY OR NOT EXISTS "${WINDOWSHELPER_BSEC_LIBRARY}")
+        message(FATAL_ERROR
+            "WINDOWSHELPER_USE_BSEC requires -DWINDOWSHELPER_BSEC_LIBRARY=<path-to-BSECLibrary64.lib>")
+    endif()
+    target_link_libraries(windowshelper_gui PRIVATE "${WINDOWSHELPER_BSEC_LIBRARY}")
+    target_link_libraries(WindowsHelper PRIVATE "${WINDOWSHELPER_BSEC_LIBRARY}")
 endif()
 
 if(WIN32)

@@ -195,6 +195,9 @@
     <ClInclude Include="src\TcpMessageExecutor.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\TcpMessageParser.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\gui\CmdExecutorPanel.hpp">
       <Filter>Header Files\gui</Filter>
     </ClInclude>
@@ -471,6 +474,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\TcpMessageExecutor.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\TcpMessageParser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\gui\CmdExecutorPanel.cpp">

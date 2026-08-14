@@ -40,6 +40,7 @@
     <ProjectGuid>{ade7b13d-6e35-430f-a5d4-84bca4fc4f9d}</ProjectGuid>
     <RootNamespace>WindowsHelper</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+    <WxLibraryVersion Condition="'$(WxLibraryVersion)'==''">33</WxLibraryVersion>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
@@ -186,7 +187,7 @@
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>DebugFastLink</GenerateDebugInformation>
       <AdditionalLibraryDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll;Z:\libs\wxWidgets-3.2.4\lib\vc_lib;Z:\libs\boost\boost_1_83_0\stage\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>wxbase32ud.lib;wxmsw32ud_core.lib;wxmsw32ud_aui.lib;wxmsw32ud_stc.lib;wxmsw32ud_propgrid.lib;ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;PowrProf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>wxbase$(WxLibraryVersion)ud.lib;wxmsw$(WxLibraryVersion)ud_core.lib;wxmsw$(WxLibraryVersion)ud_aui.lib;wxmsw$(WxLibraryVersion)ud_stc.lib;wxmsw$(WxLibraryVersion)ud_propgrid.lib;ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;PowrProf.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <ResourceCompile>
       <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll\mswud;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\wxWidgets-3.2.4\lib\vc_lib;</AdditionalIncludeDirectories>
@@ -217,7 +218,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
       <AdditionalLibraryDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll;Z:\libs\wxWidgets-3.2.4\lib\vc_lib;Z:\libs\boost\boost_1_83_0\stage\lib;C:\hidapi</AdditionalLibraryDirectories>
-      <AdditionalDependencies>wxbase32u.lib;wxmsw32u_core.lib;wxmsw32u_aui.lib;wxmsw32u_stc.lib;wxmsw32u_propgrid.lib;ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;hidapi.lib;PowrProf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>wxbase$(WxLibraryVersion)u.lib;wxmsw$(WxLibraryVersion)u_core.lib;wxmsw$(WxLibraryVersion)u_aui.lib;wxmsw$(WxLibraryVersion)u_stc.lib;wxmsw$(WxLibraryVersion)u_propgrid.lib;ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;hidapi.lib;PowrProf.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <ResourceCompile>
       <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll\mswud;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\wxWidgets-3.2.4\lib\vc_lib;</AdditionalIncludeDirectories>
@@ -248,7 +249,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
       <AdditionalLibraryDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll;Z:\libs\wxWidgets-3.2.4\lib\vc_lib;Z:\libs\boost\boost_1_83_0\stage\lib;C:\hidapi</AdditionalLibraryDirectories>
-      <AdditionalDependencies>wxbase32u.lib;wxmsw32u_core.lib;wxmsw32u_aui.lib;wxmsw32u_stc.lib;wxmsw32u_propgrid.lib;ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;hidapi.lib;PowrProf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>wxbase$(WxLibraryVersion)u.lib;wxmsw$(WxLibraryVersion)u_core.lib;wxmsw$(WxLibraryVersion)u_aui.lib;wxmsw$(WxLibraryVersion)u_stc.lib;wxmsw$(WxLibraryVersion)u_propgrid.lib;ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;hidapi.lib;PowrProf.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <ResourceCompile>
       <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll\mswud;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\wxWidgets-3.2.4\lib\vc_lib;</AdditionalIncludeDirectories>
@@ -279,7 +280,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
       <AdditionalLibraryDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_lib;Z:\libs\boost\boost_1_83_0\stage\lib;C:\hidapi</AdditionalLibraryDirectories>
-      <AdditionalDependencies>wxbase32u.lib;wxmsw32u_core.lib;wxmsw32u_stc.lib;wxmsw32u_aui.lib;wxmsw32u_propgrid.lib;wxtiff.lib;wxjpeg.lib;wxpng.lib;wxzlib.lib;wxregexu.lib;wxexpat.lib;wxscintilla.lib;comctl32.lib;Rpcrt4.lib;ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;hidapi.lib;PowrProf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>wxbase$(WxLibraryVersion)u.lib;wxmsw$(WxLibraryVersion)u_core.lib;wxmsw$(WxLibraryVersion)u_stc.lib;wxmsw$(WxLibraryVersion)u_aui.lib;wxmsw$(WxLibraryVersion)u_propgrid.lib;wxtiff.lib;wxjpeg.lib;wxpng.lib;wxzlib.lib;wxregexu.lib;wxexpat.lib;wxscintilla.lib;comctl32.lib;Rpcrt4.lib;ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;hidapi.lib;PowrProf.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <ResourceCompile>
       <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll\mswud;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\wxWidgets-3.2.4\lib\vc_lib;</AdditionalIncludeDirectories>
@@ -307,7 +308,7 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>DebugFastLink</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(BSEC_LIBRARY_DIR);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;Secur32.lib;PowrProf.lib;BSECLibrary64.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <ResourceCompile>
@@ -339,7 +340,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>wxbase32u.lib;wxmsw32u_core.lib;wxmsw32u_aui.lib;wxmsw32u_stc.lib;wxmsw32u_propgrid.lib;ShlwApi.lib;hidapi.lib;PowrProf.lib;Dbghelp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>wxbase$(WxLibraryVersion)u.lib;wxmsw$(WxLibraryVersion)u_core.lib;wxmsw$(WxLibraryVersion)u_aui.lib;wxmsw$(WxLibraryVersion)u_stc.lib;wxmsw$(WxLibraryVersion)u_propgrid.lib;ShlwApi.lib;hidapi.lib;PowrProf.lib;Dbghelp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_x64_dll;Z:\libs\wxWidgets-3.2.4\lib\vc_x64_lib;Z:\libs\boost\boost_1_83_0\stage\lib;C:\hidapi;C:\opencv\opencv\build\x64\vc15\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <ResourceCompile>
@@ -374,7 +375,7 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalDependencies>ShlwApi.lib;PowrProf.lib;Dbghelp.lib;BSECLibrary64.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>$(BSEC_LIBRARY_DIR);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <ResourceCompile>
       <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_x64_dll\mswu;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\wxWidgets-3.2.4\lib\vc_x64_lib</AdditionalIncludeDirectories>
@@ -519,6 +520,7 @@
     <ClInclude Include="src\StringToCEscaper.hpp" />
     <ClInclude Include="src\targetver.hpp" />
     <ClInclude Include="src\TcpMessageExecutor.hpp" />
+    <ClInclude Include="src\TcpMessageParser.hpp" />
     <ClInclude Include="src\TerminalHotkey.hpp" />
     <ClInclude Include="src\Utils.hpp" />
     <ClInclude Include="src\utils\AsyncSerial.hpp" />
@@ -620,7 +622,9 @@
     <ClCompile Include="src\CanEntryHandler.cpp" />
     <ClCompile Include="src\CanDeviceLawicel.cpp" />
     <ClCompile Include="src\CanDeviceFactory.cpp" />
-    <ClCompile Include="src\automation\CommandTextResolver.cpp" />
+    <ClCompile Include="src\automation\CommandTextResolver.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\CanScriptHandler.cpp" />
     <ClCompile Include="src\CanSerialPort.cpp" />
     <ClCompile Include="src\CanDeviceStm32.cpp" />
@@ -632,7 +636,9 @@
     <ClCompile Include="src\gui\TimeTrackerPanel.cpp" />
     <ClCompile Include="src\MeasurementRepository.cpp" />
     <ClCompile Include="src\ScriptLauncher.cpp" />
-    <ClCompile Include="src\SensorDataParser.cpp" />
+    <ClCompile Include="src\SensorDataParser.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\TimeTracker.cpp" />
     <ClCompile Include="src\WindowsHelper.cpp" />
     <ClCompile Include="src\CustomMacro.cpp" />
@@ -683,8 +689,13 @@
     <ClCompile Include="src\Server.cpp" />
     <ClCompile Include="src\Session.cpp" />
     <ClCompile Include="src\Settings.cpp" />
-    <ClCompile Include="src\StringToCEscaper.cpp" />
+    <ClCompile Include="src\StringToCEscaper.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\TcpMessageExecutor.cpp" />
+    <ClCompile Include="src\TcpMessageParser.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\TerminalHotkey.cpp" />
     <ClCompile Include="src\Utils.cpp" />
     <ClCompile Include="src\utils\AsyncSerial.cpp">

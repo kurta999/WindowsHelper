@@ -81,8 +81,9 @@ public:
 
     DataEntry(uint8_t* data_, size_t data_len, uint8_t* response_data_, size_t response_data_len, DataEntryType type, DataEntrySendType send_type,
         size_t step, uint32_t period, uint32_t response_timeout, std::string& comment) :
-        DataEntryBase(data_, data_len, response_data_, response_data_len), m_sendType(send_type),
-        m_maxSendCount(step), m_type(type), m_period(period), m_responseTimeout(response_timeout), m_comment(comment)
+        DataEntryBase(data_, data_len, response_data_, response_data_len), m_comment(comment),
+        m_maxSendCount(step), m_period(period), m_responseTimeout(response_timeout),
+        m_type(type), m_sendType(send_type)
     {
 
     }

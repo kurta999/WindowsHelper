@@ -17,6 +17,33 @@ that have not moved into a library yet remain in the executable target; new
 code should not add platform or wxWidgets dependencies to the four headless
 libraries.
 
+```mermaid
+flowchart TD
+    app["WindowsHelper executable<br/>composition root"] --> gui["windowshelper_gui<br/>wxWidgets adapters"]
+    app --> protocols["windowshelper_protocols<br/>CAN, ISO-TP, Modbus, TCP, sensors"]
+    app --> persistence["windowshelper_persistence<br/>SQLite repositories"]
+    app --> automation["windowshelper_automation<br/>backup, scripts, macros"]
+    app --> platform["windowshelper_platform<br/>filesystem, process, clock"]
+
+    gui --> protocols
+    gui --> persistence
+    gui --> automation
+    gui --> platform
+
+    ports["src/interface<br/>narrow ports and event sinks"]
+    automation -.-> ports
+    persistence -.-> ports
+    platform -.-> ports
+    gui -.-> ports
+
+    sqlite[("SQLite")]
+    os["Windows / POSIX APIs"]
+    devices["CAN, serial, HID, TCP devices"]
+    persistence --> sqlite
+    platform --> os
+    protocols --> devices
+```
+
 ## Dependency boundaries
 
 The small interfaces in `src/interface` are the stable dependency direction:
@@ -43,15 +70,40 @@ The small interfaces in `src/interface` are the stable dependency direction:
 Tests link the same headless library targets as production. Fakes implement the
 interfaces directly; no test-only conditional compilation is used.
 
-## SOLID status
+## Runtime and concurrency flow
 
-| Principle | Project rule |
-| --- | --- |
-| Single responsibility | Keep protocol, persistence, automation, platform, and GUI work in their respective targets. GUI panels remain a legacy boundary and should delegate new behavior to headless services. |
-| Open/closed | Add implementations behind an existing port. For example, register another `ScriptInterpreter` or implement `IScriptCommandResolver`; do not add file-type branches to `ScriptLaunchService`. |
-| Liskov substitution | Interfaces own virtual destructors and state behavioral contracts. Production adapters and test fakes must be usable by the same service without special cases. |
-| Interface segregation | Depend on the narrowest port. Serial lifecycle, COM configuration, TCP endpoint configuration, clock, filesystem, and event sinks are separate contracts. |
-| Dependency inversion | Domain/application services receive interfaces in constructors. `MyApp` is the composition root that chooses SQLite, system clock, filesystem, process, and script-policy adapters. |
+Workers own I/O and parsing. They publish owning values or typed notifications;
+only the UI thread touches wxWidgets controls.
+
+```mermaid
+sequenceDiagram
+    participant Device as Device adapters
+    participant Worker as I/O worker
+    participant Core as Headless service
+    participant Sink as Typed event sink
+    participant UI as wxWidgets UI thread
+    participant Store as Repository
+
+    Device->>Worker: bytes
+    Worker->>Core: bounded span or string_view
+    Core-->>Worker: decoded owning value
+    Worker->>Store: persistence command
+    Worker->>Sink: typed result
+    Sink->>UI: CallAfter(notification)
+    UI->>UI: mutate controls
+    Note over Worker,UI: Workers never retain widget pointers or mutate controls directly
+```
+
+## Enforced boundary rules
+
+- Headless targets must not include wxWidgets or call `wxGetApp()`.
+- `MyApp::OnInit()` chooses concrete adapters; services receive the narrowest
+  useful interface through construction.
+- Workers transfer owning values or closed notification variants across thread
+  boundaries. GUI mutation is marshalled with `CallAfter`.
+- Wire data is parsed from bounded spans or string views. No parser relies on a
+  trailing NUL or reinterprets byte storage as an integer.
+- New behavior belongs in a headless target first; the GUI remains an adapter.
 
 The remaining `CSingleton`/`wxGetApp()` calls are a legacy compatibility seam
 at the GUI and hardware edge, not the pattern for new business logic. Their
@@ -60,25 +112,31 @@ teardown to prevent service resurrection. Cross-service cycles and worker-to-
 GUI singleton calls are prohibited. Touched GUI components should receive
 owned services from `MyApp`, as `CmdExecutorPanel` now does.
 
-## Pattern map
+## Architecture decisions
 
-| Pattern | Where | Why |
+The reasoning and trade-offs behind the important boundaries are recorded as
+short architecture decision records:
+
+- [ADR-0001: Headless libraries and a composition root](adr/0001-headless-libraries-and-composition-root.md)
+- [ADR-0002: Typed publication from workers to the GUI](adr/0002-typed-worker-to-gui-publication.md)
+- [ADR-0003: Length-bounded byte-oriented parsing](adr/0003-length-bounded-byte-oriented-parsing.md)
+- [ADR-0004: Maintain CMake and native Visual Studio builds](adr/0004-dual-cmake-and-msbuild-support.md)
+
+## Executable evidence
+
+The rules above are backed by tests that link production libraries rather than
+copies of their implementation.
+
+| Invariant | Production code | Regression evidence |
 | --- | --- | --- |
-| Composition Root + Dependency Injection | `MyApp::OnInit()` | Select concrete adapters once and make dependencies/lifetimes explicit. |
-| Ports and Adapters | `src/interface`, `src/platform`, `TimeTrackerStorage` | Keep business rules independent of wxWidgets, Windows APIs, and SQLite. |
-| Strategy | `IScriptCommandResolver` / `ScriptCommandResolver`; `ICanDevice`; backup compressor callback | Vary interpreter, CAN framing, or compression policy without changing the coordinating service. |
-| Strategy registry / Chain of Responsibility | `ICommandTextResolver` / `CommandTextResolver` | Add named command preparation rules without growing `Command` conditionals. |
-| Factory Method | `ICanDeviceFactory` / `CanDeviceFactory` | Keep concrete STM32/Lawicel selection out of the serial transport. |
-| Observer | `ICanSubscriber` / `ICanObserver`, sensor observers, event sinks | Publish device/application events without coupling producers to GUI panels. CAN notifications use a locked snapshot so observers may safely unregister in a callback. |
-| Repository | `MeasurementRepository`, `ITimeTrackerStorage` / `TimeTrackerStorage` | Isolate persistence queries and make application behavior fakeable in tests. |
-| Command | `IKey` implementations in `CustomMacro`, `Command` in `CmdExecutor` | Represent user-configured actions as executable objects. |
-| Typed Event Queue | `AppNotification`, `MyFrame::PostNotification` | Transfer worker results to the UI without positional `any` payloads or runtime casts. |
-| Value Object | `Measurement`, `LogicalSize`, `CanData`, `BackupSummary` | Move complete, GUI-free state across component boundaries with value semantics. |
-| RAII | `unique_ptr`, `jthread`, SQLite `Statement` | Give resources deterministic ownership and cleanup. |
-
-Patterns are used only at variation or ownership boundaries; introducing an
-interface with a single fixed implementation and no testing/platform need is
-not a project goal.
+| TCP input never requires or writes a trailing NUL, including a full 1024-byte read | [`TcpMessageParser`](../src/TcpMessageParser.cpp), [`Session`](../src/Session.cpp) | [`TcpMessageParserTests`](../tests/TcpMessageParserTests.cpp), [`NetworkMessageFuzz`](../fuzz/NetworkMessageFuzz.cpp) |
+| CAN stream decoders recover from noise and keep internal buffers bounded | [`CanCodecs`](../src/CanCodecs.cpp) | [`CanCodecTests`](../tests/CanCodecTests.cpp), [`ProtocolParsersFuzz`](../fuzz/ProtocolParsersFuzz.cpp) |
+| ISO-TP handles segmentation, flow control, sequence errors, and timeouts | [`isotp`](../libs/isotp/isotp.c) | [`IsoTpTests`](../tests/IsoTpTests.cpp), [`ProtocolParsersFuzz`](../fuzz/ProtocolParsersFuzz.cpp) |
+| Modbus validates CRC, slave/function identity, exception frames, and response sizes | [`ModbusClient`](../src/ModbusClient.cpp) | [`ModbusClientTests`](../tests/ModbusClientTests.cpp), [`ProtocolParsersFuzz`](../fuzz/ProtocolParsersFuzz.cpp) |
+| Sensor broadcasts are parsed from explicit lengths | [`SensorDataParser`](../src/SensorDataParser.cpp) | [`SensorDataParserTests`](../tests/SensorDataParserTests.cpp), [`ProtocolParsersFuzz`](../fuzz/ProtocolParsersFuzz.cpp) |
+| Observers may detach during a callback without invalidating iteration | [`ICanSubscriber`](../src/interface/ICanSubscriber.hpp) | [`ObserverTests`](../tests/ObserverTests.cpp) |
+| Script launching depends on injected policy, filesystem, and process ports | [`ScriptLaunchService`](../src/automation/ScriptLaunchService.cpp) | [`ScriptLaunchServiceTests`](../tests/ScriptLaunchServiceTests.cpp) |
+| Time-tracker behavior is independent of its SQLite adapter | [`TimeTrackerStorage`](../src/TimeTrackerStorage.cpp) | [`TimeTrackerStorageTests`](../tests/TimeTrackerStorageTests.cpp) |
 
 ## Resolved design violations
 
