@@ -42,6 +42,7 @@ namespace std
 #include "gui/TrayIcon.hpp"
 #include "gui/MainPanel.hpp"
 #include "gui/MainFrame.hpp"
+#include "gui/SettingsDialog.hpp"
 #include "gui/ModbusMasterPanel.hpp"
 #include "gui/CmdExecutorPanel.hpp"
 #include "gui/DidPanel.hpp"

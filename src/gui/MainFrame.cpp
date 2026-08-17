@@ -1,5 +1,7 @@
 #include "pch.hpp"
 
+#include "SettingsDialog.hpp"
+
 MyFrame::~MyFrame()
 {
 	if(auto* sensors = Sensors::TryGet(); sensors != nullptr && main_panel != nullptr)
@@ -28,6 +30,8 @@ EVT_MENU(ID_CanSaveMapping, MyFrame::OnCanSaveMapping)
 EVT_MENU(ID_CmdExecutorSave, MyFrame::OnSaveCmdExecutor)
 EVT_MENU(ID_BsecSaveCache, MyFrame::OnSaveBsecCache)
 EVT_MENU(ID_SaveEverything, MyFrame::OnSaveEverything)
+EVT_MENU(ID_EditSettings, MyFrame::OnEditSettings)
+EVT_MENU(ID_ReloadSettings, MyFrame::OnReloadSettings)
 EVT_SIZE(MyFrame::OnSize)
 EVT_CLOSE(MyFrame::OnClose)
 //EVT_CHAR_HOOK(MyFrame::OnKeyDown)
@@ -262,6 +266,25 @@ void MyFrame::OnSaveEverything(wxCommandEvent& event)
 	frame->PostNotification(SimpleNotification{SimpleNotificationKind::EverythingSaved});
 }
 
+void MyFrame::OnEditSettings(wxCommandEvent& WXUNUSED(event))
+{
+	SettingsDialog dialog(this);
+	if(!dialog.IsReady() || dialog.ShowModal() != wxID_OK)
+		return;
+
+	Settings::Get()->LoadFile();
+	SetCurrentPage(Settings::Get()->default_page);
+	PostNotification(SimpleNotification{SimpleNotificationKind::SettingsSaved});
+}
+
+void MyFrame::OnReloadSettings(wxCommandEvent& WXUNUSED(event))
+{
+	Settings::Get()->LoadFile();
+	SetCurrentPage(Settings::Get()->default_page);
+	SetStatusText("Settings reloaded from settings.ini");
+	LOG(LogLevel::Normal, "Settings reloaded from settings.ini");
+}
+
 void MyFrame::On10msTimer(wxTimerEvent& event)
 {
 	HandleAlwaysOnNumlock();
@@ -454,12 +477,16 @@ MyFrame::MyFrame(const wxString& title)
 	menuCan->Append(ID_CmdExecutorSave, "&Save CMDs", "Save commands from CMD Executor")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	menuCan->Append(ID_BsecSaveCache, "&Save BSEC", "Save BSEC Cache")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	menuCan->Append(ID_SaveEverything, "&Save everything", "Save everything (CAN, CmdExecutor, Settings, etc)")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
+	wxMenu* menuSettings = new wxMenu;
+	menuSettings->Append(ID_EditSettings, "&Edit settings...\tCtrl-,", "Edit values from settings.ini")->SetBitmap(wxArtProvider::GetBitmap(wxART_HELP_SETTINGS, wxART_OTHER, FromDIP(wxSize(16, 16))));
+	menuSettings->Append(ID_ReloadSettings, "&Reload from settings.ini", "Discard runtime setting changes and reload settings.ini")->SetBitmap(wxArtProvider::GetBitmap(wxART_REDO, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	wxMenu* menuHelp = new wxMenu;
 	menuHelp->Append(ID_About, "&About", "Read license")->SetBitmap(wxArtProvider::GetBitmap(wxART_HELP_PAGE, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	menuHelp->Append(ID_Help, "&Read help\tCtrl-H", "Read description about this program")->SetBitmap(wxArtProvider::GetBitmap(wxART_HELP, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	wxMenuBar* menuBar = new wxMenuBar;
 	menuBar->Append(menuFile, "&File");
 	menuBar->Append(menuCan, "&Edit");
+	menuBar->Append(menuSettings, "&Settings");
 	menuBar->Append(menuHelp, "&Help");
 	SetMenuBar(menuBar);
 

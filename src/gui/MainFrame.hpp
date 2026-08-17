@@ -77,6 +77,8 @@ private:
 	void OnSaveCmdExecutor(wxCommandEvent& event);
 	void OnSaveBsecCache(wxCommandEvent& event);
 	void OnSaveEverything(wxCommandEvent& event);
+	void OnEditSettings(wxCommandEvent& event);
+	void OnReloadSettings(wxCommandEvent& event);
 	void OnClose(wxCloseEvent& event);
 	void OnSize(wxSizeEvent& event);
 	void OnKeyDown(wxKeyEvent& event);

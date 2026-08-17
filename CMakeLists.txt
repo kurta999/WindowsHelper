@@ -125,6 +125,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
         src/automation/ScriptCommandResolver.cpp
         src/automation/ScriptLaunchService.cpp
         src/DirectoryBackupCore.cpp
+        src/SettingsIniDocument.cpp
         src/StringToCEscaper.cpp
         src/TimeTrackerLogic.cpp
     )
@@ -176,6 +177,7 @@ if(BUILD_TESTING)
         tests/IsoTpTests.cpp
         tests/MeasurementTests.cpp
         tests/SensorDataParserTests.cpp
+        tests/SettingsIniDocumentTests.cpp
         tests/Sha256Tests.cpp
         tests/StringEscaperTests.cpp
         tests/TcpMessageParserTests.cpp
@@ -366,6 +368,7 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/MainFrame.cpp
     src/gui/MainPanel.cpp
     src/gui/ModbusMasterPanel.cpp
+    src/gui/SettingsDialog.cpp
     src/gui/TimeTrackerPanel.cpp
     src/gui/TrayIcon.cpp
 )

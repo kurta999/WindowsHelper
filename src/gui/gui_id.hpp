@@ -25,6 +25,8 @@ enum
 	ID_CmdExecutorSave,
 	ID_BsecSaveCache,
 	ID_SaveEverything,
+	ID_EditSettings,
+	ID_ReloadSettings,
 	ID_AppBindListMain,
 	ID_MacroDetails,
 	ID_BackupPanel,

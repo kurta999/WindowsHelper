@@ -85,6 +85,7 @@
     <PlatformToolset>v145</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
+    <VCToolsVersion>14.51.36231</VCToolsVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release_Bsec|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
@@ -478,6 +479,7 @@
     <ClInclude Include="src\gui\LogPanel.hpp" />
     <ClInclude Include="src\gui\MainPanel.hpp" />
     <ClInclude Include="src\gui\MainFrame.hpp" />
+    <ClInclude Include="src\gui\SettingsDialog.hpp" />
     <ClInclude Include="src\gui\ModbusMasterPanel.hpp" />
     <ClInclude Include="src\gui\pch.hpp" />
     <ClInclude Include="src\gui\TrayIcon.hpp" />
@@ -526,6 +528,7 @@
     <ClInclude Include="src\Server.hpp" />
     <ClInclude Include="src\Session.hpp" />
     <ClInclude Include="src\Settings.hpp" />
+    <ClInclude Include="src\SettingsIniDocument.hpp" />
     <ClInclude Include="src\StringToCEscaper.hpp" />
     <ClInclude Include="src\targetver.hpp" />
     <ClInclude Include="src\TcpMessageExecutor.hpp" />
@@ -672,6 +675,7 @@
     <ClCompile Include="src\gui\LogPanel.cpp" />
     <ClCompile Include="src\gui\MainPanel.cpp" />
     <ClCompile Include="src\gui\MainFrame.cpp" />
+    <ClCompile Include="src\gui\SettingsDialog.cpp" />
     <ClCompile Include="src\gui\ModbusMasterPanel.cpp" />
     <ClCompile Include="src\gui\TrayIcon.cpp" />
     <ClCompile Include="src\IdlePowerSaver.cpp" />
@@ -698,6 +702,9 @@
     <ClCompile Include="src\Server.cpp" />
     <ClCompile Include="src\Session.cpp" />
     <ClCompile Include="src\Settings.cpp" />
+    <ClCompile Include="src\SettingsIniDocument.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\StringToCEscaper.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>

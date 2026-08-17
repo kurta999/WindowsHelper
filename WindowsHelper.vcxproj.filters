@@ -66,6 +66,9 @@
     <ClInclude Include="src\gui\MainFrame.hpp">
       <Filter>Header Files\gui</Filter>
     </ClInclude>
+    <ClInclude Include="src\gui\SettingsDialog.hpp">
+      <Filter>Header Files\gui</Filter>
+    </ClInclude>
     <ClInclude Include="src\gui\MainPanel.hpp">
       <Filter>Header Files\gui</Filter>
     </ClInclude>
@@ -112,6 +115,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\Settings.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\SettingsIniDocument.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\targetver.hpp">
@@ -386,6 +392,9 @@
     <ClCompile Include="src\gui\MainFrame.cpp">
       <Filter>Source Files\gui</Filter>
     </ClCompile>
+    <ClCompile Include="src\gui\SettingsDialog.cpp">
+      <Filter>Source Files\gui</Filter>
+    </ClCompile>
     <ClCompile Include="src\gui\MainPanel.cpp">
       <Filter>Source Files\gui</Filter>
     </ClCompile>
@@ -426,6 +435,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\Settings.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\SettingsIniDocument.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\pch.cpp">

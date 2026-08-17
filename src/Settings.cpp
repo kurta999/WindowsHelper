@@ -482,8 +482,12 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     out << "\n";
     out << "[ModbusMaster]\n";
     out << "Enable = " << modbus_handler->IsEnabled() << "\n";
+    out << "ConnectionType = " << (modbus_handler->GetSerial().IsTcp() ? "TCP" : "RTU") << "\n";
+    out << "TcpIp = " << modbus_handler->GetSerial().GetTcpIp() << "\n";
+    out << "TcpPort = " << modbus_handler->GetSerial().GetTcpPort() << "\n";
     out << "COM = " << modbus_handler->GetSerial().GetComPort() << " # Com port for Modbus Master UART where data is received/sent from/to Modbus\n";
     out << "PollingRate = " << modbus_handler->GetPollingRate() << "\n";
+    out << "ResponseTimeout = " << modbus_handler->GetSerial().m_ResponseTimeout << "\n";
     out << "DefaultModbusConfig = " << modbus_handler->GetDefaultConfigName() << "\n";
     out << "AutoSend = " << modbus_handler->IsAutoSend() << "\n";
     out << "AutoRecord = " << modbus_handler->IsAutoRecord() << "\n";
