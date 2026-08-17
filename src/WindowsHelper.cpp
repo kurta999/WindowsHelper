@@ -29,7 +29,9 @@ bool MyApp::OnInit()
     did_handler = std::make_unique<DidHandler>(did_xml_loader, did_xml_chace_loader, can_entry.get());
     modbus_handler = std::make_unique<ModbusEntryHandler>(modbus_entry_loader, this);
     alarm_entry = std::make_unique<AlarmEntryHandler>(alarm_entry_loader);
-    time_tracker = std::make_unique<TimeTracker>(std::make_unique<TimeTrackerStorage>("time_db.db"));
+    time_tracker = std::make_unique<TimeTracker>(
+        std::make_unique<TimeTrackerStorage>("time_db.db"),
+        [](const std::string& error) { LOG(LogLevel::Error, "{}", error); });
     script_launcher = std::make_unique<ScriptLauncher>(
         command_runner, file_system, script_command_resolver);
 

@@ -52,9 +52,9 @@ TimeTrackerStorage::TimeTrackerStorage(const std::filesystem::path& database_pat
         return;
     }
 
-    // end == 0 represents the currently-running entry. Deliberately do not
-    // constrain end >= start: the existing UI persists invalid/incomplete rows
-    // so it can flag and repair them later.
+    // Deliberately do not constrain end >= start: legacy/incomplete rows and
+    // temporarily invalid GUI edits must remain loadable so the UI can flag and
+    // repair them later.
     if(!Execute("CREATE TABLE IF NOT EXISTS time_table("
                 "id INTEGER PRIMARY KEY,"
                 "start INTEGER NOT NULL,"

@@ -15,4 +15,9 @@ struct Interval
 // Returns one flag per input interval. End points that merely touch are not
 // overlaps; invalid/zero-duration intervals are ignored.
 [[nodiscard]] std::vector<bool> DetectOverlaps(std::span<const Interval> intervals);
+
+// The GUI ticks many times per second. This gate ensures that persistence and
+// grid rebuilds happen at most once for each newly completed minute.
+[[nodiscard]] bool ShouldPersistElapsedMinute(
+    std::int64_t elapsed_seconds, std::int64_t last_persisted_minute);
 }

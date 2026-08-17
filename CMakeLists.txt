@@ -150,6 +150,7 @@ endif()
 
 if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS))
     add_library(windowshelper_persistence STATIC
+        src/TimeTracker.cpp
         src/TimeTrackerStorage.cpp
     )
     target_include_directories(windowshelper_persistence PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -200,6 +201,7 @@ if(BUILD_TESTING)
 
         add_executable(WindowsHelperExternalTests
             tests/ModbusJsonPersistenceTests.cpp
+            tests/TimeTrackerTests.cpp
             tests/TimeTrackerStorageTests.cpp
             tests/XmlConfigurationTests.cpp
             src/XmlConfigurations.cpp
@@ -342,7 +344,6 @@ set(WINDOWSHELPER_SOURCES
     src/Settings.cpp
     src/TcpMessageExecutor.cpp
     src/TerminalHotkey.cpp
-    src/TimeTracker.cpp
     src/Utils.cpp
     src/WindowsHelper.cpp
     src/WorkingDays.cpp

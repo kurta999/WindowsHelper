@@ -31,4 +31,11 @@ std::vector<bool> DetectOverlaps(std::span<const Interval> intervals)
     }
     return overlaps;
 }
+
+bool ShouldPersistElapsedMinute(std::int64_t elapsed_seconds, std::int64_t last_persisted_minute)
+{
+    if(elapsed_seconds < 0)
+        return false;
+    return elapsed_seconds / 60 > last_persisted_minute;
+}
 }

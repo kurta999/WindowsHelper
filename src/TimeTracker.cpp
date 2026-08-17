@@ -1,4 +1,12 @@
 #include "pch.hpp"
+#include "TimeTracker.hpp"
+
+#include <algorithm>
+#include <set>
+#include <utility>
+
+#include <boost/date_time/gregorian/gregorian.hpp>
+#include <boost/date_time/posix_time/posix_time.hpp>
 
 namespace {
     constexpr int64_t      SecondsPerDay = 86400;
@@ -11,8 +19,9 @@ namespace {
     }
 }
 
-TimeTracker::TimeTracker(std::unique_ptr<ITimeTrackerStorage> storage) :
-    m_storage(std::move(storage))
+TimeTracker::TimeTracker(std::unique_ptr<ITimeTrackerStorage> storage, ErrorHandler error_handler) :
+    m_storage(std::move(storage)),
+    m_error_handler(std::move(error_handler))
 {}
 
 void TimeTracker::Init()
@@ -20,7 +29,7 @@ void TimeTracker::Init()
     if(!m_storage || !m_storage->IsOpen())
     {
         const std::string error = m_storage ? m_storage->LastError() : "storage dependency is missing";
-        LOG(LogLevel::Critical, "Failed to open the time tracker database: {}", error);
+        ReportError("Failed to open the time tracker database: " + error);
         return;
     }
 
@@ -44,7 +53,13 @@ void TimeTracker::LoadEntries(int year, int month)
 
 void TimeTracker::LoadEntriesForOneMonth(int year, int month)
 {
-    boost::gregorian::date first_day(year, month, 1);
+    if(year < 1400 || year > 9999 || month < 1 || month > 12)
+    {
+        ReportError("Failed to load time entries: invalid year or month");
+        return;
+    }
+    boost::gregorian::date first_day(
+        static_cast<unsigned short>(year), static_cast<unsigned short>(month), 1);
     boost::gregorian::date last_day = first_day.end_of_month();
 
     boost::posix_time::ptime epoch(boost::gregorian::date(1970, 1, 1));
@@ -53,7 +68,7 @@ void TimeTracker::LoadEntriesForOneMonth(int year, int month)
 
     if(!m_storage || !m_storage->IsOpen())
     {
-        LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
+        ReportError("Failed to load time entries: storage is not open");
         return;
     }
     for(const auto& row : m_storage->LoadRange(first_timestamp, last_timestamp))
@@ -76,7 +91,13 @@ void TimeTracker::UpdateEntries()
 
 void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
 {
-    boost::gregorian::date date(year, month, 1);
+    if(year < 1400 || year > 9999 || month < 1 || month > 12)
+    {
+        ReportError("Failed to serialize time entries: invalid year or month");
+        return;
+    }
+    boost::gregorian::date date(
+        static_cast<unsigned short>(year), static_cast<unsigned short>(month), 1);
     boost::posix_time::ptime month_start(date);
     int offset = CalculateMapDateOffset(month_start);
     auto it = m_Entries.find(offset);
@@ -155,16 +176,16 @@ TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_ti
 {
     if(!m_storage || !m_storage->IsOpen())
     {
-        LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
+        ReportError("Failed to add time entry: storage is not open");
         return nullptr;
     }
 
     if (sqlid == 0)
     {
-        const auto inserted_id = m_storage->Insert(secondsSinceEpoch(start), 0, comment);
+        const auto inserted_id = m_storage->Insert(secondsSinceEpoch(start), secondsSinceEpoch(end), comment);
         if(!inserted_id)
         {
-            LOG(LogLevel::Error, "Failed to insert time entry: {}", m_storage->LastError());
+            ReportError("Failed to insert time entry: " + m_storage->LastError());
             return nullptr;
         }
         m_LastId = *inserted_id;
@@ -174,7 +195,6 @@ TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_ti
     std::unique_ptr<TimeEntry> entry = std::make_unique<TimeEntry>(start, end, comment, sqlid);
 
     int map_key = CalculateMapDateOffset(start);
-    DBG("Adding entry with map key: %d\n", map_key);
     auto [it, inserted] = m_Entries.try_emplace(map_key, std::make_unique<MonthlyTimeEntry>());
 
     it->second->entries.push_back(std::move(entry));
@@ -182,60 +202,151 @@ TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_ti
     return ret;
 }
 
-void TimeTracker::EditEntry(TimeEntry* entry, boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment)
+TimeEntry* TimeTracker::FindEntry(int sql_id)
 {
-	if (entry == nullptr)
-		return;
-	if(!m_storage || !m_storage->IsOpen())
-	{
-		LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
-		return;
-	}
-	if(!m_storage->Update(entry->sql_id, secondsSinceEpoch(start), secondsSinceEpoch(end), comment))
+    for(auto& [map_key, month] : m_Entries)
     {
-        LOG(LogLevel::Error, "Failed to edit time entry: {}", m_storage->LastError());
-        return;
+        (void)map_key;
+        for(auto& entry : month->entries)
+        {
+            if(entry->sql_id == sql_id)
+                return entry.get();
+        }
     }
-	entry->start = start;
-	entry->end = end;
-	entry->desc = comment;
+    return nullptr;
 }
 
-void TimeTracker::SaveEntry(TimeEntry* entry)
+const TimeEntry* TimeTracker::FindEntry(int sql_id) const
 {
-	if (entry == nullptr)
-		return;
-	if(!m_storage || !m_storage->IsOpen())
-	{
-		LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
-		return;
-	}
-    if(!m_storage->Update(entry->sql_id, secondsSinceEpoch(entry->start), secondsSinceEpoch(entry->end), entry->desc))
-        LOG(LogLevel::Error, "Failed to save time entry: {}", m_storage->LastError());
+    for(const auto& [map_key, month] : m_Entries)
+    {
+        (void)map_key;
+        for(const auto& entry : month->entries)
+        {
+            if(entry->sql_id == sql_id)
+                return entry.get();
+        }
+    }
+    return nullptr;
 }
 
-void TimeTracker::RemoveEntry(TimeEntry* entry)
+bool TimeTracker::EditEntry(int sql_id, boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment)
 {
-	if (entry == nullptr)
-		return;
-	if(!m_storage || !m_storage->IsOpen())
-	{
-		LOG(LogLevel::Critical, "Failed to open the database for time tracker!");
-		return;
-	}
-	if(!m_storage->Remove(entry->sql_id))
+    TimeEntry* entry = FindEntry(sql_id);
+    if(!entry)
     {
-        LOG(LogLevel::Error, "Failed to remove time entry: {}", m_storage->LastError());
-        return;
+        ReportError("Failed to edit time entry: entry is no longer available");
+        return false;
     }
-	int map_key = CalculateMapDateOffset(entry->start);
-	auto it = m_Entries.find(map_key);
-	if (it != m_Entries.end())
-	{
-		auto& entries = it->second->entries;
-		entries.erase(std::remove_if(entries.begin(), entries.end(),
-			[entry](const std::unique_ptr<TimeEntry>& e) { return e.get() == entry; }), entries.end());
-	}
+    if(!m_storage || !m_storage->IsOpen())
+    {
+        ReportError("Failed to edit time entry: storage is not open");
+        return false;
+    }
+    if(!m_storage->Update(sql_id, secondsSinceEpoch(start), secondsSinceEpoch(end), comment))
+    {
+        ReportError("Failed to edit time entry: " + m_storage->LastError());
+        return false;
+    }
+
+    entry->start = start;
+    entry->end = end;
+    entry->desc = comment;
+    if(!MoveEntryToMonth(sql_id, CalculateMapDateOffset(start)))
+    {
+        ReportError("Failed to edit time entry: entry ownership was lost");
+        return false;
+    }
+    return true;
+}
+
+bool TimeTracker::SaveEntry(int sql_id)
+{
+    const TimeEntry* entry = FindEntry(sql_id);
+    if(!entry)
+    {
+        ReportError("Failed to save time entry: entry is no longer available");
+        return false;
+    }
+    if(!m_storage || !m_storage->IsOpen())
+    {
+        ReportError("Failed to save time entry: storage is not open");
+        return false;
+    }
+    if(!m_storage->Update(sql_id, secondsSinceEpoch(entry->start), secondsSinceEpoch(entry->end), entry->desc))
+    {
+        ReportError("Failed to save time entry: " + m_storage->LastError());
+        return false;
+    }
+    return true;
+}
+
+bool TimeTracker::RemoveEntry(int sql_id)
+{
+    if(!FindEntry(sql_id))
+    {
+        ReportError("Failed to remove time entry: entry is no longer available");
+        return false;
+    }
+    if(!m_storage || !m_storage->IsOpen())
+    {
+        ReportError("Failed to remove time entry: storage is not open");
+        return false;
+    }
+    if(!m_storage->Remove(sql_id))
+    {
+        ReportError("Failed to remove time entry: " + m_storage->LastError());
+        return false;
+    }
+
+    for(auto month = m_Entries.begin(); month != m_Entries.end(); ++month)
+    {
+        auto& entries = month->second->entries;
+        const auto entry = std::ranges::find(entries, sql_id, &TimeEntry::sql_id);
+        if(entry == entries.end())
+            continue;
+
+        entries.erase(entry);
+        if(entries.empty())
+            m_Entries.erase(month);
+        return true;
+    }
+
+    ReportError("Failed to remove time entry: entry ownership was lost");
+    return false;
+}
+
+bool TimeTracker::MoveEntryToMonth(int sql_id, int new_map_key)
+{
+    for(auto month = m_Entries.begin(); month != m_Entries.end(); ++month)
+    {
+        auto& entries = month->second->entries;
+        const auto entry = std::ranges::find(entries, sql_id, &TimeEntry::sql_id);
+        if(entry == entries.end())
+            continue;
+        if(month->first == new_map_key)
+            return true;
+
+        auto moved_entry = std::move(*entry);
+        entries.erase(entry);
+        const bool remove_old_month = entries.empty();
+
+        auto [destination, inserted] = m_Entries.try_emplace(
+            new_map_key, std::make_unique<MonthlyTimeEntry>());
+        (void)inserted;
+        destination->second->entries.push_back(std::move(moved_entry));
+        if(remove_old_month)
+            m_Entries.erase(month);
+        return true;
+    }
+    return false;
+}
+
+void TimeTracker::ReportError(std::string message)
+{
+    m_last_error = std::move(message);
+    if(m_error_handler)
+        m_error_handler(m_last_error);
 }
 
 int TimeTracker::CalculateMapDateOffset(const boost::posix_time::ptime& start)

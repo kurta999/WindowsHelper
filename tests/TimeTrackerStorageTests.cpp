@@ -85,6 +85,17 @@ TEST_CASE(TimeTrackerOverlapDetectionHandlesNestedAndInvalidEntries)
     EXPECT_FALSE(overlap[4]);
 }
 
+TEST_CASE(TimeTrackerMinutePersistenceGateOnlyFiresOncePerMinute)
+{
+    EXPECT_FALSE(time_tracker_logic::ShouldPersistElapsedMinute(0, 0));
+    EXPECT_FALSE(time_tracker_logic::ShouldPersistElapsedMinute(59, 0));
+    EXPECT_TRUE(time_tracker_logic::ShouldPersistElapsedMinute(60, 0));
+    EXPECT_FALSE(time_tracker_logic::ShouldPersistElapsedMinute(61, 1));
+    EXPECT_FALSE(time_tracker_logic::ShouldPersistElapsedMinute(119, 1));
+    EXPECT_TRUE(time_tracker_logic::ShouldPersistElapsedMinute(120, 1));
+    EXPECT_FALSE(time_tracker_logic::ShouldPersistElapsedMinute(-1, 0));
+}
+
 TEST_CASE(TimeTrackerHandlesMidnightMonthLeapYearAndDstInstants)
 {
     TimeTrackerStorage storage(":memory:");
