@@ -35,12 +35,15 @@ private:
     // !\brief Timepoint for last update
     std::chrono::steady_clock::time_point last_update;
 
-    // !\brief Future for executing async crypto price reading
-    std::future<void> m_api_future;
-
     std::atomic<float> eth_buy;
     std::atomic<float> eth_sell;
     std::atomic<float> btc_buy;
     std::atomic<float> btc_sell;
     std::atomic<bool>  is_pending{ false };
+
+    /* Declared last on purpose. Members are destroyed in reverse order and this
+       future's destructor blocks until the read finishes, so everything the
+       read touches has to outlive it. */
+    // !\brief Future for executing async crypto price reading
+    std::future<void> m_api_future;
 };

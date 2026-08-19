@@ -653,6 +653,8 @@
     <ClCompile Include="src\automation\ScriptCommandResolver.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\automation\ScriptLaunchService.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\CanCodecs.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\MacroKeyFrame.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClInclude Include="src\MacroKeyFrame.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClCompile Include="src\DirectoryBackupCore.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\ModbusClient.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\StandardFileSystem.cpp"><Filter>Source Files</Filter></ClCompile>

@@ -29,7 +29,7 @@ void BackupPanel::OnItemContextMenu(wxTreeListEvent& evt)
 
 			DirectoryBackup::Get()->AddEntry(BackupEntry(L"C:\\folder_non_exists",
 				std::vector<std::filesystem::path>{L"C:\\backup"},
-				std::vector<std::wstring>({ L".gitignore", L".txt" }), 2, false, 0, 1));
+				std::vector<std::string>({ ".gitignore", ".txt" }), 2, false, 0, 1));
 
 			UpdateMainTree();
 			break;
@@ -110,7 +110,7 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 			wxString str;
 			for(auto& i : entry->ignore_list)
 			{
-				str += i + L"\n";
+				str += i + "\n";
 			}
 			if(!str.empty() && str[str.length() - 1] == '\n')
 				str.erase(str.length() - 1, str.length());
@@ -118,8 +118,8 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 			int ret_code = d.ShowModal();
 			if(ret_code == wxID_OK)  /* OK */
 			{ 
-				std::wstring result = d.GetValue().ToStdWstring();
-				std::vector<std::wstring> new_ignore_list;
+				std::string result = d.GetValue().ToStdString();
+				std::vector<std::string> new_ignore_list;
 				boost::split(new_ignore_list, result, boost::is_any_of("\n"));
 
 				entry->ignore_list = std::move(new_ignore_list);
@@ -136,8 +136,8 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 			{
 				try
 				{
-					int max_backups = utils::stoi<int>(d.GetValue().ToStdString());
-					entry->max_backups = max_backups;
+					entry->max_backups = BackupEntry::ClampMaxBackups(
+						utils::stoi<long long>(d.GetValue().ToStdString()));
 					DirectoryBackup::Get()->UpdateEntry(id, std::move(*entry));
 					UpdateMainTree();
 				}
@@ -216,7 +216,7 @@ void BackupPanel::UpdateMainTree()
 		wxString str_ignore;
 		for(const auto& ignored : i.ignore_list)
 		{
-			str_ignore += ignored + L" ";
+			str_ignore += ignored + " ";
 			if(str_ignore.length() > 80)
 				break;
 		}

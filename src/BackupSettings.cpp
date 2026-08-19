@@ -25,7 +25,7 @@ template <typename Range, typename Project>
 void AddEntry(DirectoryBackup& backups, const RawEntry& raw)
 {
     backups.LoadEntry(raw.from, raw.to, raw.ignore,
-        utils::stoi<int>(raw.max_backups),
+        BackupEntry::ClampMaxBackups(utils::stoi<long long>(raw.max_backups)),
         utils::stob(raw.compress),
         utils::stob(raw.calculate_hash),
         utils::stoi<size_t>(raw.buffer_size));
@@ -37,8 +37,7 @@ RawEntry Format(const BackupEntry& entry)
     raw.from = entry.from.generic_string();
     raw.to = Join(entry.to, [](const std::filesystem::path& path) { return path.generic_string(); });
 
-    const auto ignore = Join(entry.ignore_list, [](const std::wstring& rule) { return rule; });
-    utils::WStringToMBString(ignore, raw.ignore);
+    raw.ignore = Join(entry.ignore_list, [](const std::string& rule) { return rule; });
 
     raw.max_backups = std::to_string(entry.max_backups);
     raw.compress = entry.m_Compress ? "1" : "0";

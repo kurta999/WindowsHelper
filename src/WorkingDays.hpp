@@ -25,13 +25,6 @@ public:
     int m_HolidaysAustria;
     std::string m_HolidaysStrAustria;
 
-private:
-    bool IsWeekend(boost::gregorian::day_iterator dit);
-    boost::gregorian::date CalculateEaster(int year);
-    std::set<boost::gregorian::date> GetSlovakHolidays(int year);
-    std::set<boost::gregorian::date> GetHungarianHolidays(int year);
-    std::set<boost::gregorian::date> GetAustrianHolidays(int year);
-    std::map<std::string, std::string> GetHolidayDescriptions(const std::set<boost::gregorian::date>& holidays);
-    bool IsSlovakHoliday(const boost::gregorian::date& d, const std::set<boost::gregorian::date>& holidays);
-    void CountWorkingDaysForCountry(const boost::gregorian::date& start_date, const boost::gregorian::date& end_date, const std::set<boost::gregorian::date>& holidays, int& working_days, int& holidays_count, std::string& holidays_str);
+    /* The date arithmetic lives in working_days (WorkingDaysCalendar.hpp),
+       where it can be tested without waiting for the right day of the year. */
 };

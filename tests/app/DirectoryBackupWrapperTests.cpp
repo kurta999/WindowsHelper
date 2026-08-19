@@ -99,7 +99,7 @@ private:
 
 // !\brief The directories a backup entry a test builds refers to.
 [[nodiscard]] BackupEntry MakeEntry(std::filesystem::path from,
-    std::vector<std::filesystem::path> to, std::vector<std::wstring> ignore = {},
+    std::vector<std::filesystem::path> to, std::vector<std::string> ignore = {},
     int max_backups = 0, bool calculate_hash = false)
 {
     return BackupEntry(std::move(from), std::move(to), std::move(ignore), max_backups,
@@ -189,8 +189,8 @@ TEST_F(DirectoryBackupTest, OneSettingsLineBecomesOneEntryWithEveryDestinationAn
     EXPECT_EQ(entries[0].to[0], first);
     EXPECT_EQ(entries[0].to[1], second);
     ASSERT_EQ(entries[0].ignore_list.size(), 3u);
-    EXPECT_EQ(entries[0].ignore_list[0], L".git");
-    EXPECT_EQ(entries[0].ignore_list[2], L"Debug");
+    EXPECT_EQ(entries[0].ignore_list[0], ".git");
+    EXPECT_EQ(entries[0].ignore_list[2], "Debug");
     EXPECT_EQ(entries[0].max_backups, 5);
     EXPECT_TRUE(entries[0].calculate_hash);
     EXPECT_FALSE(entries[0].m_Compress);
@@ -207,8 +207,8 @@ TEST_F(DirectoryBackupTest, RepeatedSeparatorsInASettingsLineDoNotProduceEmptyEn
     const auto entries = backup->GetEntries();
     ASSERT_EQ(entries.size(), 1u);
     ASSERT_EQ(entries[0].ignore_list.size(), 2u) << "the empty piece between the separators is dropped";
-    EXPECT_EQ(entries[0].ignore_list[0], L"a");
-    EXPECT_EQ(entries[0].ignore_list[1], L"b");
+    EXPECT_EQ(entries[0].ignore_list[0], "a");
+    EXPECT_EQ(entries[0].ignore_list[1], "b");
 }
 
 /* --- The settings file <-> entry mapping --- */
@@ -307,6 +307,49 @@ TEST_F(DirectoryBackupTest, ANumericBackupSettingThatIsNotANumberStopsTheLoad)
     raw = MakeRawEntry(temp.Sub("source"), temp.Sub("first"), temp.Sub("second"));
     raw.max_backups = "";
     EXPECT_THROW(backup_settings::AddEntry(*backup, raw), std::runtime_error);
+}
+
+TEST_F(DirectoryBackupTest, ABackupLimitIsFoldedIntoTheRangeThatMeansSomething)
+{
+    // At or below zero is the documented "unlimited", stored as zero so the
+    // meaning does not depend on which negative number was typed.
+    auto raw = MakeRawEntry(temp.Sub("source"), temp.Sub("first"), temp.Sub("second"));
+    raw.max_backups = "-4";
+    backup_settings::AddEntry(*backup, raw);
+    ASSERT_EQ(backup->GetEntries().size(), 1u);
+    EXPECT_EQ(backup->GetEntries()[0].max_backups, 0);
+
+    backup->Clear();
+    raw.max_backups = "999999999999";  /* would not even fit in an int */
+    backup_settings::AddEntry(*backup, raw);
+    ASSERT_EQ(backup->GetEntries().size(), 1u);
+    EXPECT_EQ(backup->GetEntries()[0].max_backups, BackupEntry::max_backups_limit);
+
+    backup->Clear();
+    raw.max_backups = "7";
+    backup_settings::AddEntry(*backup, raw);
+    EXPECT_EQ(backup->GetEntries()[0].max_backups, 7) << "a sensible limit is left alone";
+}
+
+TEST_F(DirectoryBackupTest, IgnoreRulesSurviveNonAsciiCharacters)
+{
+    // The rules used to be converted to wide strings and back through a path,
+    // which did not round-trip for anything outside ASCII.
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    WriteFile(source / "keep.txt", "keep");
+    WriteFile(source / "arvizturo" / "note.txt", "drop");
+
+    backup->LoadEntry(source.generic_string(), destination.generic_string(),
+        "arvizturo|Debug", 0, false, false, 1);
+
+    const auto entries = backup->GetEntries();
+    ASSERT_EQ(entries.size(), 1u);
+    ASSERT_EQ(entries[0].ignore_list.size(), 2u);
+    EXPECT_EQ(entries[0].ignore_list[0], "arvizturo");
+
+    // And what goes back to the settings file is what came out of it.
+    EXPECT_EQ(backup_settings::Format(entries[0]).ignore, "arvizturo|Debug");
 }
 
 /* --- The entry registry --- */
@@ -447,7 +490,7 @@ TEST_F(DirectoryBackupTest, IgnoredPathsAreLeftOutOfTheCopy)
     WriteFile(source / ".git" / "config", "not wanted");
     WriteFile(source / "build" / "output.o", "not wanted either");
 
-    const auto id = backup->AddEntry(MakeEntry(source, { destination }, { L".git", L"build" }));
+    const auto id = backup->AddEntry(MakeEntry(source, { destination }, { ".git", "build" }));
     ASSERT_TRUE(RunBackup(static_cast<int>(id)));
 
     const auto produced = BackupsIn(destination);
@@ -622,7 +665,7 @@ TEST_F(DirectoryBackupTest, TheSummaryCountsWhatReachedTheDestination)
     WriteFile(source / "nested" / "also-kept.txt", "678");
     WriteFile(source / "build" / "ignored.o", std::string(4096, 'x'));
 
-    const auto id = backup->AddEntry(MakeEntry(source, { destination }, { L"build" }));
+    const auto id = backup->AddEntry(MakeEntry(source, { destination }, { "build" }));
     ASSERT_TRUE(RunBackup(static_cast<int>(id)));
 
     EXPECT_TRUE(sink.Last().success);

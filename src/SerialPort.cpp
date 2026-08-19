@@ -63,11 +63,11 @@ void SerialPort::OnDataReceived(const char* data, unsigned int len)
         if(IsUsingVmOrWsl())
             utils::SendTcpBlocking(remote_tcp_ip, remote_tcp_port, data, len);
         else
-            CustomMacro::Get()->ProcessReceivedData(data, len);
+            CustomMacro::Get()->ProcessReceivedData(std::string_view(data, len));
     }
     else
     {
-        CustomMacro::Get()->ProcessReceivedData(data, len);
+        CustomMacro::Get()->ProcessReceivedData(std::string_view(data, len));
     }
 }
 

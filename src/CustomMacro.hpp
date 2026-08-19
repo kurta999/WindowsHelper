@@ -32,22 +32,10 @@ typedef struct tagPOINT
 } POINT, * PPOINT, *NPPOINT, * LPPOINT;
 #endif
 
-#pragma pack(push, 1)
-typedef struct
-{
-    uint8_t state;
-    uint8_t lctrl;
-    uint8_t lshift;
-    uint8_t lalt;
-    uint8_t lgui;
-    uint8_t rctrl;
-    uint8_t rshift;
-    uint8_t ralt;
-    uint8_t rgui;
-    uint8_t keys[6];
-    uint16_t crc;
-} KeyData_t;
-#pragma pack(pop)
+/* The keypad frame layout used to live here as a packed struct the received
+   bytes were reinterpreted as. It is decoded field by field in
+   macro_key_frame instead, which does not depend on the host's byte order and
+   can be tested and fuzzed without the GUI. */
 
 enum MacroTypes : uint8_t
 {
@@ -316,7 +304,7 @@ public:
 
     void ParseMacroKeys(size_t id, const std::string& key_code, std::string& str, std::unique_ptr<MacroAppProfile>& c, MacroFlags flags);
     void SimulateKeypress(const std::string& key, bool directly_execute_alarm = false);
-    void ProcessReceivedData(const char* data, unsigned int len);
+    void ProcessReceivedData(std::string_view data);
 
     std::vector<std::unique_ptr<MacroAppProfile>>& GetMacros() { return macros; }
     uint16_t GetKeyScanCode(const std::string& str);

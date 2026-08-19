@@ -114,6 +114,7 @@ add_subdirectory(libs)
 if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
     add_library(windowshelper_protocols STATIC
         src/CanCodecs.cpp
+        src/MacroKeyFrame.cpp
         src/ModbusClient.cpp
         src/SensorDataParser.cpp
         src/TcpMessageParser.cpp
@@ -181,6 +182,7 @@ if(BUILD_TESTING)
         tests/ScriptLaunchServiceTests.cpp
         tests/SingletonTests.cpp
         tests/IsoTpTests.cpp
+        tests/MacroKeyFrameTests.cpp
         tests/MeasurementTests.cpp
         tests/SensorDataParserTests.cpp
         tests/SettingsIniDocumentTests.cpp
@@ -211,7 +213,9 @@ if(BUILD_TESTING)
         find_package(GTest CONFIG REQUIRED)
 
         add_executable(WindowsHelperExternalTests
+            src/WorkingDaysCalendar.cpp
             tests/ModbusJsonPersistenceTests.cpp
+            tests/WorkingDaysCalendarTests.cpp
             tests/TimeTrackerTests.cpp
             tests/TimeTrackerStorageTests.cpp
         )
@@ -265,7 +269,7 @@ if(BUILD_TESTING)
 endif()
 
 if(WINDOWSHELPER_BUILD_FUZZERS)
-    foreach(fuzzer IN ITEMS NetworkMessage ProtocolParsers)
+    foreach(fuzzer IN ITEMS MacroKeyFrame NetworkMessage ProtocolParsers)
         add_executable(WindowsHelper${fuzzer}Fuzzer "fuzz/${fuzzer}Fuzz.cpp")
         target_link_libraries(WindowsHelper${fuzzer}Fuzzer PRIVATE WindowsHelper::Protocols)
         target_compile_options(WindowsHelper${fuzzer}Fuzzer PRIVATE -fsanitize=fuzzer)
@@ -366,6 +370,7 @@ set(WINDOWSHELPER_SOURCES
     src/TerminalHotkey.cpp
     src/Utils.cpp
     src/WindowsHelper.cpp
+    src/WorkingDaysCalendar.cpp
     src/WorkingDays.cpp
     src/utils/AsyncSerial.cpp
 )

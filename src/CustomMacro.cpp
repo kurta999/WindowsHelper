@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "MacroKeyFrame.hpp"
 
 // --- MouseButtonAction base ---
 
@@ -538,87 +539,92 @@ void CustomMacro::SimulateKeypress(const std::string& key, bool directly_execute
     pressed_keys.clear();
 }
 
-void CustomMacro::ProcessReceivedData(const char* data, unsigned int len)
+void CustomMacro::ProcessReceivedData(std::string_view data)
 {
-    if(!strncmp(data, "MEAS_DATA", 9))
-    {
-        Sensors::Get()->HandleAndForwardIncomingMeasurements(data, len, "SERIAL");
-        return;
-    }
-
-    if(len != sizeof(KeyData_t))
-    {
-        LOG(LogLevel::Verbose, "Data received with invalid length! ({}), expected: {}", len, sizeof(KeyData_t));
+    /* Everything here is bounded by data.size(): these bytes come off a serial
+       port, so the length is whatever the read delivered. The buffer behind
+       them is reused between frames, and reading past the frame used to pick up
+       the tail of the previous one. See ADR-0003. */
+    const auto log_buffer = [&data] {
         std::string hex;
-        utils::ConvertHexBufferToString(data, len, hex);
+        utils::ConvertHexBufferToString(data.data(), data.size(), hex);
         LOG(LogLevel::Verbose, "Full Data buffer: {}", hex);
+    };
+
+    if(macro_key_frame::IsMeasurementFrame(data))
+    {
+        Sensors::Get()->HandleAndForwardIncomingMeasurements(data.data(), data.size(), "SERIAL");
         return;
     }
 
-    const KeyData_t* k = reinterpret_cast<const KeyData_t*>(data);
-    uint16_t crc = utils::crc16_modbus(const_cast<char*>(data), len - sizeof(KeyData_t::crc));
-    if(!strncmp(data, "reset", 5) && crc == 0x6bd8) /* in case of sudden STM32 reset */
+    const auto parsed = macro_key_frame::Parse(data);
+    if(parsed.error == macro_key_frame::ParseError::WrongLength)
+    {
+        LOG(LogLevel::Verbose, "Data received with invalid length! ({}), expected: {}",
+            data.size(), macro_key_frame::frame_size);
+        log_buffer();
+        return;
+    }
+
+    if(macro_key_frame::IsResetFrame(data)) /* in case of sudden STM32 reset */
     {
         LOG(LogLevel::Verbose, "Reset received");
         pressed_keys.clear();
     }
 
-    if(k->crc == crc)
+    if(parsed.error == macro_key_frame::ParseError::Crc)
     {
-        static constexpr std::array<char, 14> all_released{};
-        if(!memcmp(&data[1], all_released.data(), all_released.size()))
-        {
-            pressed_keys.clear();
-        }
-        else
+        LOG(LogLevel::Verbose, "CRC mismatch, received {:X} != {:X}",
+            parsed.received_crc, parsed.computed_crc);
+        log_buffer();
+        return;
+    }
+
+    const auto& k = parsed.frame;
+    if(macro_key_frame::IsAllReleased(k))
+    {
+        pressed_keys.clear();
+        return;
+    }
+
+    if(!pressed_keys.empty() && pressed_keys[pressed_keys.length() - 1] != '+')
+        pressed_keys += '+';
+
+    if(advanced_key_binding)
+    {
+        /* stop when only modifier keys are pressed */
+        if(std::ranges::all_of(k.keys, [](std::uint8_t key) { return key == 0; }))
+            return;
+    }
+
+    if(k.lshift)
+        pressed_keys += "LSHIFT";
+    else if(k.lalt)
+        pressed_keys += "LALT";
+    else if(k.lgui)
+        pressed_keys += "LGUI";
+    else if(k.lctrl)
+        pressed_keys += "LCTRL";
+    if(k.rshift)
+        pressed_keys += "RSHIFT";
+    else if(k.ralt)
+        pressed_keys += "RALT";
+    else if(k.rgui)
+        pressed_keys += "RGUI";
+    else if(k.rctrl)
+        pressed_keys += "RCTRL";
+
+    for(int i = 0; i != 1; i++) // TODO: k.keys.size()
+    {   /* only 1 addon key supported for now — still allows 700+ macros per application */
+        auto key_str = hid_scan_codes.find(k.keys[i]);
+        if(key_str != hid_scan_codes.end())
         {
             if(!pressed_keys.empty() && pressed_keys[pressed_keys.length() - 1] != '+')
                 pressed_keys += '+';
-
-            if(advanced_key_binding)
-            {
-                static constexpr std::array<char, 6> no_keys{};
-                if(!memcmp(k->keys, no_keys.data(), no_keys.size()))  /* stop when only modifier keys are pressed */
-                    return;
-            }
-
-            if(k->lshift)
-                pressed_keys += "LSHIFT";
-            else if(k->lalt)
-                pressed_keys += "LALT";
-            else if(k->lgui)
-                pressed_keys += "LGUI";
-            else if(k->lctrl)
-                pressed_keys += "LCTRL";
-            if(k->rshift)
-                pressed_keys += "RSHIFT";
-            else if(k->ralt)
-                pressed_keys += "RALT";
-            else if(k->rgui)
-                pressed_keys += "RGUI";
-            else if(k->rctrl)
-                pressed_keys += "RCTRL";
-
-            for(int i = 0; i != 1; i++) // TODO: sizeof(k->keys) / sizeof(k->keys[0])
-            {   /* only 1 addon key supported for now — still allows 700+ macros per application */
-                auto key_str = hid_scan_codes.find(k->keys[i]);
-                if(key_str != hid_scan_codes.end())
-                {
-                    if(!pressed_keys.empty() && pressed_keys[pressed_keys.length() - 1] != '+')
-                        pressed_keys += '+';
-                    pressed_keys += key_str->second;
-                }
-            }
-            ExecuteKeypresses();
+            pressed_keys += key_str->second;
         }
     }
-    else
-    {
-        LOG(LogLevel::Verbose, "CRC mismatch, received {:X} != {:X}", k->crc, crc);
-        std::string hex;
-        utils::ConvertHexBufferToString(data, len, hex);
-        LOG(LogLevel::Verbose, "Full Data buffer: {}", hex);
-    }
+    ExecuteKeypresses();
 }
 
 uint16_t CustomMacro::GetKeyScanCode(const std::string& str)

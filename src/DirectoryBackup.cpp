@@ -1,9 +1,16 @@
 #include "pch.hpp"
 #include "DirectoryBackupCore.hpp"
 
-BackupEntry::BackupEntry(std::filesystem::path&& from_, std::vector<std::filesystem::path>&& to_, std::vector<std::wstring>&& ignore_list_, int max_backups_,
+int BackupEntry::ClampMaxBackups(long long configured)
+{
+	if(configured <= 0)
+		return 0;  /* unlimited */
+	return static_cast<int>(std::min<long long>(configured, max_backups_limit));
+}
+
+BackupEntry::BackupEntry(std::filesystem::path&& from_, std::vector<std::filesystem::path>&& to_, std::vector<std::string>&& ignore_list_, int max_backups_,
 	bool compress_, bool calculate_hash_, size_t hash_buf_size_) :
-	from(std::move(from_)), to(std::move(to_)), ignore_list(std::move(ignore_list_)), max_backups(max_backups_),
+	from(std::move(from_)), to(std::move(to_)), ignore_list(std::move(ignore_list_)), max_backups(ClampMaxBackups(max_backups_)),
 	calculate_hash(calculate_hash_), m_Compress(compress_), hash_buf_size(hash_buf_size_)
 {
 	if(!IsValid())
@@ -38,10 +45,8 @@ void DirectoryBackup::LoadEntry(const std::string& from, const std::string& to, 
 	std::vector<std::filesystem::path> to_path;
 	boost::split(to_path, to, [](char input) { return input == '|'; }, boost::algorithm::token_compress_on);
 
-	std::wstring ignore_w;
-	utils::MBStringToWString(ignore, ignore_w);
-	std::vector<std::wstring> ignore_list;
-	boost::split(ignore_list, ignore_w, [](wchar_t input) { return input == L'|'; }, boost::algorithm::token_compress_on);
+	std::vector<std::string> ignore_list;
+	boost::split(ignore_list, ignore, [](char input) { return input == '|'; }, boost::algorithm::token_compress_on);
 
 	AddEntry(BackupEntry(std::move(from_path), std::move(to_path), std::move(ignore_list),
 		max_backups, compress_, calculate_hash, buffer_size));
@@ -215,10 +220,9 @@ void DirectoryBackup::DoBackup(const BackupEntry& backup)
 	m_IsCancelled = false;
 	BackupRotation(backup);
 
-	std::vector<std::string> ignore_rules;
-	ignore_rules.reserve(backup.ignore_list.size());
-	for(const auto& rule : backup.ignore_list)
-		ignore_rules.push_back(std::filesystem::path(rule).generic_string());
+	/* Copied rather than referenced: the entry is a local copy of the caller's,
+	   but the options outlive this frame's use of it. */
+	const std::vector<std::string> ignore_rules = backup.ignore_list;
 
 	/* The source is deliberately not measured up front any more: the copy
 	   reports what it actually wrote, which is the only figure that stays true

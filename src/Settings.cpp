@@ -183,8 +183,28 @@ void Settings::LoadFile()
         return reader.Required(section, key);
     };
 
+
+    /* Each group below is attempted on its own. One value that cannot be read
+       used to stop the whole load, so a typo in an early section silently left
+       every later feature at its defaults. */
+    const auto load_group = [&](const char* section, auto&& body)
+    {
+        try
+        {
+            body();
+        }
+        catch(const std::exception& e)
+        {
+            LOG(LogLevel::Critical,
+                "Failed to load {} from settings file '{}': {}. [{}] keeps its defaults; the rest of the file is still read.",
+                reader.Context(), settings_path.generic_string(), e.what(), section);
+            used_pages.log = 1;
+        }
+    };
+
     try
     {
+        load_group("Macro_Config", [&] {
         {
             auto opt_section = pt.get_child_optional("Macro_Config");
             if(opt_section)
@@ -195,7 +215,9 @@ void Settings::LoadFile()
                 utils::ini::ReadValueIfexists(opt_section, "ScriptLauncherKey", wxGetApp().script_launcher->launcher_key);
             }
         }
+        });
 
+        load_group("Keys_Global", [&] {
         CustomMacro::Get()->macros.clear();
         std::unique_ptr<MacroAppProfile> p = std::make_unique<MacroAppProfile>();
         auto& global_child = reader.RequiredSection("Keys_Global");
@@ -207,7 +229,9 @@ void Settings::LoadFile()
         }
         p->app_name = "Global";
         CustomMacro::Get()->macros.push_back(std::move(p));
+        });
 
+        load_group("Keys_Macro", [&] {
         /* load per-application macros */
         size_t counter = 1;
         size_t cnt = 0;
@@ -230,20 +254,28 @@ void Settings::LoadFile()
             counter++;
             CustomMacro::Get()->macros.push_back(std::move(p2));
         }
+        });
 
+        load_group("COM_Backend", [&] {
         SerialPort::Get()->SetEnabled(utils::stob(read_setting("COM_Backend", "Enable")));
         SerialPort::Get()->SetComPort(utils::stoi<uint16_t>(read_setting("COM_Backend", "COM")));
         SerialPort::Get()->SetForwardToTcp(utils::stob(read_setting("COM_Backend", "ForwardViaTcp")));
         SerialPort::Get()->SetRemoteTcpIp(read_setting("COM_Backend", "RemoteTcpIp"));
         SerialPort::Get()->SetRemoteTcpPort(utils::stoi<uint16_t>(read_setting("COM_Backend", "RemoteTcpPort")));
+        });
 
+        load_group("COM_TcpBackend", [&] {
         SerialTcpBackend::Get()->is_enabled = utils::stob(read_setting("COM_TcpBackend", "Enable"));
         SerialTcpBackend::Get()->bind_ip = read_setting("COM_TcpBackend", "ListeningIp");
         SerialTcpBackend::Get()->tcp_port = utils::stoi<uint16_t>(read_setting("COM_TcpBackend", "ListeningPort"));
+        });
 
+        load_group("Sensors", [&] {
         Server::Get()->SetEnabled(utils::stob(read_setting("Sensors", "Enable")));
         Server::Get()->SetPort(utils::stoi<uint16_t>(read_setting("Sensors", "TCP_Port")));
+        });
 
+        load_group("Sensors", [&] {
         {
             /* Optional so existing settings.ini files keep working. When it is
                absent the server stays on loopback, which is the safe default. */
@@ -258,7 +290,9 @@ void Settings::LoadFile()
         Sensors::Get()->SetIntegrationTime(utils::stoi<uint16_t>(read_setting("Sensors", "IntegrationTime")));
         Server::Get()->SetForwardIpAddress(read_setting("Sensors", "MeasurementForward"));
         Server::Get()->SetForwardIpAddress2(read_setting("Sensors", "MeasurementForward2"));
+        });
 
+        load_group("CANSender", [&] {
         std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
         CanSerialPort::Get()->SetEnabled(utils::stob(read_setting("CANSender", "Enable")));
         CanSerialPort::Get()->SetComPort(utils::stoi<uint16_t>(read_setting("CANSender", "COM")));
@@ -271,7 +305,9 @@ void Settings::LoadFile()
         can_handler->default_tx_list = read_setting("CANSender", "DefaultTxList");
         can_handler->default_rx_list = read_setting("CANSender", "DefaultRxList");
         can_handler->default_mapping = read_setting("CANSender", "DefaultMapping");
+        });
 
+        load_group("ModbusMaster", [&] {
         std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
         modbus_handler->SetEnabled(utils::stob(read_setting("ModbusMaster", "Enable")));
         modbus_handler->GetSerial().SetTcp(read_setting("ModbusMaster", "ConnectionType") == "TCP");
@@ -288,7 +324,9 @@ void Settings::LoadFile()
         if(const auto modbus_settings = pt.get_child_optional("ModbusMaster"))
             if(const auto device = modbus_settings->get_optional<std::string>("Device"))
                 wxGetApp().modbus_entry_loader.SelectDevice(*device);
+        });
 
+        load_group("App", [&] {
         minimize_on_exit = utils::stob(read_setting("App", "MinimizeOnExit"));
         minimize_on_startup = utils::stob(read_setting("App", "MinimizeOnStartup"));
         Logger::Get()->SetLogLevelAsString(read_setting("App", "DefaultLogLevel"));
@@ -316,21 +354,29 @@ void Settings::LoadFile()
             throw std::runtime_error("SharedDriveLetter must contain at least one character");
         shared_drive_letter = shared_drive[0];
         crypto_price_update = utils::stoi<uint16_t>(read_setting("App", "CryptoPriceUpdate"));
+        });
 
+        load_group("CorsairHid", [&] {
         CorsairHid::Get()->SetEnabled(utils::stob(read_setting("CorsairHid", "Enable")));
         CorsairHid::Get()->SetDebouncingInterval(utils::stoi<uint16_t>(read_setting("CorsairHid", "DebouncingInterval")));
+        });
 
+        load_group("Screenshot", [&] {
         PrintScreenSaver::Get()->screenshot_key = read_setting("Screenshot", "ScreenshotKey");
         PrintScreenSaver::Get()->timestamp_format = read_setting("Screenshot", "ScreenshotDateFormat");
         PrintScreenSaver::Get()->screenshot_path = read_setting("Screenshot", "ScreenshotPath");
         PathSeparator::Get()->replace_key = read_setting("PathSeparator", "ReplacePathSeparatorKey");
+        });
 
+        load_group("App", [&] {
         std::error_code ec;
         if(!std::filesystem::exists(PrintScreenSaver::Get()->screenshot_path))
             std::filesystem::create_directory(PrintScreenSaver::Get()->screenshot_path, ec);
         if(ec)
             LOG(LogLevel::Error, "Error with create_directory ({}): {}", PrintScreenSaver::Get()->screenshot_path.generic_string(), ec.message());
+        });
 
+        load_group("AntiLock", [&] {
         if (pt.get_child_optional("AntiLock"))
         {
             AntiLock::Get()->is_enabled = utils::stob(read_setting("AntiLock", "Enable"));
@@ -341,20 +387,28 @@ void Settings::LoadFile()
             AntiLock::Get()->LoadExclusions(read_setting("AntiLock", "Exclusions"));
             AntiLock::Get()->binded_wifi = read_setting("AntiLock", "BindToWifi");
         }
+        });
 
+        load_group("TerminalHotkey", [&] {
         TerminalHotkey::Get()->is_enabled = utils::stob(read_setting("TerminalHotkey", "Enable"));
         const std::string& key = read_setting("TerminalHotkey", "Key");
         TerminalHotkey::Get()->SetKey(key);
         TerminalHotkey::Get()->type = static_cast<TerminalType>(utils::stoi<uint8_t>(read_setting("TerminalHotkey", "Type")));
+        });
 
+        load_group("IdlePowerSaver", [&] {
         IdlePowerSaver::Get()->is_enabled = utils::stob(read_setting("IdlePowerSaver", "Enable"));
         IdlePowerSaver::Get()->timeout = utils::stoi<uint32_t>(read_setting("IdlePowerSaver", "Timeout"));
         IdlePowerSaver::Get()->reduced_power_percent = utils::stoi<uint8_t>(read_setting("IdlePowerSaver", "ReducedPowerPercent"));
         IdlePowerSaver::Get()->min_load_threshold = utils::stoi<uint8_t>(read_setting("IdlePowerSaver", "MinLoadThreshold"));
         IdlePowerSaver::Get()->max_load_threshold = utils::stoi<uint8_t>(read_setting("IdlePowerSaver", "MaxLoadThreshold"));
+        });
 
+        load_group("BackupSettings", [&] {
         DirectoryBackup::Get()->SetBackupTimeFormat(read_setting("BackupSettings", "BackupFileFormat"));
+        });
 
+        load_group("Backup", [&] {
         /* load backup configs */
         DirectoryBackup::Get()->Clear();
         size_t backup_counter = 1;
@@ -374,23 +428,30 @@ void Settings::LoadFile()
             backup_settings::AddEntry(*DirectoryBackup::Get(), raw);
             backup_counter++;
         }
+        });
 
+        load_group("Graph", [&] {
         uint32_t val1 = utils::stoi<decltype(val1)>(read_setting("Graph", "Graph1HoursBack"));
         DatabaseLogic::Get()->SetGraphHours(0, val1);
         uint32_t val2 = utils::stoi<decltype(val1)>(read_setting("Graph", "Graph2HoursBack"));
         DatabaseLogic::Get()->SetGraphHours(1, val2);
+        });
 
+        load_group("TimeTracker", [&] {
         std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
         time_tracker->SetHourlyRate(utils::stoi<int>(read_setting("TimeTracker", "HourlyRate")));
         time_tracker->SetToggleKey(read_setting("TimeTracker", "WorktimeCounterKey"));
+        });
 
+        load_group("App", [&] {
         const std::string& pages_str = read_setting("App", "UsedPages");
         used_pages = ParseUsedPagesFromString(pages_str);
+        });
     }
     catch(const std::exception& e)
     {
         LOG(LogLevel::Critical,
-            "Failed to load {} from settings file '{}': {}. Loading stopped; later settings retain their defaults.",
+            "Failed to load {} from settings file '{}': {}. Loading stopped.",
             reader.Context(), settings_path.generic_string(), e.what());
     }
     catch(...)

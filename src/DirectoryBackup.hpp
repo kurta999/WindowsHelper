@@ -14,11 +14,20 @@
 class BackupEntry
 {
 public:
-    BackupEntry(std::filesystem::path&& from_, std::vector<std::filesystem::path>&& to_, std::vector<std::wstring>&& ignore_list_, int max_backups_,
+    BackupEntry(std::filesystem::path&& from_, std::vector<std::filesystem::path>&& to_, std::vector<std::string>&& ignore_list_, int max_backups_,
         bool compress, bool calculate_hash_, size_t hash_buf_size_);
 
     // !\brief Is constructed backup entry valid?
     bool IsValid() const;
+
+    // !\brief The largest limit an entry may carry.
+    // Rotation walks the destination once per backup, so an absurd limit is a
+    // typo rather than an intention.
+    static constexpr int max_backups_limit = 10000;
+
+    // !\brief Fold a configured limit into the accepted range.
+    // Anything at or below zero means unlimited and is stored as zero.
+    [[nodiscard]] static int ClampMaxBackups(long long configured);
 
     // !\brief Backup source path
     std::filesystem::path from;
@@ -26,10 +35,12 @@ public:
     // !\brief Backup destination path vector (for multiple destinations)
     std::vector<std::filesystem::path> to;
 
-    // !\brief Ignored file list
-    std::vector<std::wstring> ignore_list;
+    // !\brief Ignored file list. Narrow, because that is what the copy matches
+    // against - converting to wide and back lost non-ASCII rules on the way.
+    std::vector<std::string> ignore_list;
 
-    // !\brief max backups for backup rotation in destination folder
+    // !\brief max backups for backup rotation in destination folder.
+    // Zero means unlimited; see BackupEntry::ClampMaxBackups.
     int max_backups;
 
     // !\brief Calculate hash for backups (hash of destination folder)

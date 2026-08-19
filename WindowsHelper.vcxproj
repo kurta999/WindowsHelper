@@ -545,6 +545,7 @@
     <ClInclude Include="src\utils\AsyncSerial.hpp" />
     <ClInclude Include="src\utils\CSingleton.hpp" />
     <ClInclude Include="src\WorkingDays.hpp" />
+    <ClInclude Include="src\WorkingDaysCalendar.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="libs\bitfield\8byte.c">
@@ -733,6 +734,7 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Static Release|x64'">NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\WorkingDays.cpp" />
+    <ClCompile Include="src\WorkingDaysCalendar.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="WindowsHelper.rc" />
@@ -741,6 +743,7 @@
     <ClInclude Include="src\automation\ScriptCommandResolver.hpp" />
     <ClInclude Include="src\automation\ScriptLaunchService.hpp" />
     <ClInclude Include="src\CanCodecs.hpp" />
+    <ClInclude Include="src\MacroKeyFrame.hpp" />
     <ClInclude Include="src\CanModels.hpp" />
     <ClInclude Include="src\CanXmlLoaders.hpp" />
     <ClInclude Include="src\DirectoryBackupCore.hpp" />
@@ -773,6 +776,9 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\automation\ScriptLaunchService.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\MacroKeyFrame.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\CanCodecs.cpp">
