@@ -221,39 +221,39 @@ if(BUILD_TESTING)
         windowshelper_configure_own_target(WindowsHelperExternalTests)
         add_test(NAME WindowsHelper.External COMMAND WindowsHelperExternalTests)
 
-        add_executable(WindowsHelperPglModbusTests
+        add_executable(WindowsHelperModbusTests
             src/utils/AsyncSerial.cpp
-            tests/pgl/AsyncSerialTcpTests.cpp
-            tests/pgl/PendingModbusRowUpdatesTests.cpp
-            tests/pgl/SerialPortConnectionStatusTests.cpp
-            tests/pgl/ModbusConditionalColorsTests.cpp
-            tests/pgl/ModbusCustomCommandTests.cpp
-            tests/pgl/ModbusJsonPersistenceTests.cpp
-            tests/pgl/ModbusProtocolTests.cpp
-            tests/pgl/ModbusRegisterEditorTests.cpp
-            tests/pgl/ModbusRegisterGroupingTests.cpp
-            tests/pgl/ModbusRegisterValueCodecTests.cpp
-            tests/pgl/TestMain.cpp
+            tests/AsyncSerialTcpTests.cpp
+            tests/GTestMain.cpp
+            tests/ModbusConditionalColorsTests.cpp
+            tests/ModbusCustomCommandTests.cpp
+            tests/ModbusJsonDeviceFileTests.cpp
+            tests/ModbusProtocolTests.cpp
+            tests/ModbusRegisterEditorTests.cpp
+            tests/ModbusRegisterGroupingTests.cpp
+            tests/ModbusRegisterValueCodecTests.cpp
+            tests/PendingModbusRowUpdatesTests.cpp
+            tests/SerialPortConnectionStatusTests.cpp
         )
-        target_include_directories(WindowsHelperPglModbusTests PRIVATE
+        target_include_directories(WindowsHelperModbusTests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
         )
-        target_compile_definitions(WindowsHelperPglModbusTests PRIVATE
+        target_compile_definitions(WindowsHelperModbusTests PRIVATE
             UNIT_TESTS
             $<$<PLATFORM_ID:Windows>:_WIN32_WINNT=0x0601>
         )
-        target_link_libraries(WindowsHelperPglModbusTests PRIVATE
+        target_link_libraries(WindowsHelperModbusTests PRIVATE
             GTest::gtest
             Boost::headers
         )
         if(TARGET Boost::system)
-            target_link_libraries(WindowsHelperPglModbusTests PRIVATE Boost::system)
+            target_link_libraries(WindowsHelperModbusTests PRIVATE Boost::system)
         endif()
         if(WIN32)
-            target_link_libraries(WindowsHelperPglModbusTests PRIVATE Ws2_32)
+            target_link_libraries(WindowsHelperModbusTests PRIVATE Ws2_32)
         endif()
-        windowshelper_configure_own_target(WindowsHelperPglModbusTests)
-        add_test(NAME WindowsHelper.PglModbus COMMAND WindowsHelperPglModbusTests)
+        windowshelper_configure_own_target(WindowsHelperModbusTests)
+        add_test(NAME WindowsHelper.Modbus COMMAND WindowsHelperModbusTests)
     endif()
 endif()
 
@@ -528,3 +528,75 @@ if(WIN32)
 endif()
 
 install(TARGETS WindowsHelper RUNTIME DESTINATION bin)
+
+# End-to-end tests.
+#
+# These drive the production transports over a real loopback socket, so they
+# compile the same sources the application does. Those sources include the
+# wxWidgets precompiled header, which is why the target only exists in an
+# application build. Logger.cpp is replaced by a headless stand-in so no wxApp
+# instance is needed.
+if(BUILD_TESTING)
+    find_package(GTest CONFIG REQUIRED)
+
+    add_executable(WindowsHelperE2ETests
+        tests/e2e/E2ETestMain.cpp
+        tests/e2e/CanTransportE2ETests.cpp
+        tests/e2e/DidReaderE2ETests.cpp
+        tests/e2e/IsoTpUdsE2ETests.cpp
+        tests/e2e/ModbusE2ETests.cpp
+        tests/e2e/support/CanBusSimulator.cpp
+        tests/e2e/support/E2ESupport.cpp
+        tests/e2e/support/HeadlessLogger.cpp
+        tests/e2e/support/ModbusSlaveSimulator.cpp
+        tests/e2e/support/SerialWireLink.cpp
+        tests/e2e/support/UdsEcuSimulator.cpp
+        src/CanDeviceFactory.cpp
+        src/CanDeviceLawicel.cpp
+        src/CanDeviceStm32.cpp
+        src/CanEntryHandler.cpp
+        src/CanSerialPort.cpp
+        src/CanXmlLoaders.cpp
+        src/DidHandler.cpp
+        src/ModbusMasterSerialPort.cpp
+        src/SerialPortBase.cpp
+        src/Utils.cpp
+        src/utils/AsyncSerial.cpp
+    )
+    target_precompile_headers(WindowsHelperE2ETests PRIVATE src/pch.hpp)
+    target_include_directories(WindowsHelperE2ETests PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/libs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e"
+        "${WINDOWSHELPER_GENERATED_DIR}"
+    )
+    target_compile_definitions(WindowsHelperE2ETests PRIVATE
+        WINDOWSHELPER_CMAKE_BUILD
+        $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601>
+        $<$<BOOL:${WINDOWSHELPER_USE_HIDAPI}>:USE_HIDAPI>
+        $<$<BOOL:${WINDOWSHELPER_USE_OPENCV}>:USE_OPENCV>
+        $<$<BOOL:${WINDOWSHELPER_USE_BSEC}>:USE_BSEC>
+    )
+    target_link_libraries(WindowsHelperE2ETests PRIVATE
+        GTest::gtest
+        ${WINDOWSHELPER_APP_LIBRARIES}
+    )
+    if(WIN32)
+        target_link_libraries(WindowsHelperE2ETests PRIVATE
+            Dbghelp
+            PowrProf
+            Shlwapi
+            Urlmon
+            Wlanapi
+            Wtsapi32
+        )
+    endif()
+    windowshelper_configure_own_target(WindowsHelperE2ETests)
+    windowshelper_allow_legacy_gui_warnings(WindowsHelperE2ETests)
+
+    # Every case owns loopback sockets and worker threads, so the suite is
+    # given a generous budget rather than the CTest default.
+    add_test(NAME WindowsHelper.EndToEnd COMMAND WindowsHelperE2ETests)
+    set_tests_properties(WindowsHelper.EndToEnd PROPERTIES TIMEOUT 900)
+endif()

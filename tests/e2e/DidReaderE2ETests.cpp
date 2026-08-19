@@ -1,0 +1,526 @@
+// End-to-end tests for the DID reader.
+//
+// The whole chain is live: DidHandler's worker thread drives UDS requests
+// through CanEntryHandler's ISO-TP link, out through CanSerialPort and the
+// STM32 wire codec, across a loopback socket, into an ECU simulator that
+// answers over its own ISO-TP link. The assertions look at what the DID list
+// ends up holding, which is exactly what the GUI would show.
+
+#include "support/CanBusSimulator.hpp"
+#include "support/SerialLinkSupervisor.hpp"
+#include "support/TestLoaders.hpp"
+#include "support/UdsEcuSimulator.hpp"
+
+#include "platform/SystemClock.hpp"
+
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+
+using namespace e2e;
+
+namespace
+{
+constexpr std::uint32_t ECU_REQUEST_ID = 0x8AB;
+constexpr std::uint32_t ECU_RESPONSE_ID = 0x7DA;
+
+// A DID read is a two step conversation with a settling delay between the
+// steps, so give the handler room before declaring a read failed.
+constexpr auto DID_READ_TIMEOUT = std::chrono::seconds(20);
+
+class DidReaderFixture : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        bus = std::make_unique<CanBusSimulator>(CanWire::Stm32);
+        ecu = std::make_unique<UdsEcuSimulator>(ECU_REQUEST_ID, ECU_RESPONSE_ID);
+        bus->AddNode(*ecu);
+        server = std::make_unique<TcpWireServer>(*bus);
+
+        port = std::make_unique<CanSerialPort>();
+        port->SetDeviceType(CanDeviceType::STM32);
+        port->SetTcp(true);
+        port->SetTcpIp("127.0.0.1");
+        port->SetTcpPort(server->Port());
+        port->SetEnabled(true);
+        port->Init();
+        supervisor = std::make_unique<SerialLinkSupervisor>(*port);
+        ASSERT_TRUE(WaitUntil([this]() { return server->IsConnected() && port->IsOpen(); }))
+            << "the CAN transport never connected";
+
+        can_handler = std::make_unique<CanEntryHandler>(entry_loader, rx_loader, mapping_loader, *port, clock);
+        can_handler->SetDefaultEcuId(ECU_REQUEST_ID);
+        can_handler->SetIsoTpResponseFrame(ECU_RESPONSE_ID);
+        can_handler->Init();
+    }
+
+    void TearDown() override
+    {
+        did_handler.reset();
+        can_handler.reset();
+        if(port)
+            port->DeInitInternal();
+        supervisor.reset();
+        port.reset();
+        server.reset();
+        bus.reset();
+        ecu.reset();
+    }
+
+    // !\brief Starts the DID handler once the DID list has been described.
+    void StartDidHandler(IDidLoader& loader, IDidLoader& cache)
+    {
+        did_handler = std::make_unique<DidHandler>(loader, cache, can_handler.get());
+        did_handler->Init();
+    }
+
+    // !\brief Queues a read and waits until the handler has a value or a negative response for it.
+    [[nodiscard]] bool ReadDid(std::uint16_t did, std::chrono::milliseconds timeout = DID_READ_TIMEOUT)
+    {
+        did_handler->AddDidToReadQueue(did);
+        did_handler->NotifyDidUpdate();
+        return WaitUntil([this, did]()
+        {
+            std::scoped_lock lock(did_handler->m);
+            const auto entry = did_handler->m_DidList.find(did);
+            return entry != did_handler->m_DidList.end() &&
+                (!entry->second->value_str.empty() || entry->second->nrc != 0);
+        }, timeout);
+    }
+
+    [[nodiscard]] std::string ValueOf(std::uint16_t did)
+    {
+        std::scoped_lock lock(did_handler->m);
+        return did_handler->m_DidList.at(did)->value_str;
+    }
+
+    [[nodiscard]] std::uint16_t NrcOf(std::uint16_t did)
+    {
+        std::scoped_lock lock(did_handler->m);
+        return did_handler->m_DidList.at(did)->nrc;
+    }
+
+    std::unique_ptr<CanBusSimulator> bus;
+    std::unique_ptr<UdsEcuSimulator> ecu;
+    std::unique_ptr<TcpWireServer> server;
+    std::unique_ptr<CanSerialPort> port;
+    std::unique_ptr<SerialLinkSupervisor> supervisor;
+    std::unique_ptr<CanEntryHandler> can_handler;
+    std::unique_ptr<DidHandler> did_handler;
+    InMemoryCanEntryLoader entry_loader;
+    InMemoryCanRxEntryLoader rx_loader;
+    InMemoryCanMappingLoader mapping_loader;
+    InMemoryDidLoader did_loader;
+    InMemoryDidLoader cache_loader;
+    SystemClock clock;
+};
+}
+
+TEST_F(DidReaderFixture, EveryDidTypeIsDecodedFromTheEcuResponse)
+{
+    did_loader.Add(0x0001, DET_UI8, "byte", 1);
+    did_loader.Add(0x0002, DET_UI16, "word", 2);
+    did_loader.Add(0x0003, DET_UI32, "dword", 4);
+    did_loader.Add(0x0004, DET_UI64, "qword", 8);
+    did_loader.Add(0x0005, DET_STRING, "text", 13);
+    did_loader.Add(0x0006, DET_BYTEARRAY, "blob", 4);
+
+    ecu->SetDidValue(0x0001, { 0x2A });
+    ecu->SetDidValue(0x0002, { 0x34, 0x12 });
+    ecu->SetDidValue(0x0003, { 0x78, 0x56, 0x34, 0x12 });
+    ecu->SetDidValue(0x0004, { 0xEF, 0xCD, 0xAB, 0x89, 0x67, 0x45, 0x23, 0x01 });
+    const std::string text = "WindowsHelper";
+    ecu->SetDidValue(0x0005, std::vector<std::uint8_t>(text.begin(), text.end()));
+    ecu->SetDidValue(0x0006, { 0xDE, 0xAD, 0xBE, 0xEF });
+
+    StartDidHandler(did_loader, cache_loader);
+
+    ASSERT_TRUE(ReadDid(0x0001));
+    EXPECT_EQ(ValueOf(0x0001), "2A");
+
+    ASSERT_TRUE(ReadDid(0x0002));
+    EXPECT_EQ(ValueOf(0x0002), "1234");
+
+    ASSERT_TRUE(ReadDid(0x0003));
+    EXPECT_EQ(ValueOf(0x0003), "12345678");
+
+    ASSERT_TRUE(ReadDid(0x0004));
+    EXPECT_EQ(ValueOf(0x0004), "123456789ABCDEF");
+
+    ASSERT_TRUE(ReadDid(0x0005));
+    EXPECT_EQ(ValueOf(0x0005), text);
+
+    ASSERT_TRUE(ReadDid(0x0006));
+    EXPECT_EQ(ValueOf(0x0006).substr(0, 11), "DE AD BE EF");
+}
+
+TEST_F(DidReaderFixture, TheReaderOpensAnExtendedSessionBeforeReadingADid)
+{
+    did_loader.Add(0xF190, DET_STRING, "vin", 17);
+    ecu->SetDidValue(0xF190, { 'V', 'I', 'N', '1' });
+    StartDidHandler(did_loader, cache_loader);
+
+    ASSERT_TRUE(ReadDid(0xF190));
+
+    const auto requests = ecu->ReceivedRequests();
+    ASSERT_GE(requests.size(), 2u);
+    EXPECT_EQ(requests[0], (std::vector<std::uint8_t>{ uds::SID_DIAGNOSTIC_SESSION_CONTROL, uds::SESSION_EXTENDED }));
+    EXPECT_EQ(requests[1], (std::vector<std::uint8_t>{ uds::SID_READ_DATA_BY_IDENTIFIER, 0xF1, 0x90 }));
+    EXPECT_EQ(ecu->ActiveSession(), uds::SESSION_EXTENDED);
+}
+
+TEST_F(DidReaderFixture, ALongDidValueIsReassembledFromASegmentedResponse)
+{
+    did_loader.Add(0xF18C, DET_STRING, "serial", 40);
+    const std::string serial(40, 'S');
+    ecu->SetDidValue(0xF18C, std::vector<std::uint8_t>(serial.begin(), serial.end()));
+    StartDidHandler(did_loader, cache_loader);
+
+    ASSERT_TRUE(ReadDid(0xF18C));
+
+    EXPECT_EQ(ValueOf(0xF18C), serial);
+}
+
+TEST_F(DidReaderFixture, ARejectedDidIsMarkedWithItsNegativeResponseCode)
+{
+    did_loader.Add(0x1111, DET_UI8, "denied", 1);
+    ecu->SetDidNegativeResponse(0x1111, 0x10);  /* generalReject */
+    StartDidHandler(did_loader, cache_loader);
+
+    ASSERT_TRUE(ReadDid(0x1111));
+
+    EXPECT_EQ(NrcOf(0x1111), 0x10);
+    EXPECT_TRUE(ValueOf(0x1111).empty()) << "a rejected DID must not carry a value";
+}
+
+TEST_F(DidReaderFixture, AGeneralNegativeResponseIsRecordedAsIs)
+{
+    did_loader.Add(0x2222, DET_UI8, "out of range", 1);
+    ecu->SetDidNegativeResponse(0x2222, uds::NRC_REQUEST_OUT_OF_RANGE);
+    StartDidHandler(did_loader, cache_loader);
+
+    ASSERT_TRUE(ReadDid(0x2222));
+
+    EXPECT_EQ(NrcOf(0x2222), uds::NRC_REQUEST_OUT_OF_RANGE);
+}
+
+TEST_F(DidReaderFixture, ThePendingResponseIsFollowedByTheRealValue)
+{
+    did_loader.Add(0x3333, DET_UI16, "slow", 2);
+    ecu->SetDidValue(0x3333, { 0xCD, 0xAB });
+    ecu->SetDidPendingReplies(0x3333, 2);
+    StartDidHandler(did_loader, cache_loader);
+
+    did_handler->AddDidToReadQueue(0x3333);
+    did_handler->NotifyDidUpdate();
+
+    // The reader marks the DID with NRC 0x78 while it waits, so waiting for
+    // "any outcome" would sample the intermediate state. Wait for the value.
+    ASSERT_TRUE(WaitUntil([this]() { return !ValueOf(0x3333).empty(); }, DID_READ_TIMEOUT))
+        << "the reader gave up before the pending answer arrived";
+
+    EXPECT_EQ(ValueOf(0x3333), "ABCD");
+    EXPECT_EQ(NrcOf(0x3333), 0u) << "the pending marker must be cleared once the value arrives";
+}
+
+TEST_F(DidReaderFixture, ReadingSeveralDidsInOneGoUpdatesAllOfThem)
+{
+    did_loader.Add(0x0A01, DET_UI8, "first", 1);
+    did_loader.Add(0x0A02, DET_UI8, "second", 1);
+    did_loader.Add(0x0A03, DET_UI8, "third", 1);
+    ecu->SetDidValue(0x0A01, { 0x01 });
+    ecu->SetDidValue(0x0A02, { 0x02 });
+    ecu->SetDidValue(0x0A03, { 0x03 });
+    StartDidHandler(did_loader, cache_loader);
+
+    did_handler->AddDidToReadQueue(0x0A01);
+    did_handler->AddDidToReadQueue(0x0A02);
+    did_handler->AddDidToReadQueue(0x0A03);
+    did_handler->NotifyDidUpdate();
+
+    ASSERT_TRUE(WaitUntil([this]()
+    {
+        std::scoped_lock lock(did_handler->m);
+        return did_handler->m_UpdatedDids.size() >= 3;
+    }, DID_READ_TIMEOUT)) << "not all queued DIDs were read";
+
+    EXPECT_EQ(ValueOf(0x0A01), "1");
+    EXPECT_EQ(ValueOf(0x0A02), "2");
+    EXPECT_EQ(ValueOf(0x0A03), "3");
+}
+
+TEST_F(DidReaderFixture, AnEcuThatNeverOpensASessionIsGivenUpOn)
+{
+    did_loader.Add(0x4444, DET_UI8, "unreachable", 1);
+    ecu->SetSessionControlSilent(true);
+    StartDidHandler(did_loader, cache_loader);
+
+    did_handler->AddDidToReadQueue(0x4444);
+    did_handler->NotifyDidUpdate();
+
+    // The handler retries the session request a bounded number of times and
+    // then drops the queue rather than blocking forever.
+    ASSERT_TRUE(WaitUntil([this]() { return ecu->ReceivedRequestCount() >= 2; }, std::chrono::seconds(40)))
+        << "the reader did not retry the session request";
+
+    const auto requests = ecu->ReceivedRequests();
+    for(const auto& request : requests)
+    {
+        ASSERT_FALSE(request.empty());
+        EXPECT_EQ(request[0], uds::SID_DIAGNOSTIC_SESSION_CONTROL)
+            << "no DID may be requested before the session is open";
+    }
+}
+
+TEST_F(DidReaderFixture, AnAbortStopsAnInFlightRead)
+{
+    did_loader.Add(0x5555, DET_UI8, "aborted", 1);
+    ecu->SetSilent(true);
+    StartDidHandler(did_loader, cache_loader);
+
+    did_handler->AddDidToReadQueue(0x5555);
+    did_handler->NotifyDidUpdate();
+    ASSERT_TRUE(WaitUntil([this]() { return ecu->ReceivedRequestCount() >= 1; }))
+        << "the request never reached the ECU";
+
+    did_handler->AbortDidUpdate();
+
+    // Aborting has to return promptly instead of waiting out the twelve second
+    // UDS timeout, and it must leave the DID untouched.
+    std::this_thread::sleep_for(500ms);
+    EXPECT_TRUE(ValueOf(0x5555).empty());
+    EXPECT_EQ(NrcOf(0x5555), 0u);
+}
+
+TEST_F(DidReaderFixture, WritingADidSendsTheValueToTheEcu)
+{
+    did_loader.Add(0x6666, DET_BYTEARRAY, "writable", 3);
+    ecu->SetDidValue(0x6666, { 0x00, 0x00, 0x00 });
+    StartDidHandler(did_loader, cache_loader);
+
+    std::vector<std::uint8_t> value{ 0x11, 0x22, 0x33 };
+    did_handler->WriteDid(0x6666, value.data(), static_cast<std::uint16_t>(value.size()));
+    did_handler->NotifyDidUpdate();
+
+    ASSERT_TRUE(WaitUntil([this]() { return ecu->WrittenDid(0x6666).has_value(); }, DID_READ_TIMEOUT))
+        << "the write never reached the ECU";
+    EXPECT_EQ(*ecu->WrittenDid(0x6666), value);
+
+    ASSERT_TRUE(ReadDid(0x6666)) << "the written value could not be read back";
+    EXPECT_EQ(ValueOf(0x6666).substr(0, 8), "11 22 33");
+}
+
+/* --- Corner cases --- */
+
+TEST_F(DidReaderFixture, ReadingADidAgainPicksUpTheNewValue)
+{
+    did_loader.Add(0x7001, DET_UI8, "changing", 1);
+    ecu->SetDidValue(0x7001, { 0x11 });
+    StartDidHandler(did_loader, cache_loader);
+
+    ASSERT_TRUE(ReadDid(0x7001));
+    EXPECT_EQ(ValueOf(0x7001), "11");
+
+    ecu->SetDidValue(0x7001, { 0x22 });
+    did_handler->AddDidToReadQueue(0x7001);
+    did_handler->NotifyDidUpdate();
+
+    ASSERT_TRUE(WaitUntil([this]() { return ValueOf(0x7001) == "22"; }, DID_READ_TIMEOUT))
+        << "the second read kept the stale value " << ValueOf(0x7001);
+}
+
+TEST_F(DidReaderFixture, AShorterValueThanDeclaredIsDecodedFromWhatArrived)
+{
+    // A DID declared as four bytes that answers with two. The reader has to
+    // treat the missing bytes as zero rather than reading past the response.
+    did_loader.Add(0x7002, DET_UI32, "short", 4);
+    ecu->SetDidValue(0x7002, { 0x34, 0x12 });
+    StartDidHandler(did_loader, cache_loader);
+
+    ASSERT_TRUE(ReadDid(0x7002));
+
+    EXPECT_EQ(ValueOf(0x7002), "1234") << "the two missing high bytes must read as zero";
+}
+
+TEST_F(DidReaderFixture, ADidThatAnswersWithNoPayloadEndsUpEmpty)
+{
+    did_loader.Add(0x7003, DET_STRING, "empty", 8);
+    did_loader.Add(0x7004, DET_UI8, "sentinel", 1);
+    ecu->SetDidValue(0x7003, {});
+    ecu->SetDidValue(0x7004, { 0x55 });
+    StartDidHandler(did_loader, cache_loader);
+
+    did_handler->AddDidToReadQueue(0x7003);
+    did_handler->AddDidToReadQueue(0x7004);
+    did_handler->NotifyDidUpdate();
+
+    // The empty DID leaves no value behind, so the sentinel that follows it is
+    // what proves the queue kept moving.
+    ASSERT_TRUE(WaitUntil([this]() { return !ValueOf(0x7004).empty(); }, DID_READ_TIMEOUT))
+        << "an empty response stalled the read queue";
+    EXPECT_TRUE(ValueOf(0x7003).empty());
+    EXPECT_EQ(ValueOf(0x7004), "55");
+}
+
+TEST_F(DidReaderFixture, ADidValueTooLongForItsDeclaredTypeIsTruncatedByTheType)
+{
+    // The declared type decides how much of the response is read, so a longer
+    // answer must not spill into the value.
+    did_loader.Add(0x7005, DET_UI16, "overlong", 2);
+    ecu->SetDidValue(0x7005, { 0xCD, 0xAB, 0xFF, 0xFF, 0xFF });
+    StartDidHandler(did_loader, cache_loader);
+
+    ASSERT_TRUE(ReadDid(0x7005));
+
+    EXPECT_EQ(ValueOf(0x7005), "ABCD");
+}
+
+TEST_F(DidReaderFixture, AWriteRejectedByTheEcuLeavesTheStoredValueAlone)
+{
+    did_loader.Add(0x7006, DET_BYTEARRAY, "read only", 2);
+    ecu->SetDidValue(0x7006, { 0xAA, 0xBB });
+    ecu->RejectWriteWithNrc(0x7006, uds::NRC_SECURITY_ACCESS_DENIED);
+    StartDidHandler(did_loader, cache_loader);
+
+    std::vector<std::uint8_t> value{ 0x11, 0x22 };
+    did_handler->WriteDid(0x7006, value.data(), static_cast<std::uint16_t>(value.size()));
+    did_handler->NotifyDidUpdate();
+
+    ASSERT_TRUE(WaitUntil([this]() { return ecu->ReceivedRequestCount() >= 2; }, DID_READ_TIMEOUT))
+        << "the write never reached the ECU";
+    EXPECT_FALSE(ecu->WrittenDid(0x7006).has_value()) << "a rejected write must not be applied";
+
+    ASSERT_TRUE(ReadDid(0x7006));
+    EXPECT_EQ(ValueOf(0x7006).substr(0, 5), "AA BB") << "the original value was overwritten anyway";
+}
+
+TEST_F(DidReaderFixture, ANewReadAfterAnAbortIsServedNormally)
+{
+    did_loader.Add(0x7007, DET_UI8, "after abort", 1);
+    ecu->SetDidValue(0x7007, { 0x99 });
+    ecu->SetSilent(true);
+    StartDidHandler(did_loader, cache_loader);
+
+    did_handler->AddDidToReadQueue(0x7007);
+    did_handler->NotifyDidUpdate();
+    ASSERT_TRUE(WaitUntil([this]() { return ecu->ReceivedRequestCount() >= 1; }));
+    did_handler->AbortDidUpdate();
+
+    ecu->SetSilent(false);
+    ASSERT_TRUE(ReadDid(0x7007)) << "the reader never recovered from the abort";
+    EXPECT_EQ(ValueOf(0x7007), "99");
+}
+
+TEST_F(DidReaderFixture, TheSameDidQueuedTwiceIsReadTwice)
+{
+    did_loader.Add(0x7008, DET_UI8, "twice", 1);
+    ecu->SetDidValue(0x7008, { 0x07 });
+    StartDidHandler(did_loader, cache_loader);
+
+    did_handler->AddDidToReadQueue(0x7008);
+    did_handler->AddDidToReadQueue(0x7008);
+    did_handler->NotifyDidUpdate();
+
+    // Two reads mean two session requests plus two DID requests.
+    ASSERT_TRUE(WaitUntil([this]() { return ecu->ReceivedRequestCount() >= 4; }, DID_READ_TIMEOUT))
+        << "the second queued read was dropped, only " << ecu->ReceivedRequestCount() << " requests arrived";
+    EXPECT_EQ(ValueOf(0x7008), "7");
+}
+
+/* --- The DID reader with the production XML loaders --- */
+
+namespace
+{
+// !\brief Runs a test body inside a scratch working directory.
+class ScopedWorkingDirectory
+{
+public:
+    explicit ScopedWorkingDirectory(const std::filesystem::path& path) :
+        m_previous(std::filesystem::current_path())
+    {
+        std::filesystem::create_directories(path);
+        std::filesystem::current_path(path);
+    }
+
+    ~ScopedWorkingDirectory()
+    {
+        std::error_code ec;
+        std::filesystem::current_path(m_previous, ec);
+    }
+
+private:
+    std::filesystem::path m_previous;
+};
+
+void WriteFile(const std::filesystem::path& path, std::string_view content)
+{
+    std::ofstream file(path, std::ios::binary);
+    file << content;
+}
+}
+
+TEST_F(DidReaderFixture, TheXmlDidListIsLoadedAndTheResultIsCachedToDisk)
+{
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("windowshelper-did-e2e-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ScopedWorkingDirectory scope(directory);
+
+    WriteFile("DidList.xml", R"(<DidListXml>
+    <DidEntry>
+        <DID>F190</DID>
+        <Name>VIN</Name>
+        <Type>string</Type>
+        <Length>8</Length>
+        <Min></Min>
+        <Max></Max>
+    </DidEntry>
+    <DidEntry>
+        <DID>F18C</DID>
+        <Name>Serial</Name>
+        <Type>uint16_t</Type>
+        <Length>2</Length>
+        <Min></Min>
+        <Max></Max>
+    </DidEntry>
+</DidListXml>)");
+
+    const std::string vin = "WDB12345";
+    ecu->SetDidValue(0xF190, std::vector<std::uint8_t>(vin.begin(), vin.end()));
+    ecu->SetDidValue(0xF18C, { 0x21, 0x43 });
+
+    XmlDidLoader xml_loader;
+    XmlDidCacheLoader xml_cache_loader;
+    StartDidHandler(xml_loader, xml_cache_loader);
+
+    {
+        std::scoped_lock lock(did_handler->m);
+        ASSERT_EQ(did_handler->m_DidList.size(), 2u) << "the XML DID list was not loaded";
+        EXPECT_EQ(did_handler->m_DidList.at(0xF190)->name, "VIN");
+        EXPECT_EQ(did_handler->m_DidList.at(0xF190)->type, DET_STRING);
+        EXPECT_EQ(did_handler->m_DidList.at(0xF18C)->type, DET_UI16);
+    }
+
+    ASSERT_TRUE(ReadDid(0xF190));
+    ASSERT_TRUE(ReadDid(0xF18C));
+    EXPECT_EQ(ValueOf(0xF190), vin);
+    EXPECT_EQ(ValueOf(0xF18C), "4321");
+
+    ASSERT_TRUE(did_handler->SaveChache());
+    ASSERT_TRUE(std::filesystem::exists(DID_CACHE_FILENAME));
+
+    // A fresh list plus the cache on disk must reproduce the values that were
+    // just read from the ECU.
+    DidMap reloaded;
+    XmlDidLoader list_reader;
+    XmlDidCacheLoader cache_reader;
+    ASSERT_TRUE(list_reader.Load("DidList.xml", reloaded));
+    ASSERT_TRUE(cache_reader.Load(DID_CACHE_FILENAME, reloaded));
+    EXPECT_EQ(reloaded.at(0xF190)->value_str, vin);
+    EXPECT_EQ(reloaded.at(0xF18C)->value_str, "4321");
+
+    // The handler holds the loaders, so it has to go before the scratch
+    // directory is removed.
+    did_handler.reset();
+}

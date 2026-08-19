@@ -15,13 +15,25 @@ DidHandler::DidHandler(IDidLoader& loader, IDidLoader& cache_loader, CanEntryHan
 
 DidHandler::~DidHandler()
 {
-    m_PendingDidReads.clear();
-    m_PendingDidWrites.clear();
-    m_IsoTpBufLen = 0xFFFF;
+    /* Stop taking new responses first, then wake and join the worker, and only
+       then drop the queues. Clearing them while the worker was still walking
+       them left it popping an already empty queue. */
+    m_can_handler->UnregisterObserver(this);
+
+    m_IsAborted = true;
+    if(m_worker)
+        m_worker->request_stop();
+    {
+        std::scoped_lock lock(m_CanMessageMutex);
+        m_ResponseAborted = true;
+    }
     m_CanMessageCv.notify_all();
     m_Semaphore.release();
     m_worker.reset(nullptr);
-    m_can_handler->UnregisterObserver(this);
+
+    std::scoped_lock lock(m);
+    m_PendingDidReads.clear();
+    m_PendingDidWrites.clear();
 }
 
 void DidHandler::Init()
@@ -43,11 +55,14 @@ bool DidHandler::SaveChache() const
 
 void DidHandler::AddDidToReadQueue(uint16_t did)
 {
+    /* Queued from the GUI thread while the worker walks the same queue. */
+    std::scoped_lock lock(m);
     m_PendingDidReads.push_back(did);
 }
 
 void DidHandler::WriteDid(uint16_t did, uint8_t* data_to_write, uint16_t size)
 {
+    std::scoped_lock lock(m);
     m_PendingDidWrites[did] = std::string(data_to_write, data_to_write + size);
 }
 
@@ -456,7 +471,10 @@ void DidHandler::ProcessReadDidResponse(std::unique_ptr<DidEntry>& entry)
         }
     }
 
-    m_PendingDidReads.pop_front();
+    /* An abort can have dropped the entry while its answer was still in
+       flight, so the queue is not guaranteed to still hold it. */
+    if(!m_PendingDidReads.empty())
+        m_PendingDidReads.pop_front();
     m_UpdatedDids.push_back(entry->id);
 
     LOG(LogLevel::Verbose, "Received response for DID: {:X} | \"{}\"", entry->id, entry->value_str);
@@ -468,18 +486,26 @@ void DidHandler::ProcessRejectedNrc(std::unique_ptr<DidEntry>& entry)
     std::unique_lock lock(m);
     entry->nrc = 0x10;
     entry->last_update = boost::posix_time::second_clock::local_time();
-    m_PendingDidReads.pop_front();
+    if(!m_PendingDidReads.empty())
+        m_PendingDidReads.pop_front();
 }
 
 void DidHandler::HandleDidReading(std::stop_token& token)
 {
     uint8_t extended_session_retry_count = 0;
-    while(m_PendingDidReads.size() > 0 && !token.stop_requested() && !m_IsAborted)
+    while(!token.stop_requested() && !m_IsAborted)
     {
         {
-            m.lock();
-            uint16_t curr_did = m_PendingDidReads.front();
-            m.unlock();
+            /* The queue can be emptied by an abort or by teardown between two
+               passes, so the emptiness check and the read of the front element
+               have to happen under the same lock. */
+            uint16_t curr_did = 0;
+            {
+                std::scoped_lock lock(m);
+                if(m_PendingDidReads.empty())
+                    break;
+                curr_did = m_PendingDidReads.front();
+            }
 
             auto& did_it = m_DidList[curr_did];
 
@@ -586,7 +612,10 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                 {
                     LOG(LogLevel::Error, "No response for extended session after {} retries, abort questioning.", MAX_EXTENDED_SESSION_RETRIES);
                     extended_session_retry_count = 0;
-                    m_PendingDidReads.clear();
+                    {
+                        std::scoped_lock lock(m);
+                        m_PendingDidReads.clear();
+                    }
                     break;
                 }
             }
@@ -601,9 +630,17 @@ void DidHandler::HandleDidReading(std::stop_token& token)
 
 void DidHandler::HandleDidWriting(std::stop_token& token)
 {
-    if(m_PendingDidWrites.size() > 0 && !token.stop_requested() && !m_IsAborted)
+    /* A write queued from the GUI while this loop runs would otherwise
+       invalidate the iteration, so work from a snapshot. */
+    std::map<uint16_t, std::string> pending_writes;
     {
-        for(auto& [did, raw_value] : m_PendingDidWrites)
+        std::scoped_lock lock(m);
+        pending_writes = m_PendingDidWrites;
+    }
+
+    if(pending_writes.size() > 0 && !token.stop_requested() && !m_IsAborted)
+    {
+        for(auto& [did, raw_value] : pending_writes)
         {
             bool is_ok = SendUdsFrameAndWaitForResponse({ 0x10, 0x03 });
             if(is_ok)

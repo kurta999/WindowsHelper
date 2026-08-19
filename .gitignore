@@ -61,6 +61,7 @@ x64/
 packages/
 vcpkg_installed/
 logfile.txt
+e2e-tests.log
 *.db
 output.txt
 struct_in.txt

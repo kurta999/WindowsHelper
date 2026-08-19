@@ -24,6 +24,7 @@
     "boost-tokenizer",
     "boost-utility",
     "fmt",
+    "gtest",
     "hidapi",
     "lodepng",
     "sqlite3",
