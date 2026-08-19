@@ -210,7 +210,11 @@ CanScriptReturn CanScriptHandler::SetFrameFieldRaw(OperandParams& params)
         frame_value += '0';
 
     std::array<uint8_t, 8> array_to_send{};
-    utils::ConvertHexStringToBuffer(frame_value, std::span{ array_to_send });
+    if(!utils::ConvertHexStringToBuffer(frame_value, std::span{ array_to_send }))
+    {
+        LOG(LogLevel::Error, "SetFrameFieldRaw {}: '{}' is not valid hex", field_name, frame_value);
+        return;
+    }
     raw_frame_blocks[frame_id].assign(array_to_send.begin(), array_to_send.end());
 
     std::string hex;

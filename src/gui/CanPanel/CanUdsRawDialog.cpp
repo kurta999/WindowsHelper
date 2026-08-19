@@ -205,10 +205,10 @@ void CanUdsRawDialog::OnApply(wxCommandEvent& WXUNUSED(event))
     Close();
 }
 
-bool SendIsoTpFrameGlobal(uint32_t sender_id, char* arr_to_send, uint16_t len)
+bool SendIsoTpFrameGlobal(uint32_t sender_id, std::vector<uint8_t> arr_to_send)
 {
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    can_handler->SendIsoTpFrame(sender_id, (uint8_t*)arr_to_send, len);
+    can_handler->SendIsoTpFrame(sender_id, arr_to_send.data(), static_cast<uint16_t>(arr_to_send.size()));
     return true;
 }
 
@@ -241,19 +241,29 @@ void CanUdsRawDialog::HandleFrameSending()
             continue;
         }
 
-        char byte_array[MAX_ISOTP_FRAME_LEN];
+        char byte_array[MAX_ISOTP_FRAME_LEN] = {};
         boost::algorithm::erase_all(hex_str, " ");
         boost::algorithm::erase_all(hex_str, ".");
-        utils::ConvertHexStringToBuffer(hex_str, std::span{ byte_array });
 
-        uint16_t len = (hex_str.length() / 2);
-        if(len == 0)
+        if(hex_str.empty())
         {
             LOG(LogLevel::Warning, "Skipping IsoTP frame, input length is zero");
             continue;
         }
 
-        m_isotp_future = std::async(&SendIsoTpFrameGlobal, m_LastUdsSenderId, byte_array, len);
+        const auto decoded = utils::ConvertHexStringToBuffer(hex_str, std::span{ byte_array });
+        if(!decoded || *decoded == 0)
+        {
+            LOG(LogLevel::Warning, "Skipping IsoTP frame, '{}' is not valid hex", hex_str);
+            continue;
+        }
+
+        const uint16_t len = static_cast<uint16_t>(*decoded);
+
+        /* The task owns its payload. Passing a pointer to this loop-local array
+           let the next iteration overwrite the bytes mid-send. */
+        std::vector<uint8_t> payload(byte_array, byte_array + len);
+        m_isotp_future = std::async(&SendIsoTpFrameGlobal, m_LastUdsSenderId, std::move(payload));
         LOG(LogLevel::Notification, "Sending ISO-TP Frame, FrameID: {:X}, ResponseFrameID: {:X}, Len: {}", m_LastUdsSenderId, can_handler->GetIsoTpResponseFrameId(), len);
 
         std::this_thread::sleep_for(std::chrono::milliseconds(m_LastDelayBetweenFrames));

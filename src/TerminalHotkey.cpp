@@ -63,26 +63,43 @@ void TerminalHotkey::Process()
 void TerminalHotkey::OpenTerminal(std::wstring& path)
 {
 #ifdef _WIN32
+	/* The path comes from whatever Explorer window had focus, so it is quoted
+	   into a shell command line here. A quote (or a PowerShell brace) in a
+	   directory name would otherwise end the argument early. */
+	std::wstring safe_path;
+	safe_path.reserve(path.size());
+	for(const wchar_t character : path)
+	{
+		if(character == L'"' || character < 0x20)
+			continue;
+		safe_path.push_back(character);
+	}
+	if(safe_path.empty())
+	{
+		LOG(LogLevel::Warning, "Refusing to open a terminal for an empty path");
+		return;
+	}
+
 	switch(type)
 	{
 		case TerminalType::COMMAND_LINE:
 		{
-			ShellExecute(NULL, L"open", L"cmd", std::format(L"/k cd /d \"{}\"", path).c_str(), NULL, SW_SHOW);
+			ShellExecute(NULL, L"open", L"cmd", std::format(L"/k cd /d \"{}\"", safe_path).c_str(), NULL, SW_SHOW);
 			break;
 		}		
 		case TerminalType::POWER_SHELL:
 		{
-			ShellExecute(NULL, L"open", L"powershell", std::format(L"-NoExit -command \"& {{Set-Location {}}}\"", path).c_str(), NULL, SW_SHOW);
+			ShellExecute(NULL, L"open", L"powershell", std::format(L"-NoExit -command \"& {{Set-Location -LiteralPath '{}'}}\"", safe_path).c_str(), NULL, SW_SHOW);
 			break;
 		}		
 		case TerminalType::BASH_TERMINAL:
 		{
-			ShellExecute(NULL, L"open", L"wsl", std::format(L"--cd \"{}\"", path).c_str(), NULL, SW_SHOW);
+			ShellExecute(NULL, L"open", L"wsl", std::format(L"--cd \"{}\"", safe_path).c_str(), NULL, SW_SHOW);
 			break;
 		}
 		default:  /* WINDOWS_TERMINAL */
 		{
-			ShellExecute(NULL, L"open", L"wt", std::format(L"/d \"{}\"", path).c_str(), NULL, SW_SHOW);
+			ShellExecute(NULL, L"open", L"wt", std::format(L"/d \"{}\"", safe_path).c_str(), NULL, SW_SHOW);
 			break;
 		}
 	}

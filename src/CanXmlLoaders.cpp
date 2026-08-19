@@ -32,7 +32,12 @@ bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std:
             boost::algorithm::erase_all(hex_str, " ");
             if(hex_str.length() > 16)
                 hex_str.erase(16, hex_str.length() - 16);
-            utils::ConvertHexStringToBuffer(hex_str, std::span{ bytes });
+
+            if(!utils::ConvertHexStringToBuffer(hex_str, std::span{ bytes }))
+            {
+                LOG(LogLevel::Warning, "CAN frame {} has invalid hex Data '{}', skipping", frame_id_str, hex_str);
+                continue;
+            }
 
             boost::optional<std::string> color, bg_color, is_font_face;
             boost::optional<bool>  is_bold;

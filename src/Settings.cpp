@@ -205,6 +205,16 @@ void Settings::LoadFile()
 
         Server::Get()->SetEnabled(utils::stob(read_setting("Sensors", "Enable")));
         Server::Get()->SetPort(utils::stoi<uint16_t>(read_setting("Sensors", "TCP_Port")));
+
+        {
+            /* Optional so existing settings.ini files keep working. When it is
+               absent the server stays on loopback, which is the safe default. */
+            std::string listening_ip = "127.0.0.1";
+            auto sensors_section = pt.get_child_optional("Sensors");
+            if(sensors_section)
+                utils::ini::ReadValueIfexists(sensors_section, "ListeningIp", listening_ip);
+            Server::Get()->SetBindAddress(listening_ip);
+        }
         Sensors::Get()->SetGraphGenerationInterval(utils::stoi<uint16_t>(read_setting("Sensors", "GraphGenerationInterval")));
         Sensors::Get()->SetGraphResolution(utils::stoi<uint16_t>(read_setting("Sensors", "GraphResolution")));
         Sensors::Get()->SetIntegrationTime(utils::stoi<uint16_t>(read_setting("Sensors", "IntegrationTime")));
@@ -448,7 +458,11 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     out << "\n";
     out << "[Sensors]\n";
     out << "Enable = " << Server::Get()->IsEnabled() << " # Toggle TCP server" << "\n";
+
     out << "TCP_Port = " << Server::Get()->GetPort() << " # TCP Port for receiving measurements from sensors\n";
+    out << "# Interface to bind to. Keep 127.0.0.1 unless sensors live on other machines:\n";
+    out << "# the backend accepts commands that open Explorer windows and has no authentication.\n";
+    out << "ListeningIp = " << Server::Get()->GetBindAddress() << "\n";
     out << "GraphGenerationInterval = " << Sensors::Get()->GetGraphGenerationInterval() << " # Minutes\n";
     out << "GraphResolution = " << Sensors::Get()->GetGraphResolution() << " # Number of different measurement points in generated graph\n";
     out << "IntegrationTime = " << Sensors::Get()->GetIntegrationTime() << " # Seconds\n";

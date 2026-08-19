@@ -190,7 +190,10 @@ void AntiLock::StartScreenSaver() const
     static constexpr std::array<std::string_view, 3> screensavers = { "PhotoScreensaver", "Mystify", "Ribbons" };
     const int idx = utils::random_mt<int>(0, static_cast<int>(screensavers.size()) - 1);
     const std::string path = std::format("C:\\Windows\\System32\\{}.scr", screensavers[idx]);
-    ShellExecuteA(nullptr, nullptr, path.c_str(), nullptr, "/s", SW_SHOWNORMAL);
+
+    /* "/s" is the screensaver's run-fullscreen switch, so it belongs in
+       lpParameters. Passing it as lpDirectory opened the settings dialog. */
+    ShellExecuteA(nullptr, nullptr, path.c_str(), "/s", nullptr, SW_SHOWNORMAL);
 #else
 
 #endif

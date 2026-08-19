@@ -72,14 +72,16 @@ private:
     void UpdateGui(const Measurement& m);
     void UpdateDatabaseIfNeeded();
 
-    // Graph-writing helpers (templated to work with any Measurement field type).
+    // Graph-writing helpers. The field is named with a pointer-to-member so a
+    // reordered or retyped Measurement member is a compile error rather than a
+    // silent misread through offsetof + reinterpret_cast.
     template<typename FieldType, typename Container>
-    static void CollectSeries(const Container& c, size_t offset,
+    static void CollectSeries(const Container& c, FieldType Measurement::* field,
                                std::string& labels, std::string& values);
 
     template<typename FieldType>
     void WriteGraph(const char* filename, uint16_t min_val, uint16_t max_val,
-                    const char* name, size_t offset);
+                    const char* name, FieldType Measurement::* field);
 
     // --- state ---
     std::vector<ISensorObserver*>          m_observers;

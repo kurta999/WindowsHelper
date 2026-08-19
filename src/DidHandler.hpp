@@ -2,7 +2,11 @@
 
 #include "IDidLoader.hpp"
 #include <boost/date_time/posix_time/posix_time.hpp>
+#include <atomic>
+#include <cstddef>
 #include <semaphore>
+#include <string>
+#include <vector>
 
 #include "ICanObserver.hpp"
 
@@ -102,7 +106,18 @@ public:
     void AbortDidUpdate();
 
     void OnFrameOnBus(uint32_t frame_id, uint8_t* data, uint16_t size) override;
+
     void OnIsoTpDataReceived(uint32_t frame_id, uint8_t* data, uint16_t size) override;
+
+    // !\brief Reads one byte of the current response snapshot.
+    // !\param index [in] Byte offset into the response
+    // !\return The byte, or 0 when the response is shorter than index + 1
+    [[nodiscard]] uint8_t ResponseByte(std::size_t index) const noexcept;
+
+    // !\brief Copies the response payload that follows the UDS header.
+    // !\param header_size [in] Number of leading header bytes to skip
+    // !\return The payload, or an empty string when the response is too short
+    [[nodiscard]] std::string ResponsePayload(std::size_t header_size) const;
      
     // !\brief DID list
     DidMap m_DidList;
@@ -158,11 +173,20 @@ private:
     // !\brief Callback to call when a DID has been updated
     std::atomic<bool> m_IsAborted{ false };
 
-    // !\brief Buffer for IsoTp frames
+    // !\brief Buffer for IsoTp frames. Written by the CAN receive thread and
+    // read only under m_CanMessageMutex - never touched by the parsing code,
+    // which works from the m_Response snapshot instead.
     uint8_t m_IsoTpBuffer[4096] = {};
 
-    // !\brief Length of IsoTp buffer
+    // !\brief Length of IsoTp buffer. Non-zero means "a response is waiting".
     std::atomic<uint16_t> m_IsoTpBufLen{};
+
+    // !\brief Set when an in-flight DID operation is cancelled. Kept separate
+    // from the length so the length never carries an out-of-band value.
+    std::atomic<bool> m_ResponseAborted{ false };
+
+    // !\brief Snapshot of the last response, owned by the DID worker thread.
+    std::vector<uint8_t> m_Response;
 
     // !\brief DID Loader
     IDidLoader& m_loader;

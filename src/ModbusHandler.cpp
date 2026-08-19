@@ -752,18 +752,23 @@ void ModbusEntryHandler::ApplyEditingOnHolding(size_t id, std::vector<std::strin
     if (id >= m_Holding.size()) return;
 
     uint8_t cnt = 0;
-    uint8_t byte_array[8] = {};
-    memcpy(byte_array, &m_Holding.at(id)->m_Value, 8);
+    std::array<uint8_t, 8> byte_array{};
+    static_assert(sizeof(m_Holding.at(0)->m_Value) == 8, "holding value must be 8 bytes wide");
+    byte_array = std::bit_cast<std::array<uint8_t, 8>>(m_Holding.at(id)->m_Value);
 
     for (auto& [offset, m] : m_Holding.at(id)->m_Mapping)
     {
         DispatchModbusBitfieldType(m->m_Type, [&]<typename T>()
         {
-            HandleBitWriting<T>(id, cnt, offset, m->m_Size, byte_array, new_data);
+
+            HandleBitWriting<T>(id, cnt, offset, m->m_Size, byte_array.data(), new_data);
         });
     }
 
-    uint64_t value = m_Holding.at(id)->m_Value = *(uint64_t*)byte_array;
+    /* bit_cast instead of a reinterpreting pointer cast: the old form aliased a
+       uint8_t array as a uint64_t, which the optimiser is free to break. */
+    const uint64_t value = std::bit_cast<uint64_t>(byte_array);
+    m_Holding.at(id)->m_Value = value;
     EditHolding(id, value);
 }
 

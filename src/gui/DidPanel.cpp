@@ -38,7 +38,6 @@ DidGrid::DidGrid(wxWindow* parent)
     m_grid->EnableDragRowSize(true);
     m_grid->SetRowLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
 
-
     // Label Appearance
 
     // Cell Defaults
@@ -390,12 +389,12 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
                 }
                 case DET_BYTEARRAY:
                 {
-                    char byte_array[MAX_ISOTP_FRAME_LEN];
+
+                    char byte_array[MAX_ISOTP_FRAME_LEN] = {};
                     boost::algorithm::erase_all(hex_str, " ");
                     boost::algorithm::erase_all(hex_str, ".");
-                    
-                    uint16_t len = (hex_str.length() / 2);
-                    if(len == 0)
+
+                    if(hex_str.empty())
                     {
                         LOG(LogLevel::Warning, "Skipping IsoTP frame, input length is zero");
                         break;
@@ -413,9 +412,16 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
                         hex_str.erase(did_it->len - 1, hex_str.length() - did_it->len);
                     }
 
-                    utils::ConvertHexStringToBuffer(hex_str, std::span{ byte_array });
+                    const auto decoded = utils::ConvertHexStringToBuffer(hex_str, std::span{ byte_array });
+                    if(!decoded)
+                    {
+                        LOG(LogLevel::Error, "Skipping DID {:X}: '{}' is not valid hex", did_it->id, hex_str);
+                        break;
+                    }
 
-                    WriteDid(did_it->id, (uint8_t*)&byte_array, len);
+                    /* Length comes from what was actually decoded, never from
+                       the input string: a failed decode used to send stack junk. */
+                    WriteDid(did_it->id, (uint8_t*)&byte_array, static_cast<uint16_t>(*decoded));
                     break;
                 }
             }

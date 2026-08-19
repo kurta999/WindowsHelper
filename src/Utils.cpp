@@ -413,7 +413,10 @@ namespace utils
 								  // Requires STARTF_USESHOWWINDOW in dwFlags.
 
 		PROCESS_INFORMATION pi = { 0 };
-		BOOL fSuccess = CreateProcessW(L"C:\\windows\\system32\\cmd.exe", (LPWSTR)cmd, NULL, NULL, TRUE, NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
+		/* CreateProcessW is documented to modify lpCommandLine in place, so it
+		   never receives the caller's buffer - which is often a string literal. */
+		std::wstring mutable_cmd(cmd ? cmd : L"");
+		BOOL fSuccess = CreateProcessW(L"C:\\windows\\system32\\cmd.exe", mutable_cmd.data(), NULL, NULL, TRUE, NORMAL_PRIORITY_CLASS | CREATE_NO_WINDOW, NULL, NULL, &si, &pi);
 		if(!fSuccess)
 		{
 			CloseHandle(hPipeWrite);
@@ -619,16 +622,20 @@ namespace utils
 
 	bool SendTcpBlocking(const std::string& ip, uint16_t port, const char* data, size_t len, int timeout_ms, bool skip_log_msg)
 	{
+		if(data == nullptr || len == 0)
+			return false;
+
 		boost::system::error_code ec;
 		boost::asio::io_context ios;
-		boost::asio::ip::tcp::endpoint endpoint(boost::asio::ip::make_address(ip, ec), port);
-		boost::asio::ip::tcp::socket socket(ios);
+		const auto address = boost::asio::ip::make_address(ip, ec);
 		if(ec)
-			LOG(LogLevel::Error, "Failed to create endpoint from ip address: {}", ec.message());
+		{
+			LOG(LogLevel::Error, "Failed to create endpoint from ip address '{}': {}", ip, ec.message());
+			return false;
+		}
 
-		socket.set_option(boost::asio::detail::socket_option::integer<SOL_SOCKET, SO_RCVTIMEO>{ 200 }, ec);
-		if(ec && !skip_log_msg)
-			LOG(LogLevel::Error, "set_option error: {}", ec.message());
+		boost::asio::ip::tcp::endpoint endpoint(address, port);
+		boost::asio::ip::tcp::socket socket(ios);
 
 		bool is_connected = false;
 		socket.async_connect(endpoint, [&is_connected](const boost::system::error_code& ec)
@@ -638,27 +645,34 @@ namespace utils
 			});
 		ios.run_for(std::chrono::duration<int, std::milli>(timeout_ms));
 
-		if(is_connected)
+		if(!is_connected)
 		{
-			if(data || len != 0)
-				socket.send(boost::asio::buffer(data, len), 0, ec);
-			if(ec)
-			{
-				if (!skip_log_msg)
-				{
-					LOG(LogLevel::Error, "Failed to forward serial over TCP: {}", ec.message());
-				}
-				is_connected = false;
-			}
 			socket.close(ec);
+			if(!skip_log_msg)
+				LOG(LogLevel::Error, "Failed to connect to {}:{}", ip, port);
+			return false;
 		}
-		else
-		{
-			if (!skip_log_msg)
+
+		/* The connect above is deadline-bounded, so the send has to be too:
+		   a peer that accepts and then stalls would otherwise block forever. */
+		bool send_failed = false;
+		boost::asio::async_write(socket, boost::asio::buffer(data, len),
+			[&send_failed](const boost::system::error_code& ec, std::size_t)
 			{
-				LOG(LogLevel::Error, "Failed to connect to the remote server!");
-			}
+				if(ec)
+					send_failed = true;
+			});
+		ios.restart();
+		ios.run_for(std::chrono::duration<int, std::milli>(timeout_ms));
+
+		if(send_failed)
+		{
+			if(!skip_log_msg)
+				LOG(LogLevel::Error, "Failed to forward data to {}:{}", ip, port);
+			is_connected = false;
 		}
+
+		socket.close(ec);
 		return is_connected;
 	}
 

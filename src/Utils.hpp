@@ -5,9 +5,12 @@
 #ifdef _WIN32
 #include <atlstr.h>
 #endif
+
 #include <limits>
+#include <optional>
 #include <random>
 #include <span>
+#include <type_traits>
 #include <thread>
 #include <boost/algorithm/hex.hpp>
 #include <boost/property_tree/ptree.hpp>
@@ -71,73 +74,87 @@ namespace utils
     void ConvertHexBufferToString(const std::vector<uint16_t>& in, std::string& out);
     void ConvertHexBufferToString(const char* in, size_t len, std::string& out);
 
+    // Decodes a hex string into `out`.
+    // Returns the number of bytes written, or std::nullopt when the input is
+    // not valid hex or does not fit. On failure `out` is left untouched, so
+    // callers must not derive a length from the input string instead.
     template<typename T, std::size_t length>
-    void ConvertHexStringToBuffer(const std::string& in, std::span<T, length> out)
+    [[nodiscard]] std::optional<std::size_t> ConvertHexStringToBuffer(const std::string& in, std::span<T, length> out)
     {
         std::string hash;
         try
         {
             hash = boost::algorithm::unhex(in);
         }
-        catch(...)
+        catch(const std::exception& e)
         {
-            LOG(LogLevel::Error, "Exception with boost::algorithm::unhex, str: {}", in);
+            LOG(LogLevel::Error, "Invalid hex input \"{}\": {}", in, e.what());
+            return std::nullopt;
         }
-        if(hash.size() <= out.size_bytes())
-            std::copy(hash.begin(), hash.end(), out.data());
-        else
+
+        if(hash.size() > out.size_bytes())
         {
-            LOG(LogLevel::Error, "Output buffer size is smaller than required! hash size: {}, out size: {}", out.size_bytes(), hash.size());
+            LOG(LogLevel::Error, "Output buffer is too small! required: {}, available: {}",
+                hash.size(), out.size_bytes());
+            return std::nullopt;
         }
+
+        std::copy(hash.begin(), hash.end(), out.data());
+        return hash.size();
     }
 
     uint32_t ColorStringToInt(const std::string& in);
     const std::string ColorIntToString(uint32_t in);
-
+    // Parses `from_str` as R. Unlike the previous implementation this actually
+    // parses at R's width, so 64-bit values are not silently truncated and
+    // out-of-range input is reported instead of wrapping.
     template <typename R, typename S> inline R stoi(const S& from_str)
     {
-        if constexpr(!std::is_arithmetic_v<R>)
-            static_assert(always_false_v<R>, "R is not arithmetic!");
+        static_assert(std::is_arithmetic_v<R>, "R is not arithmetic!");
 
         using T = std::decay_t<decltype(from_str)>;
+
+        const char* begin = nullptr;
+        const char* end = nullptr;
         if constexpr(std::is_same_v<T, std::string>)
         {
-            std::string_view conv = from_str;
-            auto int_val = 0;
-            auto ret = std::from_chars(conv.data(), conv.data() + conv.size(), int_val);
-            if(ret.ec != std::errc())
-            {
-                std::error_code ecode = std::make_error_code(ret.ec);
-                throw std::runtime_error(std::format("Bad stoi input ({}): {}", from_str, ecode.message()));
-            }
-            return int_val;
+            begin = from_str.data();
+            end = from_str.data() + from_str.size();
         }
-        else if constexpr(std::is_same_v<T, const char*>)
+        else if constexpr(std::is_same_v<T, const char*> || std::is_same_v<T, char*>)
         {
-            size_t len = strlen(from_str);
-            decltype(auto) int_val = 0;
-            auto ret = std::from_chars(from_str, from_str + len, int_val);
-            if(ret.ec != std::errc())
-            {
-                std::error_code ecode = std::make_error_code(ret.ec);
-                throw std::runtime_error(std::format("Bad stoi input ({}): {}", from_str, ecode.message()));
-            }            
-            return int_val;
-        }
-        else if constexpr(std::is_same_v<T, char*>)
-        {
-            size_t len = strlen(from_str);
-            decltype(auto) int_val = 0;
-            auto ret = std::from_chars(from_str, from_str + len, int_val);
-            if(ret.ec != std::errc())
-            {
-                std::error_code ecode = std::make_error_code(ret.ec);
-                throw std::runtime_error(std::format("Bad stoi input ({}): {}", from_str, ecode.message()));
-            }
-            return int_val;
+            begin = from_str;
+            end = from_str + (from_str ? strlen(from_str) : 0);
         }
         else
             static_assert(always_false_v<T>, "bad type - from_str!");
+
+        /* char and bool have no from_chars overload; parse them through a
+           wider integer and range-check the result. */
+        using ParseType = std::conditional_t<
+            std::is_same_v<R, bool> || std::is_same_v<R, char> ||
+            std::is_same_v<R, signed char> || std::is_same_v<R, unsigned char>,
+            std::conditional_t<std::is_signed_v<R>, int, unsigned int>, R>;
+
+        ParseType parsed{};
+        const auto ret = std::from_chars(begin, end, parsed);
+        if(ret.ec != std::errc())
+        {
+            const std::error_code ecode = std::make_error_code(ret.ec);
+            throw std::runtime_error(std::format("Bad stoi input ({}): {}",
+                std::string(begin, end), ecode.message()));
+        }
+
+        if constexpr(!std::is_same_v<ParseType, R>)
+        {
+            if(parsed < static_cast<ParseType>(std::numeric_limits<R>::lowest()) ||
+               parsed > static_cast<ParseType>(std::numeric_limits<R>::max()))
+            {
+                throw std::runtime_error(std::format("Value out of range for target type: {}",
+                    std::string(begin, end)));
+            }
+        }
+        return static_cast<R>(parsed);
     }
 
     template <typename S> inline bool stob(const S& from_str)

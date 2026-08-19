@@ -82,5 +82,10 @@ build/
 # Unit tests
 UnitTests/x64
 
+
 #Special
 tools/
+
+# Local configuration - ship settings.example.ini instead. The app writes a
+# settings.ini with defaults on first run when none exists.
+settings.ini

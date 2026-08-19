@@ -62,6 +62,12 @@ public:
     void SetPort(uint16_t port) noexcept { m_tcpPort = port; }
     [[nodiscard]] uint16_t GetPort() const noexcept { return m_tcpPort; }
 
+    // !\brief Interface the listener binds to. Defaults to loopback: this
+    // endpoint executes shell actions, so it is not exposed off-box unless the
+    // user explicitly asks for it in settings.ini.
+    void SetBindAddress(const std::string& address);
+    [[nodiscard]] std::string GetBindAddress() const;
+
     [[nodiscard]] std::vector<ForwardEndpoint> GetForwardTargets() const;
     [[nodiscard]] std::vector<uint32_t> GetConnectedSensorAddresses() const;
 
@@ -100,9 +106,10 @@ private:
     mutable std::mutex m_IoMutex;
 
     mutable std::mutex m_StateMutex;
-    std::atomic<bool> m_isEnabled{true};
+    std::atomic<bool> m_isEnabled{false};
     std::atomic<bool> m_isOk{false};
     std::atomic<uint16_t> m_tcpPort{2005};
+    std::string m_bindAddress{"127.0.0.1"};
     ForwardEndpoint m_forwardEndpoint;
     ForwardEndpoint m_forwardEndpoint2;
 

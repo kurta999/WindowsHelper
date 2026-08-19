@@ -52,6 +52,9 @@ public:
 	// !\brief Buffer for received data
 	std::array<char, tcp_message::MaxMessageSize> receivedData{};
 
+	// !\brief Bytes accumulated in receivedData across partial reads
+	std::size_t receivedLength = 0;
+
 	// !\brief Last sent data
 	std::string sentData;
 

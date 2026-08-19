@@ -122,10 +122,42 @@ std::vector<uint32_t> Server::GetConnectedSensorAddresses() const
     return {m_usedIpAddresses.begin(), m_usedIpAddresses.end()};
 }
 
+void Server::SetBindAddress(const std::string& address)
+{
+    std::scoped_lock lock(m_StateMutex);
+    m_bindAddress = address.empty() ? std::string("127.0.0.1") : address;
+}
+
+std::string Server::GetBindAddress() const
+{
+    std::scoped_lock lock(m_StateMutex);
+    return m_bindAddress;
+}
+
 bool Server::CreateAcceptor(unsigned short port)
 {
     boost::system::error_code error;
-    boost::asio::ip::tcp::endpoint endpoint(boost::asio::ip::tcp::v4(), port);
+
+    /* This listener accepts commands that open Explorer windows, so it stays on
+       loopback unless settings.ini names another interface. An unparseable
+       address falls back to loopback rather than silently widening the bind. */
+    const std::string bind_address = GetBindAddress();
+    auto address = boost::asio::ip::make_address(bind_address, error);
+    if(error)
+    {
+        LOG(LogLevel::Error, "Invalid ListeningIp '{}' ({}), falling back to 127.0.0.1",
+            bind_address, error.message());
+        address = boost::asio::ip::make_address("127.0.0.1");
+        error.clear();
+    }
+    if(!address.is_loopback())
+    {
+        LOG(LogLevel::Warning, "TCP backend is bound to {} - it is reachable from the network "
+            "and has no authentication. Use 127.0.0.1 unless you need remote sensors.",
+            address.to_string());
+    }
+
+    boost::asio::ip::tcp::endpoint endpoint(address, port);
     acceptor = std::make_shared<boost::asio::ip::tcp::acceptor>(io_service);
     acceptor->open(endpoint.protocol(), error);
     if(error)
@@ -198,7 +230,8 @@ void Server::HandleAccept(const boost::system::error_code& error, SharedSession 
             sessions.emplace(session);
             if(m_usedIpAddresses.emplace(session->sessionIntAddr).second)
             {
-                LOG(LogLevel::Error, "New sensor connected, IP: {}:{}", session->sessionAddress, session->sessionPort);
+
+                LOG(LogLevel::Notification, "New sensor connected, IP: {}:{}", session->sessionAddress, session->sessionPort);
             }
             StartAccept();
         }

@@ -65,7 +65,14 @@ void DidHandler::AbortDidUpdate()
     }
 
     m_IsAborted = true;
-    m_IsoTpBufLen = 0xFFFF;
+
+    {
+        /* Signalled through a dedicated flag: stuffing a sentinel into the
+           length made every later bounds check read a bogus size. */
+        std::scoped_lock lock(m_CanMessageMutex);
+        m_ResponseAborted = true;
+    }
+    m_CanMessageCv.notify_all();
 
     LOG(LogLevel::Normal, "In progress DID updating has been aborted");
 }
@@ -77,13 +84,40 @@ void DidHandler::OnFrameOnBus(uint32_t frame_id, uint8_t* data, uint16_t size)
 
 void DidHandler::OnIsoTpDataReceived(uint32_t frame_id, uint8_t* data, uint16_t size)
 {
-    memcpy(m_IsoTpBuffer, data, size);
-    m_IsoTpBufLen = static_cast<uint16_t>(size);
-    m_CanMessageCv.notify_all();
+    if(data == nullptr || size == 0)
+        return;
+
+    /* The transport is allowed to hand us more than we can hold; clamp rather
+       than overflowing the buffer. */
+    const uint16_t copy_len = static_cast<uint16_t>(
+        std::min<std::size_t>(size, sizeof(m_IsoTpBuffer)));
+    if(copy_len != size)
+        LOG(LogLevel::Warning, "ISO-TP response truncated from {} to {} bytes", size, copy_len);
 
     std::string hex;
-    utils::ConvertHexBufferToString((const char*)m_IsoTpBuffer, m_IsoTpBufLen.load(), hex);
-    LOG(LogLevel::Debug, "OnIsoTpFrameReceived: {} | \"{}\"", size, hex);
+    {
+        /* Same mutex the waiter's condition variable uses, so the bytes and the
+           length that describes them are always published together. */
+        std::scoped_lock lock(m_CanMessageMutex);
+        memcpy(m_IsoTpBuffer, data, copy_len);
+        m_IsoTpBufLen = copy_len;
+        utils::ConvertHexBufferToString((const char*)m_IsoTpBuffer, copy_len, hex);
+    }
+    m_CanMessageCv.notify_all();
+
+    LOG(LogLevel::Debug, "OnIsoTpFrameReceived: {} | \"{}\"", copy_len, hex);
+}
+
+uint8_t DidHandler::ResponseByte(std::size_t index) const noexcept
+{
+    return index < m_Response.size() ? m_Response[index] : static_cast<uint8_t>(0);
+}
+
+std::string DidHandler::ResponsePayload(std::size_t header_size) const
+{
+    if(m_Response.size() <= header_size)
+        return {};
+    return std::string(m_Response.begin() + header_size, m_Response.end());
 }
 
 XmlDidLoader::~XmlDidLoader()
@@ -305,7 +339,12 @@ bool DidHandler::SendUdsFrameAndWaitForResponse(std::vector<uint8_t> frame)
     if(!m_can_handler)
         return false;
 
-    m_IsoTpBufLen = 0;
+    {
+        std::scoped_lock lock(m_CanMessageMutex);
+        m_IsoTpBufLen = 0;
+        m_ResponseAborted = false;
+        m_Response.clear();
+    }
     m_can_handler->SendIsoTpFrame(m_can_handler->GetDefaultEcuId(), frame.data(), frame.size());
     LOG(LogLevel::Verbose, "DidHandler::SendUdsFrameAndWaitForResponse");
 
@@ -315,23 +354,37 @@ bool DidHandler::SendUdsFrameAndWaitForResponse(std::vector<uint8_t> frame)
 
 bool DidHandler::WaitForResponse()
 {
-    std::unique_lock lk(m_CanMessageMutex);
-    auto now = std::chrono::system_clock::now();
-    bool ret = m_CanMessageCv.wait_until(lk, now + UDS_TIMEOUT_FOR_RESPONSE, [this]() {return m_IsoTpBufLen != 0; });
-    if(ret)
+    std::string hex;
+    std::size_t response_size = 0;
     {
-        if(m_IsoTpBufLen == 0xFFFF)
-            return false;
+        std::unique_lock lk(m_CanMessageMutex);
+        auto now = std::chrono::system_clock::now();
+        const bool signalled = m_CanMessageCv.wait_until(lk, now + UDS_TIMEOUT_FOR_RESPONSE,
+            [this]() { return m_IsoTpBufLen != 0 || m_ResponseAborted; });
 
-        std::string hex;
-        utils::ConvertHexBufferToString((const char*)m_IsoTpBuffer, m_IsoTpBufLen.load(), hex);
-        LOG(LogLevel::Verbose, "DidHandler::Finished waiting. Response len: {} | \"{}\"", m_IsoTpBufLen.load(), hex);
+        if(!signalled)
+        {
+            LOG(LogLevel::Verbose, "DidHandler::Timeout");
+            return false;
+        }
+
+        if(m_ResponseAborted)
+        {
+            m_Response.clear();
+            return false;
+        }
+
+        /* Take a private copy while the lock is held. Everything downstream
+           parses this snapshot, so a frame arriving mid-parse cannot change
+           the bytes under it. */
+        const std::size_t length = std::min<std::size_t>(m_IsoTpBufLen.load(), sizeof(m_IsoTpBuffer));
+        m_Response.assign(m_IsoTpBuffer, m_IsoTpBuffer + length);
+        response_size = length;
+        utils::ConvertHexBufferToString((const char*)m_Response.data(), response_size, hex);
     }
-    else
-    {
-        LOG(LogLevel::Verbose, "DidHandler::Timeout");
-    }
-    return ret;
+
+    LOG(LogLevel::Verbose, "DidHandler::Finished waiting. Response len: {} | \"{}\"", response_size, hex);
+    return true;
 }
 
 void DidHandler::ProcessReadDidResponse(std::unique_ptr<DidEntry>& entry)
@@ -340,46 +393,58 @@ void DidHandler::ProcessReadDidResponse(std::unique_ptr<DidEntry>& entry)
     entry->nrc = 0x0;
     entry->last_update = boost::posix_time::second_clock::local_time();
 
+    /* Response layout for a positive read: 0x62, DID high, DID low, payload... */
+    constexpr std::size_t UDS_READ_HEADER_SIZE = 3;
+
     switch(entry->type)
     {
         case DET_UI8:
         {
-            uint8_t val = m_IsoTpBuffer[3];
+            uint8_t val = ResponseByte(3);
             entry->value_str = std::format("{:X}", val);
             break;
         }
         case DET_UI16:
         {
-            uint16_t val = m_IsoTpBuffer[3] || m_IsoTpBuffer[4] << 8;
+            const uint16_t val = static_cast<uint16_t>(
+                static_cast<uint16_t>(ResponseByte(3)) |
+                static_cast<uint16_t>(ResponseByte(4) << 8));
             entry->value_str = std::format("{:X}", val);
             break;
         }
         case DET_UI32:
         {
-            uint32_t val = m_IsoTpBuffer[3] || m_IsoTpBuffer[4] << 8 || m_IsoTpBuffer[5] << 16 || m_IsoTpBuffer[6] << 24;
+            const uint32_t val =
+                static_cast<uint32_t>(ResponseByte(3)) |
+                (static_cast<uint32_t>(ResponseByte(4)) << 8) |
+                (static_cast<uint32_t>(ResponseByte(5)) << 16) |
+                (static_cast<uint32_t>(ResponseByte(6)) << 24);
             entry->value_str = std::format("{:X}", val);
             break;
         }
         case DET_UI64:
         {
-            /*
-            uint64_t val = m_IsoTpBuffer[3] || m_IsoTpBuffer[4] << 8 || m_IsoTpBuffer[5] << 16 || m_IsoTpBuffer[6] << 24 || m_IsoTpBuffer[7] << 32 || m_IsoTpBuffer[8] << 40 || m_IsoTpBuffer[9] << 48 || m_IsoTpBuffer[10] << 56;
+            const uint64_t val =
+                static_cast<uint64_t>(ResponseByte(3)) |
+                (static_cast<uint64_t>(ResponseByte(4)) << 8) |
+                (static_cast<uint64_t>(ResponseByte(5)) << 16) |
+                (static_cast<uint64_t>(ResponseByte(6)) << 24) |
+                (static_cast<uint64_t>(ResponseByte(7)) << 32) |
+                (static_cast<uint64_t>(ResponseByte(8)) << 40) |
+                (static_cast<uint64_t>(ResponseByte(9)) << 48) |
+                (static_cast<uint64_t>(ResponseByte(10)) << 56);
             entry->value_str = std::format("{:X}", val);
-            */
             break;
         }
         case DET_STRING:
         {
-            std::string hex;
-            std::string response = std::string(m_IsoTpBuffer + 3, m_IsoTpBuffer + (m_IsoTpBufLen - 3));
-
-            entry->value_str = response;
+            entry->value_str = ResponsePayload(UDS_READ_HEADER_SIZE);
             break;
         }
         case DET_BYTEARRAY:
         {
+            const std::string response = ResponsePayload(UDS_READ_HEADER_SIZE);
             std::string hex;
-            std::string response = std::string(m_IsoTpBuffer + 3, m_IsoTpBuffer + (m_IsoTpBufLen - 3));
             utils::ConvertHexBufferToString(response.data(), response.length(), hex);
 
             entry->value_str = hex;
@@ -436,14 +501,14 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                         m_CanMessageCv.wait_for(lock, token, 50ms, []() { return 0 == 1; });
                     }
 
-                    if(m_IsoTpBuffer[0] == 0x62)
+                    if(ResponseByte(0) == 0x62)
                     {
                         ProcessReadDidResponse(did_it);
                     }
-                    else if(m_IsoTpBuffer[0] == 0x7F)
+                    else if(ResponseByte(0) == 0x7F)
                     {
-                        LOG(LogLevel::Warning, "7F received for DID ({:X} {:X}): {:X}", m_IsoTpBuffer[1], m_IsoTpBuffer[2], did_it->id);
-                        if(m_IsoTpBuffer[1] == 0x22 && m_IsoTpBuffer[2] == 0x78)  /* Response pending */
+                        LOG(LogLevel::Warning, "7F received for DID ({:X} {:X}): {:X}", ResponseByte(1), ResponseByte(2), did_it->id);
+                        if(ResponseByte(1) == 0x22 && ResponseByte(2) == 0x78)  /* Response pending */
                         {
                             while(!token.stop_requested() && !m_IsAborted)
                             {
@@ -456,31 +521,31 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                                     break;
                                 }
 
-                                if(m_IsoTpBuffer[0] == 0x62)
+                                if(ResponseByte(0) == 0x62)
                                 {
                                     ProcessReadDidResponse(did_it);
                                     break;
                                 }
-                                else if(m_IsoTpBuffer[1] == 0x22 && m_IsoTpBuffer[2] == 0x78)
+                                else if(ResponseByte(1) == 0x22 && ResponseByte(2) == 0x78)
                                 {
                                     LOG(LogLevel::Warning, "Pending response NRC 78");
                                     did_it->nrc = 0x78;
                                 }
-                                else if(m_IsoTpBuffer[2] == 0x10)
+                                else if(ResponseByte(2) == 0x10)
                                 {
                                     ProcessRejectedNrc(did_it);
                                     break;
                                 }
-                                else if(m_IsoTpBuffer[2] == 0x22 && (m_IsoTpBuffer[2] >= 0x11 && m_IsoTpBuffer[2] <= 0x93))
+                                else if(ResponseByte(1) == 0x22 && (ResponseByte(2) >= 0x11 && ResponseByte(2) <= 0x93))  /* byte 1 echoes the request SID, byte 2 is the NRC */
                                 {
-                                    LOG(LogLevel::Warning, "Pending response general NRC: {}", m_IsoTpBuffer[2]);
-                                    did_it->nrc = m_IsoTpBuffer[2];
+                                    LOG(LogLevel::Warning, "Pending response general NRC: {}", ResponseByte(2));
+                                    did_it->nrc = ResponseByte(2);
                                     did_it->last_update = boost::posix_time::second_clock::local_time();
                                     break;
                                 }
                                 else
                                 {
-                                    LOG(LogLevel::Warning, "Pending response else case: {}", m_IsoTpBuffer[1]);
+                                    LOG(LogLevel::Warning, "Pending response else case: {}", ResponseByte(1));
                                 }
                                 m_UpdatedDids.push_back(curr_did);
                             }
@@ -489,14 +554,14 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                         }
                         else
                         {
-                            if(m_IsoTpBuffer[2] == 0x10)  /* Rejected */
+                            if(ResponseByte(2) == 0x10)  /* Rejected */
                             {
                                 ProcessRejectedNrc(did_it);
                             }
-                            else if(m_IsoTpBuffer[2] == 0x22 && (m_IsoTpBuffer[2] >= 0x11 && m_IsoTpBuffer[2] <= 0x93))
+                            else if(ResponseByte(1) == 0x22 && (ResponseByte(2) >= 0x11 && ResponseByte(2) <= 0x93))  /* byte 1 echoes the request SID, byte 2 is the NRC */
                             {
-                                LOG(LogLevel::Warning, "Pending response general NRC: {}", m_IsoTpBuffer[2]);
-                                did_it->nrc = m_IsoTpBuffer[2];
+                                LOG(LogLevel::Warning, "Pending response general NRC: {}", ResponseByte(2));
+                                did_it->nrc = ResponseByte(2);
                                 did_it->last_update = boost::posix_time::second_clock::local_time();
                                 break;
                             }
@@ -504,12 +569,12 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                             {
                                 LOG(LogLevel::Warning, "Unimplemented NRC received, rejecting this DID");
                                 ProcessRejectedNrc(did_it);
-                                did_it->nrc = m_IsoTpBuffer[2];
+                                did_it->nrc = ResponseByte(2);
                             }
                         }
                         m_UpdatedDids.push_back(curr_did);
                     }
-                    else if(m_IsoTpBuffer[0] == 0x50)
+                    else if(ResponseByte(0) == 0x50)
                     {
                         LOG(LogLevel::Verbose, "Ignoring extended session response");
                     }
@@ -552,14 +617,14 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
                 is_ok = SendUdsFrameAndWaitForResponse(data_to_write);
                 if(is_ok)
                 {
-                    if(m_IsoTpBuffer[0] == 0x6E)
+                    if(ResponseByte(0) == 0x6E)
                     {
                         LOG(LogLevel::Warning, "Did write OK");
                     }
-                    else if(m_IsoTpBuffer[0] == 0x7F)
+                    else if(ResponseByte(0) == 0x7F)
                     {
-                        LOG(LogLevel::Warning, "7F received for write DID ({:X} {:X}): {:X}", m_IsoTpBuffer[1], m_IsoTpBuffer[2], did);
-                        if(m_IsoTpBuffer[1] == 0x2E && m_IsoTpBuffer[2] == 0x78)  /* Response pending */
+                        LOG(LogLevel::Warning, "7F received for write DID ({:X} {:X}): {:X}", ResponseByte(1), ResponseByte(2), did);
+                        if(ResponseByte(1) == 0x2E && ResponseByte(2) == 0x78)  /* Response pending */
                         {
                             while(!token.stop_requested() && !m_IsAborted)
                             {
@@ -572,23 +637,23 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
                                     break;
                                 }
 
-                                if(m_IsoTpBuffer[0] == 0x6E)
+                                if(ResponseByte(0) == 0x6E)
                                 {
                                     LOG(LogLevel::Warning, "Did write OK");
                                     break;
                                 }
-                                else if(m_IsoTpBuffer[1] == 0x2E && m_IsoTpBuffer[2] == 0x78)
+                                else if(ResponseByte(1) == 0x2E && ResponseByte(2) == 0x78)
                                 {
                                     LOG(LogLevel::Warning, "Pending response NRC 78");
                                 }
-                                else if(m_IsoTpBuffer[2] == 0x10)
+                                else if(ResponseByte(2) == 0x10)
                                 {
                                     LOG(LogLevel::Warning, "Did write rejected");
                                     break;
                                 }
                                 else
                                 {
-                                    LOG(LogLevel::Warning, "Pending write response else case: {}", m_IsoTpBuffer[1]);
+                                    LOG(LogLevel::Warning, "Pending write response else case: {}", ResponseByte(1));
                                 }
                             }
 
@@ -596,13 +661,13 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
                         }
                         else
                         {
-                            if(m_IsoTpBuffer[2] == 0x10)  /* Rejected */
+                            if(ResponseByte(2) == 0x10)  /* Rejected */
                             {
                                 LOG(LogLevel::Warning, "Did write rejected");
                             }
                         }
                     }
-                    else if(m_IsoTpBuffer[0] == 0x50)
+                    else if(ResponseByte(0) == 0x50)
                     {
                         LOG(LogLevel::Verbose, "Ignoring extended session response");
                     }

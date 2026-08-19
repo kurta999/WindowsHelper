@@ -46,12 +46,16 @@ std::string MouseButtonAction::GenerateText(TextFormat fmt) const
 
 MousePositionAction::MousePositionAction(std::string&& str, std::string_view ini_prefix) : ini_prefix_(ini_prefix)
 {
-    size_t separator_pos = str.find(',');
-    if(separator_pos != std::string::npos)
+
+    /* Strip spaces first: taking the index before compacting the string left it
+       pointing into the middle of the second number, and could run past the end. */
+    boost::erase_all(str, " ");
+
+    const size_t separator_pos = str.find(',');
+    if(separator_pos != std::string::npos && separator_pos + 1 < str.size())
     {
-        boost::erase_all(str, " ");
-        m_pos.x = utils::stoi<decltype(m_pos.x)>(str);
-        m_pos.y = utils::stoi<decltype(m_pos.y)>(&str[separator_pos + 1]);
+        m_pos.x = utils::stoi<decltype(m_pos.x)>(str.substr(0, separator_pos));
+        m_pos.y = utils::stoi<decltype(m_pos.y)>(str.substr(separator_pos + 1));
     }
     else
         throw std::invalid_argument(std::format("Invalid mouse position input: {}", str));
@@ -161,12 +165,15 @@ void KeyCombination::PressReleaseKey(uint16_t scancode, bool press)
 
 KeyDelay::KeyDelay(std::string&& str)
 {
-    size_t separator_pos = str.find('-');
-    if(separator_pos != std::string::npos)
+
+    /* Same ordering trap as MousePositionAction: compact before indexing. */
+    boost::erase_all(str, " ");
+
+    const size_t separator_pos = str.find('-');
+    if(separator_pos != std::string::npos && separator_pos + 1 < str.size())
     {
-        boost::erase_all(str, " ");
-        uint32_t delay_start = utils::stoi<uint32_t>(str);
-        uint32_t delay_end = utils::stoi<uint32_t>(&str[separator_pos + 1]);
+        uint32_t delay_start = utils::stoi<uint32_t>(str.substr(0, separator_pos));
+        uint32_t delay_end = utils::stoi<uint32_t>(str.substr(separator_pos + 1));
         delay = std::array<uint32_t, 2>{delay_start, delay_end};
     }
     else
