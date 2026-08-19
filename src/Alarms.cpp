@@ -25,8 +25,56 @@ std::string AlarmTriggerToString(AlarmTrigger trigger)
             ret = "gui";
             break;
         }
+        case AlarmTrigger::Invalid:
+            break;
     }
     return ret;
+}
+
+std::chrono::seconds ParseAlarmDuration(const std::string& input)
+{
+    int hours = 0;
+    int minutes = 0;
+    int seconds = 0;
+    char unit = 0;
+
+    /* Longest form first: every pattern below is a prefix of the ones above it,
+       so a shorter one would happily match half of a longer input. */
+
+    /* "hh:mm:ss" and "hh:mm" - the format the duration dialog asks for. */
+    if(sscanf(input.c_str(), "%d:%d:%d", &hours, &minutes, &seconds) == 3)
+        return std::chrono::hours(hours) + std::chrono::minutes(minutes) + std::chrono::seconds(seconds);
+    if(sscanf(input.c_str(), "%d:%d", &hours, &minutes) == 2)
+        return std::chrono::hours(hours) + std::chrono::minutes(minutes);
+
+    /* "1h30m15s", "1h30m", "30m15s" */
+    if(sscanf(input.c_str(), "%dh%dm%ds", &hours, &minutes, &seconds) == 3)
+        return std::chrono::hours(hours) + std::chrono::minutes(minutes) + std::chrono::seconds(seconds);
+    if(sscanf(input.c_str(), "%dh%dm", &hours, &minutes) == 2)
+        return std::chrono::hours(hours) + std::chrono::minutes(minutes);
+    if(sscanf(input.c_str(), "%dm%ds", &minutes, &seconds) == 2)
+        return std::chrono::minutes(minutes) + std::chrono::seconds(seconds);
+
+    /* "3 hours", "20 minutes", "90 sec" */
+    if(sscanf(input.c_str(), "%d", &hours) == 1 && input.find("hour") != std::string::npos)
+        return std::chrono::hours(hours);
+    if(sscanf(input.c_str(), "%d", &minutes) == 1 && input.find("min") != std::string::npos)
+        return std::chrono::minutes(minutes);
+    if(sscanf(input.c_str(), "%d", &seconds) == 1 && input.find("sec") != std::string::npos)
+        return std::chrono::seconds(seconds);
+
+    /* A single unit on its own: "90s", "30m", "2h". */
+    if(sscanf(input.c_str(), "%d%c", &hours, &unit) == 2)
+    {
+        if(unit == 'h' || unit == 'H')
+            return std::chrono::hours(hours);
+        if(unit == 'm' || unit == 'M')
+            return std::chrono::minutes(hours);
+        if(unit == 's' || unit == 'S')
+            return std::chrono::seconds(hours);
+    }
+
+    return std::chrono::seconds{};
 }
 
 bool XmlAlarmEntryLoader::Load(const std::filesystem::path& path, std::vector<std::unique_ptr<AlarmEntry>>& e)
@@ -53,12 +101,7 @@ bool XmlAlarmEntryLoader::Load(const std::filesystem::path& path, std::vector<st
             bool show_dialog = v.second.get_child("ShowDialog").get_value<bool>();
 
             AlarmTrigger trigger = AlarmStringToTrigger(trigger_str);
-            std::unique_ptr<AlarmEntry> local_entry = std::make_unique<AlarmEntry>(name, trigger, key, execute, show_dialog);
-
-            auto& macros = CustomMacro::Get()->GetMacros();
-
-            CustomMacro::Get()->ParseMacroKeys(0, key, execute, macros[0], MacroFlags::Alarm);
-            e.push_back(std::move(local_entry));
+            e.push_back(std::make_unique<AlarmEntry>(name, trigger, key, execute, show_dialog));
         }
     }
     catch (const boost::property_tree::xml_parser_error& e)
@@ -81,7 +124,12 @@ bool XmlAlarmEntryLoader::Save(const std::filesystem::path& path, std::vector<st
     auto& root_node = pt.add_child("AlarmsXml", boost::property_tree::ptree{});
     for (auto& i : e)
     {
-        /* TODO */
+        auto& alarm_node = root_node.add_child("Alarm", boost::property_tree::ptree{});
+        alarm_node.add("Name", i->name);
+        alarm_node.add("Trigger", AlarmTriggerToString(i->trigger));
+        alarm_node.add("Key", i->trigger_key);
+        alarm_node.add("Execute", i->execute);
+        alarm_node.add("ShowDialog", i->show_dialog);
     }
 
     try
@@ -97,15 +145,16 @@ bool XmlAlarmEntryLoader::Save(const std::filesystem::path& path, std::vector<st
     return ret;
 }
 
-AlarmEntryHandler::AlarmEntryHandler(IAlarmEntryLoader& loader) :
-    m_AlarmEntryLoader(loader)
+AlarmEntryHandler::AlarmEntryHandler(IAlarmEntryLoader& loader, IAlarmPrompt* prompt,
+    IAlarmEventSink* event_sink) :
+    m_AlarmEntryLoader(loader), m_Prompt(prompt), m_EventSink(event_sink)
 {
-    m_worker = std::make_unique<std::jthread>(std::bind_front(&AlarmEntryHandler::WorkerThread, this));
-    utils::SetThreadName(*m_worker, "AlarmEntryHandler");
 }
 
 AlarmEntryHandler::~AlarmEntryHandler()
 {
+    if(m_worker)
+        m_worker->request_stop();
     {
         std::unique_lock lock{ m };
         m_cv.notify_all();
@@ -117,6 +166,12 @@ AlarmEntryHandler::~AlarmEntryHandler()
 void AlarmEntryHandler::Init()
 {
     Load();
+
+    /* Started here rather than in the constructor so a caller that only wants
+       to load or inspect alarms - and anything driving Tick() itself - does not
+       get a second countdown running underneath it. */
+    m_worker = std::make_unique<std::jthread>(std::bind_front(&AlarmEntryHandler::WorkerThread, this));
+    utils::SetThreadName(*m_worker, "AlarmEntryHandler");
 }
 
 bool AlarmEntryHandler::Load()
@@ -135,6 +190,9 @@ bool AlarmEntryHandler::LoadAlarms(std::filesystem::path& path)
     if (ret)
     {
         LOG(LogLevel::Debug, "Alarms loaded, total: {}", entries.size());
+        if(m_EventSink)
+            for(const auto& entry : entries)
+                m_EventSink->OnAlarmLoaded(*entry);
     }
     return ret;
 }
@@ -146,62 +204,83 @@ bool AlarmEntryHandler::SaveAlarms(std::filesystem::path& path)
     return m_AlarmEntryLoader.Save(path, entries);
 }
 
+void AlarmEntryHandler::ArmFromPrompt(AlarmEntry* entry, bool force_timer_call)
+{
+    if(!entry || !m_Prompt)
+        return;
+
+    /* Asked for outside the lock: the prompt blocks until the user answers, and
+       the countdown must keep running in the meantime. */
+    const std::chrono::seconds duration = ParseAlarmDuration(m_Prompt->AskForDuration(force_timer_call));
+
+    {
+        std::scoped_lock lock{ m };
+        entry->is_armed = true;
+        entry->duration = duration;
+    }
+
+    if(m_EventSink)
+        m_EventSink->OnAlarmArmed(entry->name, duration);
+}
+
 void AlarmEntryHandler::SetupAlarm(uint8_t id)
 {
-    MyFrame* frame = static_cast<MyFrame*>(wxGetApp().GetTopWindow());
-    if (frame)
+    if (id >= entries.size())
     {
-        frame->alarm_panel->ShowAlarmDialog();
-        frame->alarm_panel->On10MsTimer();
-        frame->alarm_panel->WaitForAlarmSemaphore();
-        SetupAlarm(entries[id].get());
+        LOG(LogLevel::Error, "No alarm with index {} exists", id);
+        return;
     }
+    SetupAlarm(entries[id].get());
 }
 
 void AlarmEntryHandler::SetupAlarm(AlarmEntry* entry)
 {
-    MyFrame* frame = static_cast<MyFrame*>(wxGetApp().GetTopWindow());
-    if (frame)
-    {
-        frame->alarm_panel->ShowAlarmDialog();
-        frame->alarm_panel->On10MsTimer();
-        frame->alarm_panel->WaitForAlarmSemaphore();
-
-        const std::string duration_str = frame->alarm_panel->GetAlarmTime();
-        entry->is_armed = true;
-        entry->duration = ParseDurationStringToSeconds(duration_str);
-
-        frame->PostNotification(AlarmSetupNotification{entry->name, entry->duration});
-    }
+    /* Armed from the GUI, which is not inside the dialog's own timer, so the
+       prompt has to be pumped once before it can be waited on. */
+    ArmFromPrompt(entry, true);
 }
 
 void AlarmEntryHandler::CancelAlarm(AlarmEntry* entry)
 {
+    if(!entry)
+        return;
+
+    std::scoped_lock lock{ m };
     entry->duration = 0s;
     entry->is_armed = false;
 }
 
 void AlarmEntryHandler::HandleKeypress(const std::string& key, bool force_timer_call)
 {
-    MyFrame* frame = static_cast<MyFrame*>(wxGetApp().GetTopWindow());
-    if(frame)
+    auto it = std::ranges::find_if(entries, [&key](const std::unique_ptr<AlarmEntry>& e) { return e->trigger_key == key; });
+    if(it == entries.end())
+        return;
+
+    ArmFromPrompt(it->get(), force_timer_call);
+}
+
+void AlarmEntryHandler::Tick()
+{
+    /* Held for the whole pass: the countdown runs on the worker thread while
+       the GUI arms, cancels and reloads alarms on its own. An event sink must
+       therefore not call back into the handler. */
+    std::scoped_lock lock{ m };
+
+    for(auto& a : entries)
     {
-        frame->alarm_panel->ShowAlarmDialog();
+        if(!a->is_armed)
+            continue;
 
-        if (force_timer_call)
-            frame->alarm_panel->On10MsTimer();
-        frame->alarm_panel->WaitForAlarmSemaphore();
+        a->duration--;
+        if(a->duration.count() > 0)
+            continue;
 
-        const std::string duration_str = frame->alarm_panel->GetAlarmTime();
-
-        auto it = std::ranges::find_if(entries, [&key](const std::unique_ptr<AlarmEntry>& e) { return e->trigger_key == key; });
-        if(it != entries.end())
+        if(a->trigger == AlarmTrigger::Macro && m_EventSink)
         {
-            (*it)->is_armed = true;
-            (*it)->duration = ParseDurationStringToSeconds(duration_str);
-
-            frame->PostNotification(AlarmSetupNotification{(*it)->name, (*it)->duration});
+            m_EventSink->OnAlarmMacroRequested(a->trigger_key);
+            m_EventSink->OnAlarmTriggered(a->name);
         }
+        a->is_armed = false;
     }
 }
 
@@ -209,46 +288,9 @@ void AlarmEntryHandler::WorkerThread(std::stop_token token)
 {
     while(!token.stop_requested())
     {
-        for(auto& a : entries)
-        {
-            if(a->is_armed)
-            {
-                a->duration--;
-                if(a->duration.count() <= 0)
-                {
-                    if(a->trigger == AlarmTrigger::Macro)
-                    {
-                        CustomMacro::Get()->SimulateKeypress(a->trigger_key, true);
+        Tick();
 
-                        MyFrame* frame = static_cast<MyFrame*>(wxGetApp().GetTopWindow());
-                        frame->PostNotification(AlarmTriggeredNotification{a->name});
-                    }
-                    a->is_armed = false;
-                }
-            }
-        }
         std::unique_lock lock{ m };
         m_cv.wait_for(lock, token, 1000ms, []{ return false; });
     }
-}
-
-std::chrono::seconds AlarmEntryHandler::ParseDurationStringToSeconds(const std::string& input)
-{
-    int hours = 0;
-    int minutes = 0;
-    int seconds = 0;
-    std::chrono::seconds ret{};
-    if(sscanf(input.c_str(), "%dh%dm%ds", &hours, &minutes, &seconds) == 3)
-        ret = std::chrono::hours(hours) + std::chrono::minutes(minutes) + std::chrono::seconds(seconds);
-    else if(sscanf(input.c_str(), "%dh%dm", &hours, &minutes) == 2)
-        ret = std::chrono::hours(hours) + std::chrono::minutes(minutes);
-    else if(sscanf(input.c_str(), "%dm%ds", &minutes, &seconds) == 2)
-        ret = std::chrono::minutes(minutes) + std::chrono::seconds(seconds);
-    else if(sscanf(input.c_str(), "%d", &hours) == 1 && input.find("hour") != std::string::npos)
-        ret = std::chrono::hours(hours);
-    else if(sscanf(input.c_str(), "%d", &minutes) == 1 && input.find("min") != std::string::npos)
-        ret = std::chrono::minutes(minutes);
-    else if(sscanf(input.c_str(), "%d", &seconds) == 1 && input.find("sec") != std::string::npos)
-        ret = std::chrono::seconds(seconds);
-    return ret;
 }

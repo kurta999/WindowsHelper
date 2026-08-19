@@ -2,7 +2,13 @@
 
 #include "utils/CSingleton.hpp"
 #include "CustomMacro.hpp"
+#include "SettingsSchema.hpp"
 
+// !\brief Which panels the main frame shows.
+//
+// The bit order has to match settings_schema::PageBit; UsedPagesBitsMatchTheSchema
+// in the application tests pins that. The nameless struct is a Microsoft
+// extension, which is why the schema next door works on a plain mask instead.
 class UsedPages
 {
 public:
@@ -72,8 +78,18 @@ public:
     // !\note 0 - disabled
     uint16_t crypto_price_update = 5;
 
-    UsedPages ParseUsedPagesFromString(const std::string& in);
+    // The panel list is plain text handling with no dependency on the running
+    // application, so it lives in settings_schema where it can be tested.
+    static UsedPages ParseUsedPagesFromString(const std::string& in)
+    {
+        UsedPages pages;
+        pages.pages = settings_schema::ParseUsedPages(in);
+        return pages;
+    }
 
-    std::string ParseUsedPagesToString(UsedPages& in);
+    static std::string ParseUsedPagesToString(UsedPages& in)
+    {
+        return settings_schema::FormatUsedPages(in.pages);
+    }
 };
 

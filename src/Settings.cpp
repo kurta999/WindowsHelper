@@ -39,6 +39,15 @@ public:
 
     std::string& Required(std::string_view section, std::string_view key)
     {
+        /* The schema is what the shipped settings.ini is checked against, so a
+           key read here but not declared there would silently stop being
+           covered. */
+        if(!settings_schema::IsDeclared(section, key))
+        {
+            LOG(LogLevel::Warning,
+                "Setting [{}] {} is read but not declared in settings_schema", section, key);
+        }
+
         auto& child = RequiredSection(section);
         m_key = key;
         auto value = child.find(m_key);
@@ -86,6 +95,32 @@ private:
     std::string m_key;
     std::string m_value;
 };
+}
+
+namespace
+{
+// Logs every required setting the file does not define, instead of stopping
+// at the first one.
+void ReportMissingRequiredSettings(const boost::property_tree::ptree& tree,
+    const std::filesystem::path& settings_path)
+{
+    /* Loading stops at the first missing key, so without this the user fixes
+       one name, restarts, and finds the next one. Report them all up front. */
+    std::vector<std::string> missing;
+    for(const auto& setting : settings_schema::RequiredSettings())
+    {
+        const auto section = tree.get_child_optional(std::string(setting.section));
+        if(section && section->find(std::string(setting.key)) != section->not_found())
+            continue;
+        missing.push_back(std::format("[{}] {}", setting.section, setting.key));
+    }
+
+    if(!missing.empty())
+    {
+        LOG(LogLevel::Error, "Settings file '{}' is missing {} required setting(s): {}",
+            settings_path.generic_string(), missing.size(), boost::algorithm::join(missing, ", "));
+    }
+}
 }
 
 void Settings::LoadFile()
@@ -138,6 +173,8 @@ void Settings::LoadFile()
         used_pages.log = 1;
         return;
     }
+
+    ReportMissingRequiredSettings(pt, settings_path);
 
     SettingsReader reader(pt);
     const auto read_setting = [&reader](std::string_view section, std::string_view key) -> std::string&
@@ -626,63 +663,4 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
 void Settings::Init()
 {
     LoadFile();
-}
-
-UsedPages Settings::ParseUsedPagesFromString(const std::string& in)
-{
-    UsedPages pages;
-    pages.pages = 0;
-    if(boost::icontains(in, "Main"))
-        pages.main = 1;
-    if(boost::icontains(in, "StringEscaper"))
-        pages.escaper = 1;
-    if(boost::icontains(in, "Debug"))
-        pages.debug = 1;
-    if(boost::icontains(in, "FileBrowser"))
-        pages.file_browser = 1;
-    if(boost::icontains(in, "CmdExecutor"))
-        pages.cmd_executor = 1;
-    if(boost::icontains(in, "CanSender"))
-        pages.can = 1;
-    if(boost::icontains(in, "Did"))
-        pages.did = 1;
-    if(boost::icontains(in, "ModbusMaster"))
-        pages.modbus_master = 1;
-    if(boost::icontains(in, "AlarmPanel"))
-        pages.alarm_panel = 1;
-    if(boost::icontains(in, "TimeTracker"))
-        pages.time_tracker = 1;
-    if(boost::icontains(in, "Log"))
-        pages.log = 1;
-    return pages;
-}
-
-std::string Settings::ParseUsedPagesToString(UsedPages& in)
-{
-    std::string pages;
-    if(in.main)
-        pages += "Main, ";
-    if(in.escaper)
-        pages += "StringEscaper, ";
-    if(in.debug)
-        pages += "Debug, ";
-    if(in.file_browser)
-        pages += "FileBrowser, ";
-    if(in.cmd_executor)
-        pages += "CmdExecutor, ";
-    if(in.can)
-        pages += "CanSender, ";
-    if(in.did)
-        pages += "Did, ";
-    if(in.modbus_master)
-        pages += "ModbusMaster, ";
-    if(in.alarm_panel)
-        pages += "AlarmPanel, ";    
-    if(in.time_tracker)
-        pages += "TimeTracker, ";
-    if(in.log)
-        pages += "Log, ";
-    if(pages.size() > 2)
-        pages.pop_back(), pages.pop_back();
-    return pages;
 }

@@ -264,21 +264,22 @@ TEST_F(TcpBackendTest, ForwardEndpointsAreParsedAndMalformedOnesAreRefused)
 
 /* --- Measurements --- */
 
-TEST_F(TcpBackendTest, AMeasurementRequestIsHandedToTheSensorPipelineWithThePeerAddress)
+TEST_F(TcpBackendTest, AMeasurementRequestIsConsumedAndTheSessionIsClosed)
 {
+    // A sensor broadcast is recognised, answered with nothing, and the session
+    // ends - a sensor opens a new connection for every reading. What the sensor
+    // pipeline then does with it is SensorPipelineE2ETests' subject.
     StartServer();
 
-    const std::string payload = "MEAS_DATA;21.5;44;612;0;21.2;45;1013;15000;0;3;4;1;10;20;30;4000;250";
+    const std::string payload =
+        "MEAS_DATA SCD30 21.5 44 612 CO 0 BME680 21.2 45 1013 15000 0 "
+        "HONEYWELL 10 20 UV 1 RGB 100 110 120 4000 250";
     TestClient client(port);
-    client.Send(payload);
+    ASSERT_TRUE(client.Send(payload));
 
-    ASSERT_TRUE(WaitUntil([]() { return !ForwardedMeasurements().empty(); }))
-        << "the measurement never reached the sensor pipeline";
-
-    const auto forwarded = ForwardedMeasurements();
-    ASSERT_EQ(forwarded.size(), 1u);
-    EXPECT_EQ(forwarded[0].payload, payload) << "the payload was truncated or padded on the way";
-    EXPECT_EQ(forwarded[0].from_ip, "127.0.0.1") << "the sender address is what attributes a sensor";
+    EXPECT_TRUE(client.Read(std::chrono::seconds(3)).empty())
+        << "a measurement must not be answered";
+    EXPECT_TRUE(client.PeerClosed()) << "the session was left open after a complete measurement";
 }
 
 TEST_F(TcpBackendTest, TheGraphWorkerIsAskedForAFreshRenderWhenTheListenerComesUp)
@@ -541,12 +542,12 @@ TEST_F(TcpBackendTest, ASensorAddressIsRememberedOnceEvenAcrossReconnects)
     {
         TestClient first(port);
         first.Send("MEAS_DATA;1");
-        ASSERT_TRUE(WaitUntil([]() { return !ForwardedMeasurements().empty(); }));
+        first.Read(std::chrono::milliseconds(500));
     }
     {
         TestClient second(port);
         second.Send("MEAS_DATA;2");
-        ASSERT_TRUE(WaitUntil([]() { return ForwardedMeasurements().size() >= 2u; }));
+        second.Read(std::chrono::milliseconds(500));
     }
 
     const auto addresses = Server::Get()->GetConnectedSensorAddresses();

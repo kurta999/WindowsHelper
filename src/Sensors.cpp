@@ -116,8 +116,10 @@ void Sensors::HandleMeasurements(const std::vector<std::string>& f)
         *m_currMeas += incoming;
     }
 
-    UpdateGui(incoming);
+    /* Counted before the notification, not after: the panel shows this value,
+       and notifying first left it one measurement behind for ever. */
     ++m_recvCount;
+    UpdateGui(incoming);
 
     const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::steady_clock::now() - m_integrationStart).count();

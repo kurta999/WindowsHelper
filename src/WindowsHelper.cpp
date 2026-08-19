@@ -28,7 +28,7 @@ bool MyApp::OnInit()
     cmd_executor = std::make_unique<CmdExecutor>(command_runner, command_text_resolver);
     did_handler = std::make_unique<DidHandler>(did_xml_loader, did_xml_chace_loader, can_entry.get());
     modbus_handler = std::make_unique<ModbusEntryHandler>(modbus_entry_loader, this);
-    alarm_entry = std::make_unique<AlarmEntryHandler>(alarm_entry_loader);
+    alarm_entry = std::make_unique<AlarmEntryHandler>(alarm_entry_loader, this, this);
     time_tracker = std::make_unique<TimeTracker>(
         std::make_unique<TimeTrackerStorage>("time_db.db"),
         [](const std::string& error) { LOG(LogLevel::Error, "{}", error); });
@@ -152,6 +152,52 @@ void MyApp::OnCanRecordingSaved(const std::filesystem::path& path, std::int64_t 
         if(auto* frame = dynamic_cast<MyFrame*>(GetTopWindow()))
             frame->PostNotification(FileSavedNotification{SavedFileKind::CanLog, duration_ns, path.generic_string()});
     });
+}
+
+void MyApp::OnAlarmLoaded(const AlarmEntry& entry)
+{
+    /* An alarm is armed by a macro key, so its trigger has to be known to the
+       macro engine. The alarm loader used to do this itself, which is what tied
+       reading an XML file to the macro singleton. */
+    auto& macros = CustomMacro::Get()->GetMacros();
+    if(macros.empty())
+    {
+        LOG(LogLevel::Error, "No macro profile exists yet, alarm '{}' will not be triggerable", entry.name);
+        return;
+    }
+    /* ParseMacroKeys consumes the command text through a mutable reference. */
+    std::string execute = entry.execute;
+    CustomMacro::Get()->ParseMacroKeys(0, entry.trigger_key, execute, macros[0], MacroFlags::Alarm);
+}
+
+void MyApp::OnAlarmArmed(const std::string& name, std::chrono::seconds duration)
+{
+    if(auto* frame = dynamic_cast<MyFrame*>(GetTopWindow()))
+        frame->PostNotification(AlarmSetupNotification{name, duration});
+}
+
+void MyApp::OnAlarmTriggered(const std::string& name)
+{
+    if(auto* frame = dynamic_cast<MyFrame*>(GetTopWindow()))
+        frame->PostNotification(AlarmTriggeredNotification{name});
+}
+
+void MyApp::OnAlarmMacroRequested(const std::string& trigger_key)
+{
+    CustomMacro::Get()->SimulateKeypress(trigger_key, true);
+}
+
+std::string MyApp::AskForDuration(bool pump_timer_once)
+{
+    auto* frame = dynamic_cast<MyFrame*>(GetTopWindow());
+    if(!frame || !frame->alarm_panel)
+        return {};
+
+    frame->alarm_panel->ShowAlarmDialog();
+    if(pump_timer_once)
+        frame->alarm_panel->On10MsTimer();
+    frame->alarm_panel->WaitForAlarmSemaphore();
+    return frame->alarm_panel->GetAlarmTime();
 }
 
 void MyApp::OnModbusRecordingSaved(const std::filesystem::path& path, std::int64_t duration_ns)

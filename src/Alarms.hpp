@@ -1,8 +1,16 @@
 #pragma once
 
 #include "IAlarmEntryLoader.hpp"
+#include "IAlarmEventSink.hpp"
+#include "IAlarmPrompt.hpp"
+#include <chrono>
+#include <condition_variable>
 #include <filesystem>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <vector>
 
 enum class AlarmTrigger
 {
@@ -13,6 +21,11 @@ enum class AlarmTrigger
 
 AlarmTrigger AlarmStringToTrigger(const std::string& in);
 std::string AlarmTriggerToString(AlarmTrigger trigger);
+
+// !\brief Turns the duration a user typed into seconds.
+// Accepts "1h30m15s", "1h30m", "30m15s", and a bare number followed by
+// "hour", "min" or "sec". Anything else is zero.
+std::chrono::seconds ParseAlarmDuration(const std::string& input);
 
 class AlarmEntry
 {
@@ -44,13 +57,23 @@ public:
 class AlarmEntryHandler
 {
 public:
-    AlarmEntryHandler(IAlarmEntryLoader& loader);
+    // !\param prompt [in] Asks the user for a duration. Without one an alarm
+    // can still be armed programmatically, but never from a key press.
+    // !\param event_sink [in] Receives everything the handler wants to tell the
+    // application. Optional: the handler works without it.
+    AlarmEntryHandler(IAlarmEntryLoader& loader, IAlarmPrompt* prompt = nullptr,
+        IAlarmEventSink* event_sink = nullptr);
     ~AlarmEntryHandler();
 
-    // !\brief Initialize entry handler
+    // !\brief Loads the alarms and starts the countdown worker.
     void Init();
 
     void WorkerThread(std::stop_token token);
+
+    // !\brief One second of alarm time: counts every armed alarm down and fires
+    // the ones that reached zero. The worker calls this once a second, and a
+    // handler that was never Init()ed can be driven by hand instead.
+    void Tick();
 
     bool Load();
 
@@ -58,10 +81,14 @@ public:
 
     bool SaveAlarms(std::filesystem::path& path);
 
+    // !\brief Asks the user for a duration and arms the alarm with the answer.
     void SetupAlarm(uint8_t id);
     void SetupAlarm(AlarmEntry* entry);
     void CancelAlarm(AlarmEntry* entry);
 
+    // !\brief Arms the alarm bound to this key, after asking for a duration.
+    // !\param key [in] The trigger key that was pressed
+    // !\param force_timer_call [in] Passed on to the prompt; see IAlarmPrompt
     void HandleKeypress(const std::string& key, bool force_timer_call = false);
 
     // !\brief Default alarms XML name
@@ -71,10 +98,15 @@ public:
     std::vector<std::unique_ptr<AlarmEntry>> entries;
 
 private:
-    std::chrono::seconds ParseDurationStringToSeconds(const std::string& input);
+    // !\brief Arms one entry with a duration the prompt supplies.
+    void ArmFromPrompt(AlarmEntry* entry, bool force_timer_call);
 
     // !\brief Reference to Alarm entry loader
     IAlarmEntryLoader& m_AlarmEntryLoader;
+
+    IAlarmPrompt* m_Prompt = nullptr;
+
+    IAlarmEventSink* m_EventSink = nullptr;
 
     // !\brief Worker thread
     std::unique_ptr<std::jthread> m_worker;

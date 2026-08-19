@@ -128,6 +128,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
         src/automation/ScriptLaunchService.cpp
         src/DirectoryBackupCore.cpp
         src/SettingsIniDocument.cpp
+        src/SettingsSchema.cpp
         src/StringToCEscaper.cpp
         src/TimeTrackerLogic.cpp
     )
@@ -181,6 +182,7 @@ if(BUILD_TESTING)
         tests/MeasurementTests.cpp
         tests/SensorDataParserTests.cpp
         tests/SettingsIniDocumentTests.cpp
+        tests/SettingsSchemaTests.cpp
         tests/Sha256Tests.cpp
         tests/StringEscaperTests.cpp
         tests/TcpMessageParserTests.cpp
@@ -188,6 +190,11 @@ if(BUILD_TESTING)
     target_include_directories(WindowsHelperCoreTests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/tests"
+    )
+    # SettingsSchemaTests checks the settings.ini this project ships as an
+    # example against the schema, so it has to be able to find it.
+    target_compile_definitions(WindowsHelperCoreTests PRIVATE
+        WINDOWSHELPER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
     )
     target_link_libraries(WindowsHelperCoreTests PRIVATE
         WindowsHelper::Protocols
@@ -529,15 +536,55 @@ endif()
 
 install(TARGETS WindowsHelper RUNTIME DESTINATION bin)
 
-# End-to-end tests.
+# Tests that link against the application.
 #
-# These drive the production transports over a real loopback socket, so they
-# compile the same sources the application does. Those sources include the
-# wxWidgets precompiled header, which is why the target only exists in an
-# application build. Logger.cpp is replaced by a headless stand-in so no wxApp
-# instance is needed.
+# These compile the same sources the application does, and those sources
+# include the wxWidgets precompiled header - which is why these targets only
+# exist in an application build. Logger.cpp is replaced by a headless stand-in
+# so no wxApp instance is needed.
+#
+#   WindowsHelperE2ETests - drives the production transports over real sockets
+#   WindowsHelperAppTests - unit tests for code that needs the application build
 if(BUILD_TESTING)
     find_package(GTest CONFIG REQUIRED)
+
+    # Both application test targets need the same include paths, definitions and
+    # libraries as the application itself.
+    function(windowshelper_configure_app_test target)
+        target_precompile_headers(${target} PRIVATE src/pch.hpp)
+        target_include_directories(${target} PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/libs"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e"
+            "${WINDOWSHELPER_GENERATED_DIR}"
+        )
+        target_compile_definitions(${target} PRIVATE
+            WINDOWSHELPER_CMAKE_BUILD
+            WINDOWSHELPER_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+            $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601>
+            $<$<BOOL:${WINDOWSHELPER_USE_HIDAPI}>:USE_HIDAPI>
+            $<$<BOOL:${WINDOWSHELPER_USE_OPENCV}>:USE_OPENCV>
+            $<$<BOOL:${WINDOWSHELPER_USE_BSEC}>:USE_BSEC>
+        )
+        target_link_libraries(${target} PRIVATE
+            GTest::gtest
+            ${WINDOWSHELPER_APP_LIBRARIES}
+        )
+        if(WIN32)
+            target_link_libraries(${target} PRIVATE
+                Dbghelp
+                PowrProf
+                Shlwapi
+                Urlmon
+                Wlanapi
+                Wtsapi32
+            )
+        endif()
+        windowshelper_configure_own_target(${target})
+        windowshelper_allow_legacy_gui_warnings(${target})
+    endfunction()
 
     add_executable(WindowsHelperE2ETests
         tests/e2e/E2ETestMain.cpp
@@ -547,6 +594,7 @@ if(BUILD_TESTING)
         tests/e2e/IsoTpUdsE2ETests.cpp
         tests/e2e/ModbusE2ETests.cpp
         tests/e2e/ModbusEntryHandlerE2ETests.cpp
+        tests/e2e/SensorPipelineE2ETests.cpp
         tests/e2e/TcpBackendE2ETests.cpp
         tests/e2e/support/CanBusSimulator.cpp
         tests/e2e/support/E2ESupport.cpp
@@ -555,6 +603,7 @@ if(BUILD_TESTING)
         tests/e2e/support/ModbusSlaveSimulator.cpp
         tests/e2e/support/SerialWireLink.cpp
         tests/e2e/support/UdsEcuSimulator.cpp
+        src/BsecHandler.cpp
         src/CanDeviceFactory.cpp
         src/CanDeviceLawicel.cpp
         src/CanDeviceStm32.cpp
@@ -566,43 +615,14 @@ if(BUILD_TESTING)
         src/ModbusHandler.cpp
         src/ModbusMasterSerialPort.cpp
         src/SerialPortBase.cpp
+        src/Sensors.cpp
         src/Server.cpp
         src/Session.cpp
         src/TcpMessageExecutor.cpp
         src/Utils.cpp
         src/utils/AsyncSerial.cpp
     )
-    target_precompile_headers(WindowsHelperE2ETests PRIVATE src/pch.hpp)
-    target_include_directories(WindowsHelperE2ETests PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/libs"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src"
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e"
-        "${WINDOWSHELPER_GENERATED_DIR}"
-    )
-    target_compile_definitions(WindowsHelperE2ETests PRIVATE
-        WINDOWSHELPER_CMAKE_BUILD
-        $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601>
-        $<$<BOOL:${WINDOWSHELPER_USE_HIDAPI}>:USE_HIDAPI>
-        $<$<BOOL:${WINDOWSHELPER_USE_OPENCV}>:USE_OPENCV>
-        $<$<BOOL:${WINDOWSHELPER_USE_BSEC}>:USE_BSEC>
-    )
-    target_link_libraries(WindowsHelperE2ETests PRIVATE
-        GTest::gtest
-        ${WINDOWSHELPER_APP_LIBRARIES}
-    )
-    if(WIN32)
-        target_link_libraries(WindowsHelperE2ETests PRIVATE
-            Dbghelp
-            PowrProf
-            Shlwapi
-            Urlmon
-            Wlanapi
-            Wtsapi32
-        )
-    endif()
-    windowshelper_configure_own_target(WindowsHelperE2ETests)
-    windowshelper_allow_legacy_gui_warnings(WindowsHelperE2ETests)
+    windowshelper_configure_app_test(WindowsHelperE2ETests)
 
     # Every case owns loopback sockets and worker threads, so the suite is
     # given a generous budget rather than the CTest default.
@@ -613,4 +633,23 @@ if(BUILD_TESTING)
     # another. The seed is printed with the results so a failure is repeatable.
     add_test(NAME WindowsHelper.EndToEnd COMMAND WindowsHelperE2ETests --gtest_shuffle)
     set_tests_properties(WindowsHelper.EndToEnd PROPERTIES TIMEOUT 900)
+
+    # Unit tests for code that cannot leave the application build: it either
+    # includes the wxWidgets precompiled header or reaches wxWidgets types.
+    add_executable(WindowsHelperAppTests
+        tests/app/AppTestMain.cpp
+        tests/app/AlarmTests.cpp
+        tests/app/MeasurementPersistenceTests.cpp
+        tests/app/SettingsPagesTests.cpp
+        tests/app/UtilsHexTests.cpp
+        tests/e2e/support/HeadlessLogger.cpp
+        src/Alarms.cpp
+        src/DatabaseImpl.cpp
+        src/DatabaseLogic.cpp
+        src/GraphGenerator.cpp
+        src/MeasurementRepository.cpp
+        src/Utils.cpp
+    )
+    windowshelper_configure_app_test(WindowsHelperAppTests)
+    add_test(NAME WindowsHelper.App COMMAND WindowsHelperAppTests --gtest_shuffle)
 endif()

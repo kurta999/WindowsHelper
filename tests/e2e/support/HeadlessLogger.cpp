@@ -1,4 +1,5 @@
-// A headless replacement for src/Logger.cpp.
+// A headless replacement for src/Logger.cpp, shared by both application test
+// targets.
 //
 // Logger's formatting and file output live entirely in Logger.hpp, so the end
 // to end tests get the real logging behaviour by linking this translation unit
@@ -10,7 +11,7 @@
 
 namespace
 {
-constexpr const char* E2E_LOG_FILENAME = "./e2e-tests.log";
+constexpr const char* E2E_LOG_FILENAME = "./headless-tests.log";
 }
 
 Logger::Logger()

@@ -153,6 +153,19 @@ cmake --build build-tests --config Release --parallel
 ctest --test-dir build-tests -C Release --output-on-failure
 ```
 
+### The test suites
+
+| CTest name | Needs | What it covers |
+| --- | --- | --- |
+| `WindowsHelper.Core` | nothing | the dependency-free logic: protocol parsers, codecs, the settings schema, string and script helpers |
+| `WindowsHelper.External` | SQLite, Boost | the XML and JSON configuration loaders and the time tracker's storage |
+| `WindowsHelper.Modbus` | Boost, GTest | the Modbus protocol layer, register grouping and the presentation models |
+| `WindowsHelper.EndToEnd` | the application build | the transports, handlers and the TCP backend driven over real sockets against simulated hardware; see [tests/e2e/README.md](tests/e2e/README.md) |
+| `WindowsHelper.App` | the application build | unit tests for code that cannot leave the application build: alarms, the measurement database, the hex helpers |
+
+The two application suites are shuffled on every run, because they share one
+process with singletons, the working directory and the loopback interface.
+
 Useful CMake options:
 
 - `-DWINDOWSHELPER_BUILD_EXTERNAL_TESTS=OFF` excludes the SQLite/Boost-backed tests; this is the default when the application is disabled.
@@ -178,7 +191,7 @@ or MSBuild property to the directory containing your separately obtained
 
 ## Continuous integration
 
-GitHub Actions builds the dependency-free core on Windows with MSVC and on Ubuntu with both GCC and Clang. All three builds treat project warnings as errors. A separate Clang job runs ASan and UBSan, while the full Windows Release job restores a vcpkg binary cache, builds the desktop application, runs all tests, and publishes the executable as a workflow artifact.
+GitHub Actions builds the dependency-free core on Windows with MSVC and on Ubuntu with both GCC and Clang. All three builds treat project warnings as errors. A separate Clang job runs ASan and UBSan over that core, and a second one builds the whole application on Ubuntu and runs the end-to-end and application suites under ASan, UBSan and LeakSanitizer — that is where the worker threads, sockets and locks are actually checked. The full Windows Release job restores a vcpkg binary cache, builds the desktop application, runs all tests, and publishes the executable as a workflow artifact.
 
 CodeQL performs a weekly and per-change C/C++ analysis of the full Windows application. The coverage job always publishes `coverage.xml` as a workflow artifact and makes a non-blocking OIDC upload to Codecov; connect the repository in Codecov to activate the coverage badge.
 

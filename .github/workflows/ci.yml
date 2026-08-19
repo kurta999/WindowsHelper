@@ -91,6 +91,60 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ctest --test-dir build/sanitizers --output-on-failure
 
+  app-sanitizers:
+    name: App / Clang ASan + UBSan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      # The end-to-end suite is where every worker thread, socket and lock in
+      # this project lives, and it only exists in an application build. Running
+      # it under the sanitizers is the only place a data race or a dangling
+      # listener in that code gets caught.
+      - name: Install toolchain and application dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            clang-19 \
+            ninja-build \
+            libboost-all-dev \
+            libfmt-dev \
+            libgtest-dev \
+            libhidapi-dev \
+            liblodepng-dev \
+            libsqlite3-dev \
+            libwxgtk3.2-dev
+
+      # WARNINGS_AS_ERRORS stays off: the legacy GUI sources still produce
+      # unused-parameter and reorder-ctor warnings under Clang, and the Core job
+      # already guards the code that is warning-clean.
+      - name: Configure application build with sanitizers
+        run: >-
+          cmake -S . -B build/app-sanitizers
+          -G Ninja
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_COMPILER=clang-19
+          -DCMAKE_CXX_COMPILER=clang++-19
+          -DWINDOWSHELPER_BUILD_APP=ON
+          -DWINDOWSHELPER_BUILD_EXTERNAL_TESTS=ON
+          -DWINDOWSHELPER_USE_HIDAPI=ON
+          -DWINDOWSHELPER_ENABLE_SANITIZERS=ON
+          -DBUILD_TESTING=ON
+
+      - name: Build test targets
+        run: >-
+          cmake --build build/app-sanitizers --parallel
+          --target WindowsHelperCoreTests WindowsHelperExternalTests WindowsHelperModbusTests
+          WindowsHelperE2ETests WindowsHelperAppTests
+
+      # No wxApp is created by either suite, so no display is needed.
+      - name: Test
+        env:
+          ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build/app-sanitizers --output-on-failure
+
   fuzz-smoke:
     name: Core / Clang libFuzzer smoke
     runs-on: ubuntu-latest
@@ -136,15 +190,31 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v6
 
+      # Built with the application so the end-to-end and application suites -
+      # which is where most of src/ is actually exercised - contribute to the
+      # reported number instead of counting as untested.
+      - name: Install application dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            ninja-build \
+            libboost-all-dev \
+            libfmt-dev \
+            libgtest-dev \
+            libhidapi-dev \
+            liblodepng-dev \
+            libsqlite3-dev \
+            libwxgtk3.2-dev
+
       - name: Configure coverage
         run: >-
           cmake -S . -B build/coverage
+          -G Ninja
           -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_C_COMPILER=gcc
           -DCMAKE_CXX_COMPILER=g++
-          -DWINDOWSHELPER_BUILD_APP=OFF
-          -DWINDOWSHELPER_BUILD_EXTERNAL_TESTS=OFF
-          -DWINDOWSHELPER_WARNINGS_AS_ERRORS=ON
+          -DWINDOWSHELPER_BUILD_APP=ON
+          -DWINDOWSHELPER_BUILD_EXTERNAL_TESTS=ON
           -DWINDOWSHELPER_ENABLE_COVERAGE=ON
           -DBUILD_TESTING=ON
 

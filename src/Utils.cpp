@@ -555,21 +555,28 @@ namespace utils
 
 	uint32_t ColorStringToInt(const std::string& in)
 	{
-		uint32_t ret = 0;
 		auto it = color_code_str_mapping.find(in);
 		if(it != color_code_str_mapping.end())
+			return it->second;
+
+		/* Configuration files use "#RRGGBB", "0xRRGGBB" and bare "RRGGBB". */
+		std::string_view text = in;
+		if(text.starts_with("#"))
+			text.remove_prefix(1);
+		else if(text.starts_with("0x") || text.starts_with("0X"))
+			text.remove_prefix(2);
+
+		uint32_t ret = 0;
+		const char* const end = text.data() + text.size();
+		const auto parsed = std::from_chars(text.data(), end, ret, 16);
+
+		/* The whole string has to be a number. sscanf("%x") stopped at the first
+		   character it could not use, so an unknown colour name that happens to
+		   start with hex digits - "chartreuse", "beef" - silently became one. */
+		if(parsed.ec != std::errc{} || parsed.ptr != end)
 		{
-			ret = it->second;
-		}
-		else
-		{
-			size_t offset = 0;
-			if(in[0] == '#')
-				offset = 1;
-			if(sscanf(&in.c_str()[offset], "%x", &ret) != 1)
-			{
-				LOG(LogLevel::Error, "Invalid color format: {}", in);
-			}
+			LOG(LogLevel::Error, "Invalid color format: {}", in);
+			return 0;
 		}
 		return ret;
 	}

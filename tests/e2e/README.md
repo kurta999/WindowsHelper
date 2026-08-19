@@ -3,10 +3,10 @@
 These tests run the production code for real. Nothing is stubbed at a seam
 inside the application: `ModbusMasterSerialPort`, `ModbusEntryHandler`,
 `CanSerialPort`, the STM32 and Lawicel wire codecs, `CanEntryHandler`'s ISO-TP
-link, `CanScriptHandler`'s interpreter, `DidHandler`'s worker thread and the
-`Server`/`Session`/`TcpMessageExecutor` TCP backend all execute exactly as they
-do in the application, on their own threads, with bytes travelling over a real
-socket.
+link, `CanScriptHandler`'s interpreter, `DidHandler`'s worker thread, `Sensors`
+and the `Server`/`Session`/`TcpMessageExecutor` TCP backend all execute exactly
+as they do in the application, on their own threads, with bytes travelling over
+a real socket.
 
 What *is* simulated is the hardware at the far end of the cable, and the two
 collaborators that only exist to talk to the GUI.
@@ -20,7 +20,7 @@ collaborators that only exist to talk to the GUI.
 | `support/TestLoaders` | in-memory CAN and DID configurations, so transport tests do not go through XML |
 | `support/ModbusTestLoaders` | an in-memory multi-device Modbus configuration, plus recording stand-ins for the event sink and the panel helper |
 | `support/HeadlessLogger` | `Logger`'s out-of-line members without the wxWidgets main frame, so no `wxApp` is needed |
-| `support/HeadlessAppServices` | `Sensors` and `DatabaseLogic` reduced to recording stand-ins, so a networking test neither accumulates measurements nor opens the measurement database |
+| `support/HeadlessAppServices` | `DatabaseLogic` reduced to a recording stand-in, so no test opens the measurement database or starts a graph worker |
 
 The simulators carry their own framing, CRC and codec implementations rather
 than reusing `src/CanCodecs.hpp` or `src/ModbusProtocol.hpp`. A test that
@@ -37,6 +37,7 @@ encodes with the same code it decodes with proves nothing.
 | `CanScriptE2ETests` | `CanScriptHandler`: the script language, from source text to bytes on the bus |
 | `DidReaderE2ETests` | `DidHandler`: reads, writes, negative responses, the XML list and the on-disk cache |
 | `TcpBackendE2ETests` | `Server`, `Session` and `TcpMessageExecutor`: where the listener binds, request framing, graph serving, session lifetime |
+| `SensorPipelineE2ETests` | `Sensors` behind that backend: parsing, integration windows, the rolling display window, forwarding and graph rendering |
 
 ## Running
 
@@ -55,6 +56,29 @@ would hide a test that only passes because another ran first. The seed is
 printed with the results, and `--gtest_shuffle --gtest_random_seed=N` replays a
 failing order. `--gtest_repeat=N` is worth a run before touching anything that
 holds a lock or a thread.
+
+CI also builds this target on Linux with Clang under AddressSanitizer,
+UndefinedBehaviorSanitizer and LeakSanitizer (the `App / Clang ASan + UBSan`
+job). That is the only place the threading in this project is checked by a tool
+rather than by hope, so a change here is worth running there before it lands:
+
+```
+cmake -S . -B build/asan -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+    -DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19 \
+    -DWINDOWSHELPER_BUILD_APP=ON -DWINDOWSHELPER_ENABLE_SANITIZERS=ON -DBUILD_TESTING=ON
+cmake --build build/asan --parallel
+ctest --test-dir build/asan --output-on-failure
+```
+
+Neither suite creates a `wxApp`, so no display is needed.
+
+## The sibling target
+
+`WindowsHelperAppTests` (`tests/app`, CTest name `WindowsHelper.App`) shares
+this target's configuration but is not end to end: it holds unit tests for code
+that cannot leave the application build because it includes the wxWidgets
+precompiled header. Alarms, the hex helpers and the bridge between `UsedPages`
+and `settings_schema` live there.
 
 ## Modbus RTU over a real UART
 
@@ -116,6 +140,8 @@ that only shows up on a real link:
 - **Malformed input** — scripts with unknown functions, wrong operand counts,
   non-hex payloads and oversized frames; a DID cache that is truncated or names
   DIDs that do not exist; forwarding endpoints without a port.
+- **Whole loops** — a measurement posted by a sensor is averaged, rendered
+  into a graph, and then served back out of the same server to a browser.
 - **Security-relevant defaults** — the TCP backend binds loopback, falls back
   to loopback rather than widening when the configured address is unparseable,
   and only ever serves the graph files its routing table names.

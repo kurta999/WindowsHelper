@@ -16,6 +16,8 @@
 #include "ScriptLauncher.hpp"
 #include "automation/ScriptCommandResolver.hpp"
 #include "automation/CommandTextResolver.hpp"
+#include "interface/IAlarmEventSink.hpp"
+#include "interface/IAlarmPrompt.hpp"
 #include "interface/IBackupEventSink.hpp"
 #include "interface/ICanEventSink.hpp"
 #include "interface/IModbusEventSink.hpp"
@@ -23,7 +25,8 @@
 #include "platform/SystemClock.hpp"
 #include "platform/SystemCommandRunner.hpp"
 
-class MyApp : public wxApp, public ICanEventSink, public IBackupEventSink, public IModbusEventSink
+class MyApp : public wxApp, public ICanEventSink, public IBackupEventSink, public IModbusEventSink,
+    public IAlarmEventSink, public IAlarmPrompt
 {
 public:
     bool OnInit() override;
@@ -35,6 +38,11 @@ public:
     void OnBackupStarted() override;
     void OnBackupFinished(const BackupSummary& summary) override;
     void OnModbusRecordingSaved(const std::filesystem::path& path, std::int64_t duration_ns) override;
+    void OnAlarmLoaded(const AlarmEntry& entry) override;
+    void OnAlarmArmed(const std::string& name, std::chrono::seconds duration) override;
+    void OnAlarmTriggered(const std::string& name) override;
+    void OnAlarmMacroRequested(const std::string& trigger_key) override;
+    std::string AskForDuration(bool pump_timer_once) override;
 
     // !\brief Helper variable for logger to avoid crash when inserting log messages befor logger frame is created
     bool is_init_finished = false;
