@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "BackupSettings.hpp"
 
 #include <cerrno>
 
@@ -361,15 +362,16 @@ void Settings::LoadFile()
         while((cnt_ = pt.count("Backup_" + std::to_string(backup_counter))) == 1)
         {
             const std::string section = "Backup_" + std::to_string(backup_counter);
-            const std::string from = read_setting(section, "From");
-            const std::string to = read_setting(section, "To");
-            const std::string ignore = read_setting(section, "Ignore");
-            const size_t max_backups = utils::stoi<size_t>(read_setting(section, "MaxBackups"));
-            const bool compress = utils::stob(read_setting(section, "Compress"));
-            const bool calculate_hash = utils::stob(read_setting(section, "CalculateHash"));
-            const bool buffer_size = utils::stob(read_setting(section, "BufferSize"));
+            backup_settings::RawEntry raw;
+            raw.from = read_setting(section, "From");
+            raw.to = read_setting(section, "To");
+            raw.ignore = read_setting(section, "Ignore");
+            raw.max_backups = read_setting(section, "MaxBackups");
+            raw.compress = read_setting(section, "Compress");
+            raw.calculate_hash = read_setting(section, "CalculateHash");
+            raw.buffer_size = read_setting(section, "BufferSize");
             reader.TrackSection(section);
-            DirectoryBackup::Get()->LoadEntry(from, to, ignore, max_backups, compress, calculate_hash, buffer_size);
+            backup_settings::AddEntry(*DirectoryBackup::Get(), raw);
             backup_counter++;
         }
 
@@ -603,34 +605,17 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     if(!write_default_macros)
     {
         int cnt = 1;
-        std::wstring key;
         for(const auto& i : DirectoryBackup::Get()->GetEntries())
         {
+            const auto raw = backup_settings::Format(i);
             out << std::format("\n[Backup_{}]\n", cnt++);
-            out << "From = " << i.from.generic_string() << '\n';
-            key.clear();
-            for(const auto& x : i.to)
-            {
-                key += x.generic_wstring() + L'|';
-            }
-            if(!key.empty() && key.back() == '|')
-                key.pop_back();
-            out << "To = " << std::string(key.begin(), key.end()) << '\n';
-            key.clear();
-            for(const auto& x : i.ignore_list)
-            {
-                key += x + L'|';
-            }
-            if(!key.empty() && key.back() == '|')
-                key.pop_back();
-
-            std::string ignore_list;
-            utils::WStringToMBString(key, ignore_list);
-            out << "Ignore = " << ignore_list << '\n';
-            out << "MaxBackups = " << i.max_backups << '\n';
-            out << "Compress = " << i.m_Compress << '\n';
-            out << "CalculateHash = " << i.calculate_hash << '\n';
-            out << "BufferSize = " << i.hash_buf_size << " # Buffer size for file operations - determines how much data is read once, Unit: Megabytes" << '\n';
+            out << "From = " << raw.from << '\n';
+            out << "To = " << raw.to << '\n';
+            out << "Ignore = " << raw.ignore << '\n';
+            out << "MaxBackups = " << raw.max_backups << '\n';
+            out << "Compress = " << raw.compress << '\n';
+            out << "CalculateHash = " << raw.calculate_hash << '\n';
+            out << "BufferSize = " << raw.buffer_size << " # Buffer size for file operations - determines how much data is read once, Unit: Megabytes" << '\n';
         }
     }
     else

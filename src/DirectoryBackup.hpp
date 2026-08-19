@@ -2,6 +2,8 @@
 
 #include "utils/CSingleton.hpp"
 #include "interface/IBackupEventSink.hpp"
+#include <deque>
+#include <functional>
 #include <future>
 #include <filesystem>
 #include <mutex>
@@ -46,7 +48,8 @@ class DirectoryBackup : public CSingleton < DirectoryBackup >
 
 public:
     DirectoryBackup() = default;
-    ~DirectoryBackup() = default;
+    // Cancels and joins a running backup before the state it works on is gone.
+    ~DirectoryBackup() override;
 
     // !\brief Initialize DirectoryBackup
     void Init();
@@ -75,6 +78,13 @@ public:
     void SetBackupTimeFormat(std::string format);
     [[nodiscard]] std::string GetBackupTimeFormat() const;
 
+    // !\brief How a finished backup is turned into an archive.
+    // Returns true only once a usable archive exists; the caller then removes
+    // the uncompressed copy. Defaults to CompressBackup, which shells out to
+    // 7z - an empty function restores that default.
+    using Compressor = std::function<bool(const std::filesystem::path&)>;
+    void SetCompressor(Compressor compressor);
+
     void RequestCancel() noexcept { m_IsCancelled.store(true); }
     [[nodiscard]] bool IsCancelled() const noexcept { return m_IsCancelled.load(); }
     [[nodiscard]] std::string GetCurrentFile() const;
@@ -101,9 +111,24 @@ protected:
 private:
     void SetCurrentFile(std::string current_file);
 
+    // !\brief Drains m_PendingBackups on the worker thread.
+    void RunQueuedBackups();
+
+    // !\brief The configured compressor, or the built-in 7z one.
+    [[nodiscard]] Compressor GetCompressor();
+
     mutable std::mutex m_StateMutex;
     std::vector<BackupEntry> m_Backups;
     std::string m_BackupTimeFormat = "_%Y_%m_%d %H_%M_%S";
     std::string m_CurrentFile;
+    Compressor m_Compressor;
     std::atomic<bool> m_IsCancelled{false};
+
+    /* Backups are queued rather than run on top of each other, and the caller
+       never waits for one: BackupFile is reached from the GUI thread and from
+       the scheduler. m_WorkerMutex guards this queue and backup_future; it is
+       never held while waiting on the future. */
+    mutable std::mutex m_WorkerMutex;
+    std::deque<BackupEntry> m_PendingBackups;
+    bool m_WorkerRunning = false;
 };

@@ -327,6 +327,7 @@ endif()
 set(WINDOWSHELPER_SOURCES
     src/Alarms.cpp
     src/AntiLock.cpp
+    src/BackupSettings.cpp
     src/BsecHandler.cpp
     src/CanDeviceFactory.cpp
     src/CanDeviceLawicel.cpp
@@ -647,6 +648,7 @@ if(BUILD_TESTING)
         tests/app/XmlLoaderTests.cpp
         tests/e2e/support/HeadlessLogger.cpp
         src/Alarms.cpp
+        src/BackupSettings.cpp
         src/CanXmlLoaders.cpp
         src/CmdExecutor.cpp
         src/CryptoPrice.cpp

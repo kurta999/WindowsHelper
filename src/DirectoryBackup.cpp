@@ -98,6 +98,22 @@ std::string DirectoryBackup::GetBackupTimeFormat() const
 	return m_BackupTimeFormat;
 }
 
+void DirectoryBackup::SetCompressor(Compressor compressor)
+{
+	std::scoped_lock lock(m_StateMutex);
+	m_Compressor = std::move(compressor);
+}
+
+DirectoryBackup::Compressor DirectoryBackup::GetCompressor()
+{
+	{
+		std::scoped_lock lock(m_StateMutex);
+		if(m_Compressor)
+			return m_Compressor;
+	}
+	return [this](const std::filesystem::path& destination) { return CompressBackup(destination); };
+}
+
 std::string DirectoryBackup::GetCurrentFile() const
 {
 	std::scoped_lock lock(m_StateMutex);
@@ -110,26 +126,76 @@ void DirectoryBackup::SetCurrentFile(std::string current_file)
 	m_CurrentFile = std::move(current_file);
 }
 
+DirectoryBackup::~DirectoryBackup()
+{
+	/* The worker reads members that are about to be destroyed, so it is stopped
+	   and joined before any of them go. Nothing else may hold m_WorkerMutex by
+	   the time a singleton is being deleted. */
+	RequestCancel();
+	{
+		std::scoped_lock lock(m_WorkerMutex);
+		m_PendingBackups.clear();
+	}
+	if(backup_future.valid())
+		backup_future.wait();
+}
+
 void DirectoryBackup::BackupFile(int id)
 {
-	if(id >= 0)
+	if(id < 0)
+		return;
+
+	auto backup = GetEntry(static_cast<std::size_t>(id));
+	if(!backup)
+		return;
+
+	std::scoped_lock lock(m_WorkerMutex);
+	m_PendingBackups.push_back(std::move(*backup));
+	if(m_WorkerRunning)
+		return;  /* the worker that is running will pick this up */
+
+	/* The previous worker has already returned, so this only reaps its thread
+	   and cannot wait for the length of a backup. */
+	if(backup_future.valid())
+		backup_future.wait();
+
+	m_WorkerRunning = true;
+	backup_future = std::async(std::launch::async, [this] { RunQueuedBackups(); });
+}
+
+void DirectoryBackup::RunQueuedBackups()
+{
+	for(;;)
 	{
-		auto backup = GetEntry(static_cast<std::size_t>(id));
-		if(!backup)
-			return;
-		if(backup_future.valid())
-			backup_future.get();
-		backup_future = std::async(std::launch::async,
-			[this, backup = std::move(*backup)] { DoBackup(backup); });
+		std::optional<BackupEntry> next;
+		{
+			std::scoped_lock lock(m_WorkerMutex);
+			if(m_PendingBackups.empty())
+			{
+				m_WorkerRunning = false;
+				return;
+			}
+			next = std::move(m_PendingBackups.front());
+			m_PendingBackups.pop_front();
+		}
+
+		/* Nobody waits on this future, so an escaping exception would be
+		   swallowed when it is replaced. Report it instead. */
+		try
+		{
+			DoBackup(*next);
+		}
+		catch(const std::exception& e)
+		{
+			LOG(LogLevel::Critical, "Backup threw: {}", e.what());
+		}
 	}
 }
 
 bool DirectoryBackup::IsInProgress() const
 {
-	bool ret = false;
-	if(backup_future.valid())
-		ret = backup_future.wait_for(std::chrono::nanoseconds(1)) != std::future_status::ready;
-	return ret;
+	std::scoped_lock lock(m_WorkerMutex);
+	return m_WorkerRunning || !m_PendingBackups.empty();
 }
 
 void DirectoryBackup::Clear()
@@ -153,9 +219,11 @@ void DirectoryBackup::DoBackup(const BackupEntry& backup)
 	ignore_rules.reserve(backup.ignore_list.size());
 	for(const auto& rule : backup.ignore_list)
 		ignore_rules.push_back(std::filesystem::path(rule).generic_string());
-	const auto source_metrics = backup_core::MeasureSource(backup.from, ignore_rules);
-	if(!source_metrics.success)
-		LOG(LogLevel::Warning, "Could not calculate complete backup metrics: {}", source_metrics.error);
+
+	/* The source is deliberately not measured up front any more: the copy
+	   reports what it actually wrote, which is the only figure that stays true
+	   when a backup is cancelled or fails part way, and measuring cost a second
+	   full walk of the tree. */
 
 	std::filesystem::path backup_name = backup.from.filename();
 	const auto backup_time_format = GetBackupTimeFormat();
@@ -200,25 +268,35 @@ void DirectoryBackup::DoBackup(const BackupEntry& backup)
 	};
 	if(backup.m_Compress)
 	{
-		options.compressor = [this](const std::filesystem::path& destination_dir) {
+		options.compressor = [this, compressor = GetCompressor()](const std::filesystem::path& destination_dir) {
 			SetCurrentFile("Compressing");
-			return CompressBackup(destination_dir);
+			return compressor(destination_dir);
 		};
 	}
 
 	const auto results = backup_core::CopyToDestinations(backup.from, backup.to, backup_name, options);
 
-	bool fail = false;
+	/* A backup with nowhere to go did not succeed, it just had nothing to do. */
+	bool fail = backup.to.empty();
+	if(fail)
+		LOG(LogLevel::Error, "Backup entry for \"{}\" has no destination", backup.from.generic_string());
+
 	size_t dest_count = 0;
+	const backup_core::DestinationResult* copied = nullptr;
+	const backup_core::DestinationResult* first_failure = nullptr;
 	for(const auto& result : results)
 	{
 		if(result.success)
 		{
 			++dest_count;
+			if(!copied)
+				copied = &result;
 			continue;
 		}
 
 		fail = true;
+		if(!first_failure)
+			first_failure = &result;
 		if(result.cancelled)
 			LOG(LogLevel::Normal, "Backup was cancelled by user");
 		else if(result.hash_mismatch)
@@ -233,11 +311,24 @@ void DirectoryBackup::DoBackup(const BackupEntry& backup)
 		BackupSummary summary;
 		summary.success = !fail && !m_IsCancelled;
 		summary.duration_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(finished_at - started_at).count();
-		summary.file_count = source_metrics.file_count;
-		summary.bytes_copied = static_cast<size_t>(source_metrics.bytes);
+
+		/* What one finished backup holds, rather than what the source was
+		   measured at - a cancelled run would otherwise report the whole
+		   source as though it had been copied. */
+		if(copied)
+		{
+			summary.file_count = copied->file_count;
+			summary.bytes_copied = static_cast<size_t>(copied->bytes);
+		}
 		summary.destination_count = dest_count;
-		if(!backup.to.empty())
+
+		/* On a failure the notification names this destination, so it has to be
+		   the one that actually failed. */
+		if(first_failure)
+			summary.destination = first_failure->destination;
+		else if(!backup.to.empty())
 			summary.destination = backup.to.front();
+
 		event_sink->OnBackupFinished(summary);
 	}
 	SetCurrentFile({});
@@ -245,6 +336,18 @@ void DirectoryBackup::DoBackup(const BackupEntry& backup)
 
 void DirectoryBackup::BackupRotation(const BackupEntry& backup)
 {
+	const auto backup_time_format = GetBackupTimeFormat();
+
+	/* Rotation recognises its own backups by the timestamp in their name. A
+	   format it cannot read back means every backup is kept for ever, which is
+	   worth saying out loud rather than discovering when the disk fills. */
+	if(backup.max_backups > 0 && !backup_core::IsRotatableTimeFormat(backup_time_format))
+	{
+		LOG(LogLevel::Warning,
+			"Backup time format \"{}\" cannot be recognised again, so backups of \"{}\" will not be rotated",
+			backup_time_format, backup.from.generic_string());
+	}
+
 	for(auto& t : backup.to)
 	{
 		if(!std::filesystem::exists(t))  /* not needed to go file checking when even the directory doesns't exists */
@@ -258,7 +361,8 @@ void DirectoryBackup::BackupRotation(const BackupEntry& backup)
 			continue;
 		}
 
-		if(!backup_core::RotateOwnedBackups(t, backup.from.filename().string(), backup.max_backups))
+		if(!backup_core::RotateOwnedBackups(t, backup.from.filename().string(), backup.max_backups,
+			backup_time_format))
 			LOG(LogLevel::Error, "Failed to rotate one or more backups in {}", t.generic_string());
 	}
 }

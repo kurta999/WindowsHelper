@@ -245,3 +245,49 @@ TEST(UtilsColorTest, KnownColoursComeBackByNameAndTheRestAsHex)
     for(const char* name : { "red", "green", "blue", "orange", "white", "black", "pink" })
         EXPECT_EQ(utils::ColorIntToString(utils::ColorStringToInt(name)), name);
 }
+
+/* --- Scalars, the string format every settings.ini value arrives in --- */
+
+TEST(UtilsScalarTest, TheUsualWaysOfWritingTrueAndFalseAreUnderstood)
+{
+    EXPECT_TRUE(utils::stob(std::string("true")));
+    EXPECT_TRUE(utils::stob(std::string("1")));
+    EXPECT_TRUE(utils::stob(std::string("yes")));
+    EXPECT_FALSE(utils::stob(std::string("false")));
+    EXPECT_FALSE(utils::stob(std::string("0")));
+}
+
+TEST(UtilsScalarTest, ASettingThatIsPresentButBlankIsOff)
+{
+    // A user who clears a value has turned the setting off. Reading it as true
+    // silently enabled compression and hashing on entries that left it empty.
+    EXPECT_FALSE(utils::stob(std::string("")));
+    EXPECT_FALSE(utils::stob(""));
+    EXPECT_FALSE(utils::stob(static_cast<const char*>(nullptr)));
+}
+
+TEST(UtilsScalarTest, TheTruthTestLooksOnlyAtTheFirstCharacterAndIsCaseSensitive)
+{
+    // Both are quirks rather than intentions, but settings files in the wild
+    // depend on them, so they are pinned rather than quietly changed.
+    EXPECT_FALSE(utils::stob(std::string("0xFF"))) << "a leading '0' wins over the rest";
+    EXPECT_TRUE(utils::stob(std::string("False"))) << "only lowercase 'false' is false";
+    EXPECT_TRUE(utils::stob(std::string("no"))) << "anything unrecognised counts as true";
+}
+
+TEST(UtilsScalarTest, ANumericSettingIsParsedAsANumberRatherThanATruthValue)
+{
+    // BufferSize used to be loaded through stob into a bool, which turned every
+    // non-zero size into 1 MB. Sizes have to survive as sizes.
+    EXPECT_EQ(utils::stoi<size_t>(std::string("16")), size_t{16});
+    EXPECT_EQ(utils::stoi<size_t>(std::string("1")), size_t{1});
+    EXPECT_EQ(utils::stoi<size_t>(std::string("0")), size_t{0});
+}
+
+TEST(UtilsScalarTest, ANumericSettingThatIsBlankOrNotANumberIsRefusedRatherThanGuessed)
+{
+    EXPECT_THROW((void)utils::stoi<size_t>(std::string("")), std::runtime_error);
+    EXPECT_THROW((void)utils::stoi<size_t>(std::string("plenty")), std::runtime_error);
+    EXPECT_THROW((void)utils::stoi<uint8_t>(std::string("300")), std::runtime_error)
+        << "a value the target type cannot hold is out of range, not truncated";
+}

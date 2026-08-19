@@ -10,6 +10,8 @@
 
 #include <gtest/gtest.h>
 
+#include "BackupSettings.hpp"
+
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -207,6 +209,104 @@ TEST_F(DirectoryBackupTest, RepeatedSeparatorsInASettingsLineDoNotProduceEmptyEn
     ASSERT_EQ(entries[0].ignore_list.size(), 2u) << "the empty piece between the separators is dropped";
     EXPECT_EQ(entries[0].ignore_list[0], L"a");
     EXPECT_EQ(entries[0].ignore_list[1], L"b");
+}
+
+/* --- The settings file <-> entry mapping --- */
+
+namespace
+{
+// !\brief A [Backup_N] section over real scratch directories.
+[[nodiscard]] backup_settings::RawEntry MakeRawEntry(const std::filesystem::path& from,
+    const std::filesystem::path& first, const std::filesystem::path& second)
+{
+    backup_settings::RawEntry raw;
+    raw.from = from.generic_string();
+    raw.to = first.generic_string() + "|" + second.generic_string();
+    raw.ignore = ".git|build|Debug";
+    raw.max_backups = "5";
+    raw.compress = "0";
+    raw.calculate_hash = "1";
+    raw.buffer_size = "16";
+    return raw;
+}
+}
+
+TEST_F(DirectoryBackupTest, EverySettingsFieldArrivesInTheEntryWithItsOwnType)
+{
+    const auto raw = MakeRawEntry(temp.Sub("source"), temp.Sub("first"), temp.Sub("second"));
+    backup_settings::AddEntry(*backup, raw);
+
+    const auto entries = backup->GetEntries();
+    ASSERT_EQ(entries.size(), 1u);
+    EXPECT_EQ(entries[0].from.generic_string(), raw.from);
+    ASSERT_EQ(entries[0].to.size(), 2u);
+    ASSERT_EQ(entries[0].ignore_list.size(), 3u);
+    EXPECT_EQ(entries[0].max_backups, 5);
+    EXPECT_FALSE(entries[0].m_Compress);
+    EXPECT_TRUE(entries[0].calculate_hash);
+}
+
+TEST_F(DirectoryBackupTest, ABufferSizeIsKeptAsASizeRatherThanCollapsedToATruthValue)
+{
+    // BufferSize was read through the truth test into a bool, so every non-zero
+    // size arrived as 1 MB and the setting did nothing.
+    auto raw = MakeRawEntry(temp.Sub("source"), temp.Sub("first"), temp.Sub("second"));
+    raw.buffer_size = "16";
+    backup_settings::AddEntry(*backup, raw);
+
+    ASSERT_EQ(backup->GetEntries().size(), 1u);
+    EXPECT_EQ(backup->GetEntries()[0].hash_buf_size, size_t{16});
+}
+
+TEST_F(DirectoryBackupTest, AnEntryFormatsBackIntoTheSectionItWasLoadedFrom)
+{
+    const auto raw = MakeRawEntry(temp.Sub("source"), temp.Sub("first"), temp.Sub("second"));
+    backup_settings::AddEntry(*backup, raw);
+
+    ASSERT_EQ(backup->GetEntries().size(), 1u);
+    const auto written = backup_settings::Format(backup->GetEntries()[0]);
+
+    EXPECT_EQ(written.from, raw.from);
+    EXPECT_EQ(written.to, raw.to);
+    EXPECT_EQ(written.ignore, raw.ignore);
+    EXPECT_EQ(written.max_backups, raw.max_backups);
+    EXPECT_EQ(written.compress, raw.compress);
+    EXPECT_EQ(written.calculate_hash, raw.calculate_hash);
+    EXPECT_EQ(written.buffer_size, raw.buffer_size);
+}
+
+TEST_F(DirectoryBackupTest, ASavedEntryLoadsBackAsTheSameEntry)
+{
+    const auto raw = MakeRawEntry(temp.Sub("source"), temp.Sub("first"), temp.Sub("second"));
+    backup_settings::AddEntry(*backup, raw);
+    const auto first_pass = backup->GetEntries();
+    ASSERT_EQ(first_pass.size(), 1u);
+
+    backup->Clear();
+    backup_settings::AddEntry(*backup, backup_settings::Format(first_pass[0]));
+
+    const auto second_pass = backup->GetEntries();
+    ASSERT_EQ(second_pass.size(), 1u);
+    EXPECT_EQ(second_pass[0].from, first_pass[0].from);
+    EXPECT_EQ(second_pass[0].to, first_pass[0].to);
+    EXPECT_EQ(second_pass[0].ignore_list, first_pass[0].ignore_list);
+    EXPECT_EQ(second_pass[0].max_backups, first_pass[0].max_backups);
+    EXPECT_EQ(second_pass[0].m_Compress, first_pass[0].m_Compress);
+    EXPECT_EQ(second_pass[0].calculate_hash, first_pass[0].calculate_hash);
+    EXPECT_EQ(second_pass[0].hash_buf_size, first_pass[0].hash_buf_size);
+}
+
+TEST_F(DirectoryBackupTest, ANumericBackupSettingThatIsNotANumberStopsTheLoad)
+{
+    auto raw = MakeRawEntry(temp.Sub("source"), temp.Sub("first"), temp.Sub("second"));
+    raw.buffer_size = "plenty";
+    EXPECT_THROW(backup_settings::AddEntry(*backup, raw), std::runtime_error)
+        << "a size that cannot be read must stop the load, not become a guess";
+    EXPECT_TRUE(backup->GetEntries().empty());
+
+    raw = MakeRawEntry(temp.Sub("source"), temp.Sub("first"), temp.Sub("second"));
+    raw.max_backups = "";
+    EXPECT_THROW(backup_settings::AddEntry(*backup, raw), std::runtime_error);
 }
 
 /* --- The entry registry --- */
@@ -446,6 +546,298 @@ TEST_F(DirectoryBackupTest, RotationLeavesDirectoriesThatAreNotOurBackupsAlone)
 
     EXPECT_TRUE(std::filesystem::exists(destination / "somebody-elses-folder" / "keep.txt"))
         << "rotation must only ever remove backups it made itself";
+}
+
+/* --- What the summary claims --- */
+
+TEST_F(DirectoryBackupTest, ACancelledBackupDoesNotClaimToHaveCopiedTheWholeSource)
+{
+    // The counts used to come from measuring the source, so a backup that
+    // copied almost nothing still reported every byte of it.
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    for(int index = 0; index < 400; ++index)
+        WriteFile(source / ("file_" + std::to_string(index) + ".txt"), std::string(8192, 'x'));
+
+    const auto id = backup->AddEntry(MakeEntry(source, { destination }));
+    backup->BackupFile(static_cast<int>(id));
+
+    /* DoBackup clears a stale cancel flag as it starts, so the request only
+       counts once the copy is under way - which the progress text reports. */
+    const auto started_by = std::chrono::steady_clock::now() + 40s;
+    while(backup->GetCurrentFile().empty() && std::chrono::steady_clock::now() < started_by)
+        std::this_thread::sleep_for(1ms);
+    ASSERT_FALSE(backup->GetCurrentFile().empty()) << "the backup never got going";
+    backup->RequestCancel();
+
+    const auto deadline = std::chrono::steady_clock::now() + 40s;
+    while(sink.Finished() == 0 && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(5ms);
+
+    ASSERT_EQ(sink.Finished(), 1);
+    EXPECT_FALSE(sink.Last().success);
+    EXPECT_EQ(sink.Last().bytes_copied, 0u) << "the partial copy was discarded, so nothing was kept";
+    EXPECT_EQ(sink.Last().file_count, 0u);
+    EXPECT_EQ(sink.Last().destination_count, 0u);
+    EXPECT_TRUE(BackupsIn(destination).empty()) << "and nothing is left on disk";
+}
+
+TEST_F(DirectoryBackupTest, AFailedBackupNamesTheDestinationThatFailed)
+{
+    const auto source = temp.Sub("source");
+    const auto working = temp.Sub("working");
+    WriteFile(source / "file.txt", "content");
+
+    // A file where a destination directory should be cannot be written into.
+    const auto broken = temp.Path("broken");
+    WriteFile(broken, "not a directory");
+
+    const auto id = backup->AddEntry(MakeEntry(source, { working, broken }));
+    ASSERT_TRUE(RunBackup(static_cast<int>(id)));
+
+    EXPECT_FALSE(sink.Last().success);
+    EXPECT_EQ(sink.Last().destination_count, 1u) << "the working destination still got its copy";
+    EXPECT_TRUE(sink.Last().destination.generic_string().starts_with(broken.generic_string()))
+        << "the failure notification has to point at the destination that failed, got "
+        << sink.Last().destination.generic_string();
+}
+
+TEST_F(DirectoryBackupTest, ABackupWithNoDestinationIsNotASuccess)
+{
+    const auto source = temp.Sub("source");
+    WriteFile(source / "file.txt", "content");
+
+    const auto id = backup->AddEntry(MakeEntry(source, {}));
+    ASSERT_TRUE(RunBackup(static_cast<int>(id)));
+
+    EXPECT_FALSE(sink.Last().success) << "a backup that went nowhere did not succeed";
+    EXPECT_EQ(sink.Last().destination_count, 0u);
+}
+
+TEST_F(DirectoryBackupTest, TheSummaryCountsWhatReachedTheDestination)
+{
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    WriteFile(source / "kept.txt", "12345");
+    WriteFile(source / "nested" / "also-kept.txt", "678");
+    WriteFile(source / "build" / "ignored.o", std::string(4096, 'x'));
+
+    const auto id = backup->AddEntry(MakeEntry(source, { destination }, { L"build" }));
+    ASSERT_TRUE(RunBackup(static_cast<int>(id)));
+
+    EXPECT_TRUE(sink.Last().success);
+    EXPECT_EQ(sink.Last().file_count, 2u);
+    EXPECT_EQ(sink.Last().bytes_copied, 8u) << "ignored files are not copied and not counted";
+}
+
+/* --- Starting backups while one is running --- */
+
+TEST_F(DirectoryBackupTest, StartingABackupDoesNotBlockTheCaller)
+{
+    // BackupFile is reached from the GUI thread. It used to wait on the
+    // previous backup's future, freezing the interface for as long as that
+    // backup took.
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    for(int index = 0; index < 300; ++index)
+        WriteFile(source / ("file_" + std::to_string(index) + ".txt"), std::string(8192, 'x'));
+
+    const auto id = backup->AddEntry(MakeEntry(source, { destination }));
+    backup->BackupFile(static_cast<int>(id));
+
+    const auto before = std::chrono::steady_clock::now();
+    backup->BackupFile(static_cast<int>(id));
+    const auto waited = std::chrono::steady_clock::now() - before;
+
+    EXPECT_LT(waited, 1s) << "the second start has to return immediately";
+
+    const auto deadline = std::chrono::steady_clock::now() + 40s;
+    while(backup->IsInProgress() && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(10ms);
+    EXPECT_FALSE(backup->IsInProgress());
+}
+
+TEST_F(DirectoryBackupTest, TwoBackupsAskedForInARowBothRun)
+{
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    WriteFile(source / "file.txt", "content");
+
+    const auto id = backup->AddEntry(MakeEntry(source, { destination }));
+    backup->BackupFile(static_cast<int>(id));
+    backup->BackupFile(static_cast<int>(id));
+
+    const auto deadline = std::chrono::steady_clock::now() + 40s;
+    while(sink.Finished() < 2 && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(10ms);
+
+    EXPECT_EQ(sink.Started(), 2) << "a queued backup must not be dropped";
+    EXPECT_EQ(sink.Finished(), 2);
+    EXPECT_FALSE(backup->IsInProgress());
+}
+
+TEST_F(DirectoryBackupTest, AQueuedBackupIsReportedAsInProgressUntilItIsDone)
+{
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    // Large enough that the work cannot be over before the next line runs.
+    for(int index = 0; index < 300; ++index)
+        WriteFile(source / ("file_" + std::to_string(index) + ".txt"), std::string(8192, 'x'));
+
+    const auto id = backup->AddEntry(MakeEntry(source, { destination }));
+    backup->BackupFile(static_cast<int>(id));
+    EXPECT_TRUE(backup->IsInProgress());
+
+    const auto deadline = std::chrono::steady_clock::now() + 40s;
+    while(backup->IsInProgress() && std::chrono::steady_clock::now() < deadline)
+        std::this_thread::sleep_for(10ms);
+    EXPECT_FALSE(backup->IsInProgress());
+    EXPECT_EQ(sink.Finished(), 1);
+}
+
+TEST_F(DirectoryBackupTest, TearingDownWhileABackupRunsDoesNotUseTheStateItIsDestroying)
+{
+    // The worker reads the entry list, the progress text and the cancel flag.
+    // The destructor has to stop it before any of those go.
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    for(int index = 0; index < 400; ++index)
+        WriteFile(source / ("file_" + std::to_string(index) + ".txt"), std::string(8192, 'x'));
+
+    const auto id = backup->AddEntry(MakeEntry(source, { destination }));
+    backup->BackupFile(static_cast<int>(id));
+
+    backup->SetEventSink(nullptr);
+    DirectoryBackup::CSingleton::Destroy();
+    backup = nullptr;  /* the fixture must not touch it again */
+    SUCCEED() << "destruction joined the worker instead of racing it";
+}
+
+/* --- Compression --- */
+
+namespace
+{
+// !\brief A backup entry that asks for compression.
+[[nodiscard]] BackupEntry MakeCompressedEntry(std::filesystem::path from,
+    std::vector<std::filesystem::path> to, int max_backups = 0)
+{
+    return BackupEntry(std::move(from), std::move(to), {}, max_backups,
+        /*compress=*/true, /*calculate_hash=*/false, /*hash_buf_size=*/1);
+}
+}
+
+TEST_F(DirectoryBackupTest, AnArchivedBackupReplacesTheDirectoryItWasMadeFrom)
+{
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    WriteFile(source / "file.txt", "content");
+
+    std::filesystem::path compressed;
+    backup->SetCompressor([&](const std::filesystem::path& directory) {
+        compressed = directory;
+        WriteFile(directory.string() + ".7z", "archive");
+        return true;
+    });
+
+    const auto id = backup->AddEntry(MakeCompressedEntry(source, { destination }));
+    ASSERT_TRUE(RunBackup(static_cast<int>(id)));
+
+    EXPECT_TRUE(sink.Last().success);
+    EXPECT_EQ(sink.Last().destination_count, 1u);
+    ASSERT_FALSE(compressed.empty()) << "the compressor was never asked to run";
+    EXPECT_EQ(compressed.parent_path(), destination);
+    EXPECT_FALSE(compressed.filename().string().ends_with(".incomplete"))
+        << "compression runs on the finished backup, not on the staging copy";
+    EXPECT_FALSE(std::filesystem::exists(compressed)) << "the copy is removed once archived";
+    EXPECT_TRUE(std::filesystem::exists(compressed.string() + ".7z"));
+}
+
+TEST_F(DirectoryBackupTest, AFailedArchiveKeepsTheBackupAndIsReportedAsAFailure)
+{
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    WriteFile(source / "file.txt", "content");
+
+    backup->SetCompressor([](const std::filesystem::path&) { return false; });
+
+    const auto id = backup->AddEntry(MakeCompressedEntry(source, { destination }));
+    ASSERT_TRUE(RunBackup(static_cast<int>(id)));
+
+    EXPECT_FALSE(sink.Last().success);
+    ASSERT_EQ(BackupsIn(destination).size(), 1u)
+        << "a backup that could not be archived is still a backup";
+    EXPECT_EQ(ReadFile(BackupsIn(destination)[0] / "file.txt"), "content");
+}
+
+TEST_F(DirectoryBackupTest, ArchivedBackupsAreRotatedLikeAnyOther)
+{
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    WriteFile(source / "file.txt", "content");
+
+    backup->SetCompressor([](const std::filesystem::path& directory) {
+        WriteFile(directory.string() + ".7z", "archive");
+        return true;
+    });
+
+    const auto id = backup->AddEntry(MakeCompressedEntry(source, { destination }, /*max_backups=*/1));
+    for(int run = 0; run < 2; ++run)
+    {
+        ASSERT_TRUE(RunBackup(static_cast<int>(id))) << "run " << run << " never finished";
+        if(run == 0)
+            std::this_thread::sleep_for(1100ms);  /* the format is second resolution */
+    }
+
+    int archives = 0;
+    for(const auto& entry : std::filesystem::directory_iterator(destination))
+        if(entry.path().extension() == ".7z")
+            ++archives;
+    EXPECT_EQ(archives, 1) << "the older archive should have been rotated away";
+}
+
+/* --- The configured backup name format --- */
+
+TEST_F(DirectoryBackupTest, RotationFollowsACustomTimeFormat)
+{
+    // Rotation used to recognise only the default timestamp shape, so changing
+    // the format silently stopped it and backups piled up for ever.
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    WriteFile(source / "file.txt", "content");
+
+    backup->SetBackupTimeFormat("_%Y%m%d%H%M%S");
+    const auto id = backup->AddEntry(MakeEntry(source, { destination }, {}, /*max_backups=*/1));
+
+    for(int run = 0; run < 2; ++run)
+    {
+        ASSERT_TRUE(RunBackup(static_cast<int>(id))) << "run " << run << " never finished";
+        if(run == 0)
+            std::this_thread::sleep_for(1100ms);  /* the format is second resolution */
+    }
+
+    EXPECT_EQ(BackupsIn(destination).size(), 1u)
+        << "the older backup should have been rotated away under the custom format";
+}
+
+TEST_F(DirectoryBackupTest, ATimeFormatWithNoTimeInItRefusesToOverwriteTheFirstBackup)
+{
+    const auto source = temp.Sub("source");
+    const auto destination = temp.Sub("destination");
+    WriteFile(source / "file.txt", "content");
+
+    backup->SetBackupTimeFormat("");
+    const auto id = backup->AddEntry(MakeEntry(source, { destination }));
+
+    ASSERT_TRUE(RunBackup(static_cast<int>(id)));
+    EXPECT_TRUE(sink.Last().success);
+    ASSERT_EQ(BackupsIn(destination).size(), 1u);
+
+    ASSERT_TRUE(RunBackup(static_cast<int>(id)));
+    EXPECT_FALSE(sink.Last().success)
+        << "every backup would be called the same, so the second cannot be written";
+    EXPECT_EQ(BackupsIn(destination).size(), 1u);
+    EXPECT_EQ(ReadFile(BackupsIn(destination)[0] / "file.txt"), "content")
+        << "the backup that was already there must be left alone";
 }
 
 /* --- Cancellation --- */

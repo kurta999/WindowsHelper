@@ -464,6 +464,7 @@
     <ClInclude Include="src\DatabaseImpl.hpp" />
     <ClInclude Include="src\DatabaseLogic.hpp" />
     <ClInclude Include="src\DidHandler.hpp" />
+    <ClInclude Include="src\BackupSettings.hpp" />
     <ClInclude Include="src\DirectoryBackup.hpp" />
     <ClInclude Include="src\ExceptionHandler.hpp" />
     <ClInclude Include="src\framework.hpp" />
@@ -663,6 +664,7 @@
     <ClCompile Include="src\DatabaseImpl.cpp" />
     <ClCompile Include="src\DatabaseLogic.cpp" />
     <ClCompile Include="src\DidHandler.cpp" />
+    <ClCompile Include="src\BackupSettings.cpp" />
     <ClCompile Include="src\DirectoryBackup.cpp" />
     <ClCompile Include="src\ExceptionHandler.cpp" />
     <ClCompile Include="src\gui\AlarmPanel.cpp" />

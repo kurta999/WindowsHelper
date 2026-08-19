@@ -157,16 +157,19 @@ namespace utils
         return static_cast<R>(parsed);
     }
 
+    /* Anything that is not "false", not starting with '0' and not blank counts
+       as true. A key that is present but has no value reads as false rather
+       than true - a setting the user cleared is a setting they turned off. */
     template <typename S> inline bool stob(const S& from_str)
     {
         using T = std::decay_t<decltype(from_str)>;
         if constexpr(std::is_same_v<T, std::string>)
         {
-            return !(from_str == "false" || from_str[0] == '0');
+            return !(from_str.empty() || from_str == "false" || from_str[0] == '0');
         }
         else if constexpr(std::is_same_v<T, const char*>)
         {
-            if(from_str == nullptr)
+            if(from_str == nullptr || from_str[0] == '\0')
                 return false;
 
             return !(!strcmp(from_str, "false") || from_str[0] == '0');

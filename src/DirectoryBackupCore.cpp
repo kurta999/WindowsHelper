@@ -43,28 +43,119 @@ std::uint64_t FileHash(const std::filesystem::path& path, std::error_code& error
     return hash;
 }
 
+// How many digits strftime writes for the specifiers a backup name can sensibly
+// use. Zero means "not understood", which makes the whole format unrotatable
+// rather than letting rotation guess at names it might delete.
+int DigitsForSpecifier(char specifier)
+{
+    switch(specifier)
+    {
+        case 'Y': return 4;
+        case 'j': return 3;
+        case 'C': case 'd': case 'e': case 'H': case 'I': case 'm':
+        case 'M': case 'S': case 'U': case 'W': case 'y': return 2;
+        default: return 0;
+    }
+}
+
+// Does `text` look like `format` with every specifier filled in?
+bool MatchesTimeFormat(std::string_view text, std::string_view format)
+{
+    std::size_t index = 0;
+    for(std::size_t f = 0; f < format.size(); ++f)
+    {
+        if(format[f] != '%')
+        {
+            if(index >= text.size() || text[index] != format[f])
+                return false;
+            ++index;
+            continue;
+        }
+
+        if(++f >= format.size())
+            return false;
+        if(format[f] == '%')
+        {
+            if(index >= text.size() || text[index] != '%')
+                return false;
+            ++index;
+            continue;
+        }
+
+        const int digits = DigitsForSpecifier(format[f]);
+        if(digits == 0)
+            return false;
+        for(int digit = 0; digit < digits; ++digit)
+        {
+            if(!IsDigitAt(text, index))
+                return false;
+            ++index;
+        }
+    }
+    return index == text.size();
+}
+
+// A backup is copied under this suffix and renamed into place only once it
+// is complete, so a cancelled run - or a killed process - can never leave
+// something that looks like a finished backup.
+constexpr std::string_view incomplete_suffix = ".incomplete";
+
 bool IsCancelled(const Options& options)
 {
     return options.cancelled && options.cancelled->load();
 }
+
+// A destination under the source would be walked into while it is being
+// written, copying the backup into itself until the path length or the disk
+// runs out. Cheaper to refuse than to detect halfway through.
+bool IsInside(const std::filesystem::path& parent, const std::filesystem::path& child)
+{
+    std::error_code error;
+    const auto parent_resolved = std::filesystem::weakly_canonical(parent, error);
+    if(error)
+        return false;
+    const auto child_resolved = std::filesystem::weakly_canonical(child, error);
+    if(error)
+        return false;
+
+    const auto relative = child_resolved.lexically_relative(parent_resolved);
+    return !relative.empty() && *relative.begin() != "..";
+}
 }
 
-bool IsOwnedBackupName(std::string_view source_name, std::string_view candidate_name)
+bool IsRotatableTimeFormat(std::string_view time_format)
 {
-    // Exact shape produced by DirectoryBackup::backup_time_format:
-    // <source>_YYYY_MM_DD HH_MM_SS[.7z]
+    bool has_specifier = false;
+    for(std::size_t index = 0; index < time_format.size(); ++index)
+    {
+        if(time_format[index] != '%')
+            continue;
+        if(++index >= time_format.size())
+            return false;  /* a trailing '%' is not a format */
+        if(time_format[index] == '%')
+            continue;      /* an escaped percent is a literal, not a specifier */
+        if(DigitsForSpecifier(time_format[index]) == 0)
+            return false;
+        has_specifier = true;
+    }
+    // Without one, every backup would be named the same and none could be told
+    // apart from the one before it.
+    return has_specifier;
+}
+
+bool IsOwnedBackupName(std::string_view source_name, std::string_view candidate_name,
+                       std::string_view time_format)
+{
+    // Rotation deletes whatever this accepts, so a name only counts when the
+    // whole timestamp matches the format that produced it.
+    if(!IsRotatableTimeFormat(time_format))
+        return false;
     if(candidate_name.ends_with(".7z"))
         candidate_name.remove_suffix(3);
     if(!candidate_name.starts_with(source_name))
         return false;
 
-    const auto suffix = candidate_name.substr(source_name.size());
-    if(suffix.size() != 20 || suffix[0] != '_' || suffix[5] != '_' || suffix[8] != '_' ||
-       suffix[11] != ' ' || suffix[14] != '_' || suffix[17] != '_')
-        return false;
-    for(const std::size_t index : {1u, 2u, 3u, 4u, 6u, 7u, 9u, 10u, 12u, 13u, 15u, 16u, 18u, 19u})
-        if(!IsDigitAt(suffix, index)) return false;
-    return true;
+    return MatchesTimeFormat(candidate_name.substr(source_name.size()), time_format);
 }
 
 bool ShouldIgnore(const std::filesystem::path& relative_path, const std::vector<std::string>& rules)
@@ -77,7 +168,8 @@ bool ShouldIgnore(const std::filesystem::path& relative_path, const std::vector<
 
 std::vector<std::filesystem::path> RotationCandidates(const std::filesystem::path& destination,
                                                        std::string_view source_name,
-                                                       int max_backups)
+                                                       int max_backups,
+                                                       std::string_view time_format)
 {
     std::vector<std::filesystem::path> owned;
     if(max_backups <= 0)
@@ -90,7 +182,7 @@ std::vector<std::filesystem::path> RotationCandidates(const std::filesystem::pat
         return owned;
     for(const auto& item : iterator)
     {
-        if(IsOwnedBackupName(source_name, item.path().filename().string()))
+        if(IsOwnedBackupName(source_name, item.path().filename().string(), time_format))
             owned.push_back(item.path());
     }
     std::ranges::sort(owned, {}, [](const auto& path) { return path.filename().string(); });
@@ -102,10 +194,34 @@ std::vector<std::filesystem::path> RotationCandidates(const std::filesystem::pat
     return owned;
 }
 
-bool RotateOwnedBackups(const std::filesystem::path& destination, std::string_view source_name, int max_backups)
+bool RotateOwnedBackups(const std::filesystem::path& destination, std::string_view source_name,
+                        int max_backups, std::string_view time_format)
 {
     bool success = true;
-    for(const auto& path : RotationCandidates(destination, source_name, max_backups))
+
+    /* Partials from a run that never finished are scrap regardless of the
+       limit, and they are deliberately not counted as backups. */
+    std::error_code sweep_error;
+    std::filesystem::directory_iterator sweep(destination,
+        std::filesystem::directory_options::skip_permission_denied, sweep_error);
+    if(!sweep_error)
+    {
+        for(const auto& item : sweep)
+        {
+            const std::string filename = item.path().filename().string();
+            std::string_view name = filename;
+            if(!name.ends_with(incomplete_suffix))
+                continue;
+            name.remove_suffix(incomplete_suffix.size());
+            if(!IsOwnedBackupName(source_name, name, time_format))
+                continue;
+
+            std::error_code error;
+            std::filesystem::remove_all(item.path(), error);
+            success = success && !error;
+        }
+    }
+    for(const auto& path : RotationCandidates(destination, source_name, max_backups, time_format))
     {
         // RotationCandidates only returns direct children with an exact owned
         // name, keeping recursive deletion scoped to the destination.
@@ -171,6 +287,8 @@ std::vector<DestinationResult> CopyToDestinations(const std::filesystem::path& s
     {
         DestinationResult result;
         result.destination = root / backup_name;
+        std::filesystem::path staging = result.destination;
+        staging += incomplete_suffix;
         if(IsCancelled(options))
         {
             result.cancelled = true;
@@ -179,8 +297,28 @@ std::vector<DestinationResult> CopyToDestinations(const std::filesystem::path& s
             continue;
         }
 
+        if(IsInside(source, result.destination))
+        {
+            result.error = "destination is inside the source";
+            results.push_back(std::move(result));
+            continue;
+        }
+
+        /* Two backups of the same source cannot share a name. This is what a
+           time format with no time in it produces, and the plain message beats
+           the rename failure it would otherwise become. */
+        if(std::filesystem::exists(result.destination))
+        {
+            result.error = "a backup of this name already exists";
+            results.push_back(std::move(result));
+            continue;
+        }
+
         std::error_code error;
-        std::filesystem::create_directories(result.destination, error);
+        // Whatever an earlier run left under this exact name is scrap.
+        std::filesystem::remove_all(staging, error);
+        error.clear();
+        std::filesystem::create_directories(staging, error);
         if(error)
         {
             result.error = error.message();
@@ -210,7 +348,7 @@ std::vector<DestinationResult> CopyToDestinations(const std::filesystem::path& s
                 continue;
             }
 
-            const auto target = result.destination / relative;
+            const auto target = staging / relative;
             if(item.is_symlink(error))
             {
                 const auto link_target = std::filesystem::read_symlink(item.path(), error);
@@ -230,6 +368,17 @@ std::vector<DestinationResult> CopyToDestinations(const std::filesystem::path& s
             {
                 std::filesystem::create_directories(target.parent_path(), error);
                 if(!error) std::filesystem::copy_file(item.path(), target, error);
+                if(!error)
+                {
+                    /* Sized from the copy rather than the source, and through
+                       its own error code so a size that cannot be read does not
+                       fail the backup. */
+                    std::error_code size_error;
+                    const auto size = std::filesystem::file_size(target, size_error);
+                    ++result.file_count;
+                    if(!size_error)
+                        result.bytes += size;
+                }
                 if(!error && options.after_copy_file)
                     options.after_copy_file(item.path(), target);
                 if(!error && options.verify_hash)
@@ -253,6 +402,12 @@ std::vector<DestinationResult> CopyToDestinations(const std::filesystem::path& s
             result.error = result.hash_mismatch ? "hash mismatch" : error.message();
         if(!error && !result.cancelled)
         {
+            std::filesystem::rename(staging, result.destination, error);
+            if(error)
+                result.error = error.message();
+        }
+        if(!error && !result.cancelled)
+        {
             result.success = true;
             if(options.compressor)
             {
@@ -271,6 +426,12 @@ std::vector<DestinationResult> CopyToDestinations(const std::filesystem::path& s
                 }
             }
         }
+
+        /* An incomplete copy is never left behind: it carries a valid backup
+           name, so rotation would count it and delete a real backup to make
+           room for it. */
+        std::error_code cleanup;
+        std::filesystem::remove_all(staging, cleanup);
         results.push_back(std::move(result));
     }
     return results;
