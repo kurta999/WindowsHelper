@@ -155,6 +155,12 @@ public:
     size_t GetErrFrameCount() const { return err_frame_cnt.load(std::memory_order_relaxed); }
     std::chrono::steady_clock::time_point GetStartTime() { return start_time; }
 
+    // !\brief Frame recording starts only once the composition root has finished
+    // wiring everything up. The flag is pushed in from there rather than read
+    // back out of the wxWidgets application object, so the handler stays usable
+    // without a GUI.
+    void SetReady(bool ready) { m_isReady.store(ready, std::memory_order_relaxed); }
+
     // IModbusRecorder
     bool IsRecording() const override { return is_recording; }
     bool IsReady() const override;
@@ -206,6 +212,7 @@ private:
     IModbusEntryLoader& m_ModbusEntryLoader;
     IModbusEventSink* m_EventSink = nullptr;
     std::atomic_bool is_enabled{ true };
+    std::atomic_bool m_isReady{ false };
     std::atomic_uint16_t m_pollingRate{ 500 };
     std::string m_DefaultConfigName{ "Modbus.xml" };
     std::atomic_size_t tx_frame_cnt = 0;

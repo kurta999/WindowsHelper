@@ -524,3 +524,244 @@ TEST_F(DidReaderFixture, TheXmlDidListIsLoadedAndTheResultIsCachedToDisk)
     // directory is removed.
     did_handler.reset();
 }
+
+/* --- The write path --- */
+
+TEST_F(DidReaderFixture, EveryDidTypeSurvivesAWriteAndTheReadThatFollows)
+{
+    // WriteDid takes the raw payload; the declared type only decides how the
+    // value that comes back is rendered. Both halves are exercised here.
+    did_loader.Add(0x7100, DET_UI8, "byte", 1);
+    did_loader.Add(0x7101, DET_UI16, "word", 2);
+    did_loader.Add(0x7102, DET_UI32, "dword", 4);
+    did_loader.Add(0x7103, DET_UI64, "qword", 8);
+    did_loader.Add(0x7104, DET_STRING, "text", 5);
+    did_loader.Add(0x7105, DET_BYTEARRAY, "blob", 3);
+    for(std::uint16_t did = 0x7100; did <= 0x7105; ++did)
+        ecu->SetDidValue(did, { 0x00 });
+    StartDidHandler(did_loader, cache_loader);
+
+    std::vector<std::pair<std::uint16_t, std::vector<std::uint8_t>>> writes{
+        { 0x7100, { 0x2A } },
+        { 0x7101, { 0x34, 0x12 } },
+        { 0x7102, { 0x78, 0x56, 0x34, 0x12 } },
+        { 0x7103, { 0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01 } },
+        { 0x7104, { 0x48, 0x45, 0x4C, 0x4C, 0x4F } },  /* "HELLO" */
+        { 0x7105, { 0xDE, 0xAD, 0xBE } },
+    };
+    for(auto& [did, value] : writes)
+        did_handler->WriteDid(did, value.data(), static_cast<std::uint16_t>(value.size()));
+    did_handler->NotifyDidUpdate();
+
+    ASSERT_TRUE(WaitUntil([&]() { return ecu->WrittenDid(0x7105).has_value(); }, DID_READ_TIMEOUT))
+        << "not every queued write reached the ECU";
+    for(auto& [did, value] : writes)
+    {
+        ASSERT_TRUE(ecu->WrittenDid(did).has_value()) << "DID " << std::hex << did << " was not written";
+        EXPECT_EQ(*ecu->WrittenDid(did), value) << "DID " << std::hex << did << " arrived altered";
+    }
+
+    ASSERT_TRUE(ReadDid(0x7100));
+    EXPECT_EQ(ValueOf(0x7100), "2A");
+    ASSERT_TRUE(ReadDid(0x7101));
+    EXPECT_EQ(ValueOf(0x7101), "1234");
+    ASSERT_TRUE(ReadDid(0x7102));
+    EXPECT_EQ(ValueOf(0x7102), "12345678");
+    ASSERT_TRUE(ReadDid(0x7103));
+    EXPECT_EQ(ValueOf(0x7103), "102030405060708");
+    ASSERT_TRUE(ReadDid(0x7104));
+    EXPECT_EQ(ValueOf(0x7104), "HELLO");
+    ASSERT_TRUE(ReadDid(0x7105));
+    EXPECT_EQ(ValueOf(0x7105).substr(0, 8), "DE AD BE");
+}
+
+TEST_F(DidReaderFixture, AWriteAnsweredWithResponsePendingIsSeenThrough)
+{
+    // 0x78 means "still working on it". The writer has to keep listening for
+    // the real answer instead of treating the first reply as the outcome.
+    did_loader.Add(0x7110, DET_BYTEARRAY, "slow", 2);
+    ecu->SetDidValue(0x7110, { 0x00, 0x00 });
+    ecu->SetWritePendingReplies(0x7110, 2);
+    StartDidHandler(did_loader, cache_loader);
+
+    std::vector<std::uint8_t> value{ 0x5A, 0xA5 };
+    did_handler->WriteDid(0x7110, value.data(), static_cast<std::uint16_t>(value.size()));
+    did_handler->NotifyDidUpdate();
+
+    ASSERT_TRUE(WaitUntil([this]() { return ecu->WrittenDid(0x7110).has_value(); }, DID_READ_TIMEOUT))
+        << "the write never reached the ECU";
+    EXPECT_EQ(*ecu->WrittenDid(0x7110), value);
+
+    ASSERT_TRUE(ReadDid(0x7110)) << "the reader did not recover from the pending replies";
+    EXPECT_EQ(ValueOf(0x7110).substr(0, 5), "5A A5");
+}
+
+TEST_F(DidReaderFixture, ARejectedWriteStillLeavesTheQueueAbleToWriteTheNextDid)
+{
+    did_loader.Add(0x7120, DET_BYTEARRAY, "locked", 1);
+    did_loader.Add(0x7121, DET_BYTEARRAY, "open", 1);
+    ecu->SetDidValue(0x7120, { 0x01 });
+    ecu->SetDidValue(0x7121, { 0x02 });
+    ecu->RejectWriteWithNrc(0x7120, uds::NRC_SECURITY_ACCESS_DENIED);
+    StartDidHandler(did_loader, cache_loader);
+
+    std::vector<std::uint8_t> first{ 0xAA };
+    std::vector<std::uint8_t> second{ 0xBB };
+    did_handler->WriteDid(0x7120, first.data(), 1);
+    did_handler->WriteDid(0x7121, second.data(), 1);
+    did_handler->NotifyDidUpdate();
+
+    ASSERT_TRUE(WaitUntil([this]() { return ecu->WrittenDid(0x7121).has_value(); }, DID_READ_TIMEOUT))
+        << "a rejected write stopped the queue";
+    EXPECT_FALSE(ecu->WrittenDid(0x7120).has_value());
+    EXPECT_EQ(*ecu->WrittenDid(0x7121), second);
+}
+
+TEST_F(DidReaderFixture, WritingTheSameDidTwiceBeforeTheWorkerRunsKeepsTheLastValue)
+{
+    // Pending writes are keyed by DID, so the second value replaces the first
+    // rather than both being sent.
+    did_loader.Add(0x7130, DET_BYTEARRAY, "overwritten", 1);
+    ecu->SetDidValue(0x7130, { 0x00 });
+    StartDidHandler(did_loader, cache_loader);
+
+    std::vector<std::uint8_t> first{ 0x11 };
+    std::vector<std::uint8_t> second{ 0x22 };
+    did_handler->WriteDid(0x7130, first.data(), 1);
+    did_handler->WriteDid(0x7130, second.data(), 1);
+    did_handler->NotifyDidUpdate();
+
+    ASSERT_TRUE(WaitUntil([this]() { return ecu->WrittenDid(0x7130).has_value(); }, DID_READ_TIMEOUT));
+    EXPECT_EQ(*ecu->WrittenDid(0x7130), second);
+}
+
+TEST_F(DidReaderFixture, AnAbortDropsPendingWritesBeforeTheyReachTheEcu)
+{
+    did_loader.Add(0x7140, DET_BYTEARRAY, "abandoned", 1);
+    ecu->SetDidValue(0x7140, { 0x00 });
+    ecu->SetSilent(true);
+    StartDidHandler(did_loader, cache_loader);
+
+    std::vector<std::uint8_t> value{ 0x99 };
+    did_handler->WriteDid(0x7140, value.data(), 1);
+    did_handler->NotifyDidUpdate();
+    ASSERT_TRUE(WaitUntil([this]() { return ecu->ReceivedRequestCount() >= 1; }));
+
+    did_handler->AbortDidUpdate();
+    ecu->SetSilent(false);
+
+    std::this_thread::sleep_for(500ms);
+    EXPECT_FALSE(ecu->WrittenDid(0x7140).has_value()) << "an aborted write was delivered anyway";
+}
+
+/* --- The DID cache --- */
+
+TEST_F(DidReaderFixture, TheCacheOnlyCarriesTheDidsThatWereActuallyRead)
+{
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("windowshelper-did-cache-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ScopedWorkingDirectory scope(directory);
+
+    did_loader.Add(0x7200, DET_UI8, "read", 1);
+    did_loader.Add(0x7201, DET_UI8, "never read", 1);
+    ecu->SetDidValue(0x7200, { 0x77 });
+    ecu->SetDidValue(0x7201, { 0x88 });
+
+    XmlDidCacheLoader cache;
+    StartDidHandler(did_loader, cache);
+
+    ASSERT_TRUE(ReadDid(0x7200));
+    ASSERT_TRUE(did_handler->SaveChache());
+
+    // A fresh list plus that cache: the DID that was read comes back with its
+    // value, the one that was not stays empty rather than gaining a stale one.
+    DidMap reloaded;
+    InMemoryDidLoader list;
+    list.Add(0x7200, DET_UI8, "read", 1);
+    list.Add(0x7201, DET_UI8, "never read", 1);
+    XmlDidCacheLoader cache_reader;
+    ASSERT_TRUE(list.Load("ignored", reloaded));
+    ASSERT_TRUE(cache_reader.Load(DID_CACHE_FILENAME, reloaded));
+    EXPECT_EQ(reloaded.at(0x7200)->value_str, "77");
+    EXPECT_TRUE(reloaded.at(0x7201)->value_str.empty()) << "an unread DID must not gain a value";
+
+    did_handler.reset();
+}
+
+TEST_F(DidReaderFixture, ACorruptCacheIsRefusedAndLeavesTheDidListIntact)
+{
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("windowshelper-did-corrupt-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ScopedWorkingDirectory scope(directory);
+
+    WriteFile(DID_CACHE_FILENAME, "<DidCacheXml><DidCache><DID>F1");
+
+    did_loader.Add(0x7210, DET_UI8, "survivor", 1);
+    ecu->SetDidValue(0x7210, { 0x66 });
+
+    XmlDidCacheLoader cache;
+    StartDidHandler(did_loader, cache);
+
+    {
+        std::scoped_lock lock(did_handler->m);
+        ASSERT_EQ(did_handler->m_DidList.size(), 1u) << "the truncated cache took the DID list with it";
+        EXPECT_TRUE(did_handler->m_DidList.at(0x7210)->value_str.empty());
+    }
+
+    ASSERT_TRUE(ReadDid(0x7210)) << "the reader did not work after a corrupt cache";
+    EXPECT_EQ(ValueOf(0x7210), "66");
+
+    did_handler.reset();
+}
+
+TEST_F(DidReaderFixture, ACacheEntryWithAnUnusableDidIsSkippedRatherThanApplied)
+{
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("windowshelper-did-badcache-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ScopedWorkingDirectory scope(directory);
+
+    WriteFile(DID_CACHE_FILENAME, R"(<DidCacheXml>
+	<DidCache>
+		<DID>NOTHEX</DID>
+		<Value>garbage</Value>
+		<NRC>0</NRC>
+		<Timestamp></Timestamp>
+	</DidCache>
+	<DidCache>
+		<DID>9999</DID>
+		<Value>not in the list</Value>
+		<NRC>0</NRC>
+		<Timestamp></Timestamp>
+	</DidCache>
+	<DidCache>
+		<DID>7220</DID>
+		<Value>CA</Value>
+		<NRC>0</NRC>
+		<Timestamp></Timestamp>
+	</DidCache>
+</DidCacheXml>)");
+
+    did_loader.Add(0x7220, DET_UI8, "cached", 1);
+    ecu->SetDidValue(0x7220, { 0x66 });
+
+    XmlDidCacheLoader cache;
+    StartDidHandler(did_loader, cache);
+
+    {
+        std::scoped_lock lock(did_handler->m);
+        ASSERT_EQ(did_handler->m_DidList.size(), 1u) << "an unknown DID must not be added by the cache";
+        EXPECT_EQ(did_handler->m_DidList.at(0x7220)->value_str, "CA")
+            << "the usable cache entry should still have been applied";
+    }
+
+    // The cached value is only a placeholder: a real read replaces it.
+    did_handler->AddDidToReadQueue(0x7220);
+    did_handler->NotifyDidUpdate();
+    EXPECT_TRUE(WaitUntil([this]() { return ValueOf(0x7220) == "66"; }, DID_READ_TIMEOUT))
+        << "the cached value survived a live read, it is now " << ValueOf(0x7220);
+
+    did_handler.reset();
+}

@@ -692,7 +692,7 @@ bool ModbusEntryHandler::SaveSpecialRecordingToFile(std::filesystem::path& path)
 // IModbusRecorder
 bool ModbusEntryHandler::IsReady() const
 {
-    return wxGetApp().is_init_finished;
+    return m_isReady.load(std::memory_order_relaxed);
 }
 
 void ModbusEntryHandler::RecordFrame(uint8_t direction, uint8_t fc, ModbusErrorType error, const uint8_t* data, size_t len)

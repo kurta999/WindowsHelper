@@ -78,9 +78,35 @@ public:
 class InMemoryCanMappingLoader final : public ICanMappingLoader
 {
 public:
-    bool Load(const std::filesystem::path&, CanMapping&, CanFrameMetadataMap& metadata) override
+    // !\brief One bitfield inside a frame, as <Mapping> would declare it.
+    struct FieldSeed
+    {
+        std::uint8_t offset{};
+        std::uint8_t size{};
+        CanBitfieldType type{ CBT_UI8 };
+        std::string name;
+    };
+
+    // !\brief Describes a frame: its name and size in the metadata, its fields in the mapping.
+    void AddFrame(std::uint32_t frame_id, const std::string& name, std::uint8_t size,
+        std::vector<FieldSeed> fields, char direction = 'T')
+    {
+        seed_metadata[frame_id] = CanFrameMetadata{ name, size, direction };
+        seed_fields[frame_id] = std::move(fields);
+    }
+
+    bool Load(const std::filesystem::path&, CanMapping& mapping, CanFrameMetadataMap& metadata) override
     {
         metadata = seed_metadata;
+        mapping.clear();
+        for(const auto& [frame_id, fields] : seed_fields)
+        {
+            for(const auto& field : fields)
+            {
+                mapping[frame_id].try_emplace(field.offset, std::make_unique<CanMap>(field.name,
+                    field.type, field.size, 0, 0, std::string{}, 0u, 0u, false, 1.0f));
+            }
+        }
         return true;
     }
 
@@ -90,6 +116,7 @@ public:
     }
 
     CanFrameMetadataMap seed_metadata;
+    std::map<std::uint32_t, std::vector<FieldSeed>> seed_fields;
 };
 
 class InMemoryDidLoader final : public IDidLoader

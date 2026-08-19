@@ -1,12 +1,15 @@
 # End-to-end tests
 
-These tests run the production transports for real. Nothing is stubbed at a
-seam inside the application: `ModbusMasterSerialPort`, `CanSerialPort`, the
-STM32 and Lawicel wire codecs, `CanEntryHandler`'s ISO-TP link and
-`DidHandler`'s worker thread all execute exactly as they do in the application,
-on their own threads, with bytes travelling over a real socket.
+These tests run the production code for real. Nothing is stubbed at a seam
+inside the application: `ModbusMasterSerialPort`, `ModbusEntryHandler`,
+`CanSerialPort`, the STM32 and Lawicel wire codecs, `CanEntryHandler`'s ISO-TP
+link, `CanScriptHandler`'s interpreter, `DidHandler`'s worker thread and the
+`Server`/`Session`/`TcpMessageExecutor` TCP backend all execute exactly as they
+do in the application, on their own threads, with bytes travelling over a real
+socket.
 
-What *is* simulated is the hardware at the far end of the cable.
+What *is* simulated is the hardware at the far end of the cable, and the two
+collaborators that only exist to talk to the GUI.
 
 | File | What it simulates |
 | --- | --- |
@@ -14,11 +17,26 @@ What *is* simulated is the hardware at the far end of the cable.
 | `support/ModbusSlaveSimulator` | a Modbus slave with a register model, RTU/MBAP framing, CRC, exceptions and silence |
 | `support/CanBusSimulator` | a CAN adapter speaking the STM32 binary or Lawicel ASCII protocol, plus the bus behind it |
 | `support/UdsEcuSimulator` | an ECU answering UDS over its own ISO-TP link |
+| `support/TestLoaders` | in-memory CAN and DID configurations, so transport tests do not go through XML |
+| `support/ModbusTestLoaders` | an in-memory multi-device Modbus configuration, plus recording stand-ins for the event sink and the panel helper |
 | `support/HeadlessLogger` | `Logger`'s out-of-line members without the wxWidgets main frame, so no `wxApp` is needed |
+| `support/HeadlessAppServices` | `Sensors` and `DatabaseLogic` reduced to recording stand-ins, so a networking test neither accumulates measurements nor opens the measurement database |
 
 The simulators carry their own framing, CRC and codec implementations rather
 than reusing `src/CanCodecs.hpp` or `src/ModbusProtocol.hpp`. A test that
 encodes with the same code it decodes with proves nothing.
+
+## What each file covers
+
+| File | Subject |
+| --- | --- |
+| `ModbusE2ETests` | `ModbusMasterSerialPort`: one request, one response, every function code |
+| `ModbusEntryHandlerE2ETests` | `ModbusEntryHandler`: polling, register grouping, writes, bitfields, recording, supervision, multi-device configurations |
+| `CanTransportE2ETests` | `CanSerialPort` and the two wire codecs |
+| `IsoTpUdsE2ETests` | `CanEntryHandler`'s ISO-TP link |
+| `CanScriptE2ETests` | `CanScriptHandler`: the script language, from source text to bytes on the bus |
+| `DidReaderE2ETests` | `DidHandler`: reads, writes, negative responses, the XML list and the on-disk cache |
+| `TcpBackendE2ETests` | `Server`, `Session` and `TcpMessageExecutor`: where the listener binds, request framing, graph serving, session lifetime |
 
 ## Running
 
@@ -30,6 +48,13 @@ cmake -S . -B build/e2e -DWINDOWSHELPER_BUILD_APP=ON -DBUILD_TESTING=ON
 cmake --build build/e2e --target WindowsHelperE2ETests
 ctest --test-dir build/e2e -R WindowsHelper.EndToEnd --output-on-failure
 ```
+
+CTest runs the suite with `--gtest_shuffle`. These tests share one process with
+singletons, the working directory and the loopback interface, so a fixed order
+would hide a test that only passes because another ran first. The seed is
+printed with the results, and `--gtest_shuffle --gtest_random_seed=N` replays a
+failing order. `--gtest_repeat=N` is worth a run before touching anything that
+holds a lock or a thread.
 
 ## Modbus RTU over a real UART
 
@@ -54,16 +79,23 @@ function code exercised end to end.
 
 Each test owns loopback sockets and several worker threads, and some paths wait
 out real protocol timeouts (`DidHandler` retries the extended session five
-times before it gives up). The suite takes roughly a minute; CTest gives it a
-900 second budget so a slow CI machine does not fail it spuriously.
+times before it gives up). The suite takes roughly a minute and a half; CTest
+gives it a 900 second budget so a slow CI machine does not fail it spuriously.
+
+Polling tests are written against the order the Modbus worker walks its tables
+in — coils, discrete inputs, holding registers, input registers. Waiting for a
+value from the *last* table is what proves a full round completed; waiting for
+an earlier one and then asserting on a later one is a race, and the shuffled
+runs will eventually find it.
 
 ## Corner cases these tests cover
 
 The happy paths are the smaller half of the suite. The rest is the behaviour
 that only shows up on a real link:
 
-- **Fragmentation** — a response dribbled onto the wire one byte at a time, and
-  a CAN frame split across two reads, both have to be reassembled.
+- **Fragmentation** — a response dribbled onto the wire one byte at a time, a
+  CAN frame split across two reads, and an HTTP request delivered one byte per
+  TCP segment all have to be reassembled.
 - **Stale answers** — a Modbus response that arrives after the master gave up
   must not be mistaken for the answer to the next request; the transaction id
   is the only thing telling them apart.
@@ -72,10 +104,18 @@ that only shows up on a real link:
 - **Boundaries** — 120 and 121 registers, 123 registers written, 8 and 9 coils,
   the top of the 16 bit address space, zero-length requests, 7 versus 8 ISO-TP
   payload bytes, CAN identifier 0x7FF versus 0x800, a payload long enough to
-  wrap the ISO-TP sequence number.
+  wrap the ISO-TP sequence number, a request longer than the 1024 byte TCP
+  receive buffer.
 - **Interference** — unrelated CAN traffic during a segmented transfer, noise
   on the wire between frames, answers on a foreign identifier.
 - **Recovery** — a dropped connection on both transports, a request that goes
-  unanswered, an aborted DID read, and normal service afterwards.
-- **Concurrency** — four threads issuing Modbus reads at once, each getting
-  its own answer.
+  unanswered, a device silent long enough to cost the Modbus link, an aborted
+  DID read or write, and normal service afterwards.
+- **Concurrency** — four threads issuing Modbus reads at once, eight clients
+  hitting the TCP backend at once, each getting its own answer.
+- **Malformed input** — scripts with unknown functions, wrong operand counts,
+  non-hex payloads and oversized frames; a DID cache that is truncated or names
+  DIDs that do not exist; forwarding endpoints without a port.
+- **Security-relevant defaults** — the TCP backend binds loopback, falls back
+  to loopback rather than widening when the configured address is unparseable,
+  and only ever serves the graph files its routing table names.

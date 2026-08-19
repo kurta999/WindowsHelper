@@ -541,12 +541,16 @@ if(BUILD_TESTING)
 
     add_executable(WindowsHelperE2ETests
         tests/e2e/E2ETestMain.cpp
+        tests/e2e/CanScriptE2ETests.cpp
         tests/e2e/CanTransportE2ETests.cpp
         tests/e2e/DidReaderE2ETests.cpp
         tests/e2e/IsoTpUdsE2ETests.cpp
         tests/e2e/ModbusE2ETests.cpp
+        tests/e2e/ModbusEntryHandlerE2ETests.cpp
+        tests/e2e/TcpBackendE2ETests.cpp
         tests/e2e/support/CanBusSimulator.cpp
         tests/e2e/support/E2ESupport.cpp
+        tests/e2e/support/HeadlessAppServices.cpp
         tests/e2e/support/HeadlessLogger.cpp
         tests/e2e/support/ModbusSlaveSimulator.cpp
         tests/e2e/support/SerialWireLink.cpp
@@ -557,9 +561,14 @@ if(BUILD_TESTING)
         src/CanEntryHandler.cpp
         src/CanSerialPort.cpp
         src/CanXmlLoaders.cpp
+        src/CanScriptHandler.cpp
         src/DidHandler.cpp
+        src/ModbusHandler.cpp
         src/ModbusMasterSerialPort.cpp
         src/SerialPortBase.cpp
+        src/Server.cpp
+        src/Session.cpp
+        src/TcpMessageExecutor.cpp
         src/Utils.cpp
         src/utils/AsyncSerial.cpp
     )
@@ -597,6 +606,11 @@ if(BUILD_TESTING)
 
     # Every case owns loopback sockets and worker threads, so the suite is
     # given a generous budget rather than the CTest default.
-    add_test(NAME WindowsHelper.EndToEnd COMMAND WindowsHelperE2ETests)
+    #
+    # The order is shuffled on every run: these tests share the process with
+    # singletons, the working directory and the loopback interface, and a suite
+    # that only ever runs in one order cannot see when one test depends on
+    # another. The seed is printed with the results so a failure is repeatable.
+    add_test(NAME WindowsHelper.EndToEnd COMMAND WindowsHelperE2ETests --gtest_shuffle)
     set_tests_properties(WindowsHelper.EndToEnd PROPERTIES TIMEOUT 900)
 endif()

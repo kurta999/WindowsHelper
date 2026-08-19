@@ -98,6 +98,12 @@ void UdsEcuSimulator::RejectWriteWithNrc(std::uint16_t did, std::uint8_t nrc)
     m_writeRejections[did] = nrc;
 }
 
+void UdsEcuSimulator::SetWritePendingReplies(std::uint16_t did, unsigned count)
+{
+    std::scoped_lock lock(m_mutex);
+    m_writePendingReplies[did] = count;
+}
+
 void UdsEcuSimulator::SetSessionControlSilent(bool silent)
 {
     std::scoped_lock lock(m_mutex);
@@ -211,17 +217,32 @@ void UdsEcuSimulator::HandleRequest(std::span<const std::uint8_t> request)
                 return Schedule(NegativeResponse(service_id, uds::NRC_CONDITIONS_NOT_CORRECT));
 
             const std::uint16_t did = static_cast<std::uint16_t>((request[1] << 8) | request[2]);
+
+            // A slow write is announced with 0x78 replies before the real
+            // answer, exactly as a read is.
+            unsigned pending_count = 0;
+            const auto pending = m_writePendingReplies.find(did);
+            if(pending != m_writePendingReplies.end() && pending->second > 0)
+            {
+                pending_count = pending->second;
+                for(unsigned index = 0; index < pending_count; ++index)
+                    Schedule(NegativeResponse(service_id, uds::NRC_RESPONSE_PENDING), RESPONSE_PENDING_GAP * index);
+                m_writePendingReplies.erase(pending);
+            }
+            const auto answer_delay = RESPONSE_PENDING_GAP * pending_count;
+
             const auto rejection = m_writeRejections.find(did);
             if(rejection != m_writeRejections.end())
-                return Schedule(NegativeResponse(service_id, rejection->second));
+                return Schedule(NegativeResponse(service_id, rejection->second), answer_delay);
 
             if(m_session != uds::SESSION_EXTENDED)
-                return Schedule(NegativeResponse(service_id, uds::NRC_SECURITY_ACCESS_DENIED));
+                return Schedule(NegativeResponse(service_id, uds::NRC_SECURITY_ACCESS_DENIED), answer_delay);
 
             std::vector<std::uint8_t> written(request.begin() + 3, request.end());
             m_writtenDids[did] = written;
             m_didValues[did] = std::move(written);
-            return Schedule(std::vector<std::uint8_t>{ PositiveResponse(service_id), request[1], request[2] });
+            return Schedule(std::vector<std::uint8_t>{ PositiveResponse(service_id), request[1], request[2] },
+                answer_delay);
         }
         case uds::SID_TESTER_PRESENT:
         {

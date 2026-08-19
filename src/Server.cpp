@@ -29,11 +29,13 @@ void Server::Init(void)
     }
 }
 
-void Server::StartAsync(std::stop_token token)
+void Server::StartAsync(std::stop_token)
 {
-    unsigned short port = acceptor->local_endpoint().port();
+    /* Nothing here may touch the acceptor. StopAsync can already have reset
+       it by the time this thread starts running, and reading its endpoint
+       then either dereferences a null shared_ptr or throws out of a jthread.
+       The io_context is all this worker needs. */
     io_service.restart();
-    boost::system::error_code error;
     io_service.run();
     LOG(LogLevel::Verbose, "tcp backend io_service finish");
 }

@@ -71,6 +71,9 @@ public:
     // !\brief Rejects WriteDataByIdentifier for this DID with the given NRC.
     void RejectWriteWithNrc(std::uint16_t did, std::uint8_t nrc);
 
+    // !\brief Answers a DID write with this many 0x78 "response pending" replies first.
+    void SetWritePendingReplies(std::uint16_t did, unsigned count);
+
     // !\brief Stops answering DiagnosticSessionControl, so the tester runs into its retry budget.
     void SetSessionControlSilent(bool silent);
 
@@ -121,6 +124,7 @@ private:
     std::map<std::uint16_t, std::uint8_t> m_didNegativeResponses;
     std::map<std::uint16_t, unsigned> m_didPendingReplies;
     std::map<std::uint16_t, std::uint8_t> m_writeRejections;
+    std::map<std::uint16_t, unsigned> m_writePendingReplies;
     std::map<std::uint16_t, std::vector<std::uint8_t>> m_writtenDids;
     std::vector<std::vector<std::uint8_t>> m_receivedRequests;
     std::deque<ScheduledResponse> m_scheduledResponses;

@@ -61,6 +61,7 @@ bool MyApp::OnInit()
     MyFrame* frame = new MyFrame(wxT("WindowsHelper"));
     SetTopWindow(frame);
     is_init_finished = true;
+    modbus_handler->SetReady(true);
     modbus_handler->Start();
     TerminalHotkey::Get()->UpdateHotkeyRegistration();
     return true;
@@ -69,6 +70,8 @@ bool MyApp::OnInit()
 int MyApp::OnExit()
 {
     is_init_finished = false;
+    if(modbus_handler)
+        modbus_handler->SetReady(false);
 
     // Release injected services before the adapters they reference.
     alarm_entry.reset();
