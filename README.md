@@ -158,10 +158,10 @@ ctest --test-dir build-tests -C Release --output-on-failure
 | CTest name | Needs | What it covers |
 | --- | --- | --- |
 | `WindowsHelper.Core` | nothing | the dependency-free logic: protocol parsers, codecs, the settings schema, string and script helpers |
-| `WindowsHelper.External` | SQLite, Boost | the XML and JSON configuration loaders and the time tracker's storage |
+| `WindowsHelper.External` | SQLite, Boost | the JSON configuration format and the time tracker's storage |
 | `WindowsHelper.Modbus` | Boost, GTest | the Modbus protocol layer, register grouping and the presentation models |
 | `WindowsHelper.EndToEnd` | the application build | the transports, handlers and the TCP backend driven over real sockets against simulated hardware; see [tests/e2e/README.md](tests/e2e/README.md) |
-| `WindowsHelper.App` | the application build | unit tests for code that cannot leave the application build: alarms, the measurement database, the hex helpers |
+| `WindowsHelper.App` | the application build | unit tests for code that cannot leave the application build: alarms, the command board, the XML loaders, the measurement database, backups |
 
 The two application suites are shuffled on every run, because they share one
 process with singletons, the working directory and the loopback interface.

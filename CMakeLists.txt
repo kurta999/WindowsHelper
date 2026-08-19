@@ -128,6 +128,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
         src/automation/ScriptLaunchService.cpp
         src/DirectoryBackupCore.cpp
         src/SettingsIniDocument.cpp
+        src/CryptoPriceParser.cpp
         src/SettingsSchema.cpp
         src/StringToCEscaper.cpp
         src/TimeTrackerLogic.cpp
@@ -171,6 +172,7 @@ if(BUILD_TESTING)
         tests/BitfieldTests.cpp
         tests/CanCodecTests.cpp
         tests/CommandTextResolverTests.cpp
+        tests/CryptoPriceParserTests.cpp
         tests/DirectoryBackupTests.cpp
         tests/ModbusEvolutionTests.cpp
         tests/ModbusClientTests.cpp
@@ -212,8 +214,6 @@ if(BUILD_TESTING)
             tests/ModbusJsonPersistenceTests.cpp
             tests/TimeTrackerTests.cpp
             tests/TimeTrackerStorageTests.cpp
-            tests/XmlConfigurationTests.cpp
-            src/XmlConfigurations.cpp
         )
         target_include_directories(WindowsHelperExternalTests PRIVATE
             "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -366,7 +366,6 @@ set(WINDOWSHELPER_SOURCES
     src/Utils.cpp
     src/WindowsHelper.cpp
     src/WorkingDays.cpp
-    src/XmlConfigurations.cpp
     src/utils/AsyncSerial.cpp
 )
 
@@ -609,8 +608,8 @@ if(BUILD_TESTING)
         src/CanDeviceStm32.cpp
         src/CanEntryHandler.cpp
         src/CanSerialPort.cpp
-        src/CanXmlLoaders.cpp
         src/CanScriptHandler.cpp
+        src/CanXmlLoaders.cpp
         src/DidHandler.cpp
         src/ModbusHandler.cpp
         src/ModbusMasterSerialPort.cpp
@@ -639,13 +638,21 @@ if(BUILD_TESTING)
     add_executable(WindowsHelperAppTests
         tests/app/AppTestMain.cpp
         tests/app/AlarmTests.cpp
+        tests/app/CmdExecutorTests.cpp
+        tests/app/CryptoPriceTests.cpp
+        tests/app/DirectoryBackupWrapperTests.cpp
         tests/app/MeasurementPersistenceTests.cpp
         tests/app/SettingsPagesTests.cpp
         tests/app/UtilsHexTests.cpp
+        tests/app/XmlLoaderTests.cpp
         tests/e2e/support/HeadlessLogger.cpp
         src/Alarms.cpp
+        src/CanXmlLoaders.cpp
+        src/CmdExecutor.cpp
+        src/CryptoPrice.cpp
         src/DatabaseImpl.cpp
         src/DatabaseLogic.cpp
+        src/DirectoryBackup.cpp
         src/GraphGenerator.cpp
         src/MeasurementRepository.cpp
         src/Utils.cpp

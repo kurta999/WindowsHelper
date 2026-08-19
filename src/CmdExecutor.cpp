@@ -147,8 +147,16 @@ XmlCommandLoader::XmlCommandLoader(ICmdHelper* mediator)
 
 bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& storage, CommandPageNames& names, CommandPageIcons& icons)
 {
-    if(!std::filesystem::exists(COMMAND_FILE_PATH))
+    /* Checked against the file being loaded, not against the default one: a
+       reload from anywhere else used to create Cmds.xml as a side effect and
+       then still fail on the file it was actually asked for. */
+    if(!std::filesystem::exists(path))
     {
+        if(path != COMMAND_FILE_PATH)
+        {
+            LOG(LogLevel::Error, "Command file '{}' does not exist", path.generic_string());
+            return false;
+        }
         CmdExecutor::WriteDefaultCommandsFile();
         LOG(LogLevel::Normal, "Default {} is missing, creating one", COMMAND_FILE_PATH);
     }
@@ -174,7 +182,10 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
 
             std::string page_name = pages_child->get<std::string>("<xmlattr>.name");
             names.push_back(std::move(page_name));
-            std::string page_icon = pages_child->get<std::string>("<xmlattr>.icon");
+            /* Optional, not required: an absent icon means the same as an empty
+               one. Demanding it made the default file this class writes
+               unreadable by the very next load. */
+            std::string page_icon = pages_child->get<std::string>("<xmlattr>.icon", "");
 
             if(page_icon.empty())
                 page_icon = "wxART_HARDDISK"; // Do not let page icon empty, set it to default
@@ -343,6 +354,9 @@ bool XmlCommandLoader::Save(const std::filesystem::path& path, CommandStorage& s
                                 cmd_node.add("Icon", c->GetIcon());
                             if(c->IsConsoleHidden())
                                 cmd_node.add("Hidden", true);
+                            /* Written alongside the background: leaving it out
+                               made every command black again on the next load. */
+                            cmd_node.add("Color", utils::ColorIntToString(c->GetColor()));
                             cmd_node.add("BackgroundColor", utils::ColorIntToString(c->GetBackgroundColor()));
                             cmd_node.add("Bold", c->IsBold());
                             cmd_node.add("FontFace", c->GetFontFace());
@@ -534,7 +548,7 @@ void CmdExecutor::WriteDefaultCommandsFile()
 {
     std::string_view file_content = R"xml(<Commands>
   <Pages>2</Pages>
-  <Page_1 name="Board">
+  <Page_1 name="Board" icon="wxART_HARDDISK">
     <Columns>4</Columns>
     <Col_1>
       <Cmd>
@@ -562,7 +576,7 @@ void CmdExecutor::WriteDefaultCommandsFile()
       <Cmd>cd ../..</Cmd>
     </Col_2>
   </Page_1>
-  <Page_2 name="Linux VM">
+  <Page_2 name="Linux VM" icon="wxART_HARDDISK">
     <Columns>2</Columns>
     <Col_1>
       <Cmd>

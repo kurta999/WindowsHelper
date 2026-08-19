@@ -765,3 +765,185 @@ TEST_F(DidReaderFixture, ACacheEntryWithAnUnusableDidIsSkippedRatherThanApplied)
 
     did_handler.reset();
 }
+
+/* --- The production DID list loader --- */
+
+TEST_F(DidReaderFixture, TheDidListLoaderSkipsEntriesItCannotUse)
+{
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("windowshelper-did-list-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ScopedWorkingDirectory scope(directory);
+
+    // The element is <DID>, not <ID>, and the type has to be one the reader
+    // knows; anything else is dropped rather than guessed at.
+    WriteFile("DidList.xml", R"(<DidListXml>
+	<DidEntry>
+		<DID>NOTHEX</DID>
+		<Name>bad id</Name>
+		<Type>uint8_t</Type>
+		<Length>1</Length>
+		<Min></Min>
+		<Max></Max>
+	</DidEntry>
+	<DidEntry>
+		<DID>1001</DID>
+		<Name>bad type</Name>
+		<Type>float128</Type>
+		<Length>1</Length>
+		<Min></Min>
+		<Max></Max>
+	</DidEntry>
+	<DidEntry>
+		<DID>1002</DID>
+		<Name>first</Name>
+		<Type>uint16_t</Type>
+		<Length>2</Length>
+		<Min></Min>
+		<Max></Max>
+	</DidEntry>
+	<DidEntry>
+		<DID>1002</DID>
+		<Name>duplicate</Name>
+		<Type>uint8_t</Type>
+		<Length>1</Length>
+		<Min></Min>
+		<Max></Max>
+	</DidEntry>
+</DidListXml>)");
+
+    XmlDidLoader loader;
+    DidMap dids;
+    ASSERT_TRUE(loader.Load("DidList.xml", dids));
+
+    ASSERT_EQ(dids.size(), 1u);
+    ASSERT_TRUE(dids.contains(0x1002));
+    EXPECT_EQ(dids.at(0x1002)->name, "first") << "the first definition of a DID wins";
+    EXPECT_EQ(dids.at(0x1002)->type, DET_UI16);
+    EXPECT_EQ(dids.at(0x1002)->len, 2u);
+}
+
+TEST_F(DidReaderFixture, EveryDidTypeNameTheLoaderAcceptsMapsToItsType)
+{
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("windowshelper-did-types-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ScopedWorkingDirectory scope(directory);
+
+    WriteFile("DidList.xml", R"(<DidListXml>
+	<DidEntry><DID>1</DID><Name>a</Name><Type>uint8_t</Type><Length>1</Length><Min></Min><Max></Max></DidEntry>
+	<DidEntry><DID>2</DID><Name>b</Name><Type>uint16_t</Type><Length>2</Length><Min></Min><Max></Max></DidEntry>
+	<DidEntry><DID>3</DID><Name>c</Name><Type>uint32_t</Type><Length>4</Length><Min></Min><Max></Max></DidEntry>
+	<DidEntry><DID>4</DID><Name>d</Name><Type>uint64_t</Type><Length>8</Length><Min></Min><Max></Max></DidEntry>
+	<DidEntry><DID>5</DID><Name>e</Name><Type>string</Type><Length>16</Length><Min></Min><Max></Max></DidEntry>
+	<DidEntry><DID>6</DID><Name>f</Name><Type>bytearray</Type><Length>4</Length><Min></Min><Max></Max></DidEntry>
+</DidListXml>)");
+
+    XmlDidLoader loader;
+    DidMap dids;
+    ASSERT_TRUE(loader.Load("DidList.xml", dids));
+
+    ASSERT_EQ(dids.size(), 6u);
+    EXPECT_EQ(dids.at(1)->type, DET_UI8);
+    EXPECT_EQ(dids.at(2)->type, DET_UI16);
+    EXPECT_EQ(dids.at(3)->type, DET_UI32);
+    EXPECT_EQ(dids.at(4)->type, DET_UI64);
+    EXPECT_EQ(dids.at(5)->type, DET_STRING);
+    EXPECT_EQ(dids.at(6)->type, DET_BYTEARRAY);
+
+    for(const auto& [did, entry] : dids)
+    {
+        EXPECT_TRUE(entry->value_str.empty()) << "loading a list must not invent values";
+        EXPECT_EQ(entry->nrc, 0u);
+    }
+}
+
+TEST_F(DidReaderFixture, AMissingOrMalformedDidListIsReportedRatherThanThrowing)
+{
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("windowshelper-did-bad-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ScopedWorkingDirectory scope(directory);
+
+    XmlDidLoader loader;
+    DidMap dids;
+
+    EXPECT_FALSE(loader.Load("does-not-exist.xml", dids));
+
+    WriteFile("truncated.xml", "<DidListXml><DidEntry><DID>F1");
+    EXPECT_FALSE(loader.Load("truncated.xml", dids));
+
+    WriteFile("wrong_root.xml", "<SomethingElse></SomethingElse>");
+    EXPECT_FALSE(loader.Load("wrong_root.xml", dids));
+
+    WriteFile("no_type.xml", "<DidListXml><DidEntry><DID>100</DID><Name>x</Name></DidEntry></DidListXml>");
+    EXPECT_FALSE(loader.Load("no_type.xml", dids)) << "an entry without a Type must be reported";
+
+    EXPECT_TRUE(dids.empty());
+}
+
+TEST_F(DidReaderFixture, TheDidCacheIsSavedInTheFormatItIsReadBackIn)
+{
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("windowshelper-did-roundtrip-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ScopedWorkingDirectory scope(directory);
+
+    WriteFile("DidList.xml", R"(<DidListXml>
+	<DidEntry><DID>F190</DID><Name>VIN &amp; identity</Name><Type>string</Type><Length>17</Length><Min></Min><Max></Max></DidEntry>
+	<DidEntry><DID>F18C</DID><Name>Serial</Name><Type>uint16_t</Type><Length>2</Length><Min></Min><Max></Max></DidEntry>
+</DidListXml>)");
+
+    XmlDidLoader list_loader;
+    DidMap dids;
+    ASSERT_TRUE(list_loader.Load("DidList.xml", dids));
+    ASSERT_EQ(dids.size(), 2u);
+    EXPECT_EQ(dids.at(0xF190)->name, "VIN & identity")
+        << "XML entities in a DID name have to be decoded";
+
+    dids.at(0xF190)->value_str = "WDB & <chassis>";
+    dids.at(0xF190)->nrc = 0;
+    dids.at(0xF18C)->value_str = "4321";
+    dids.at(0xF18C)->nrc = 0x31;
+
+    XmlDidCacheLoader cache;
+    ASSERT_TRUE(cache.Save("DidCache.xml", dids));
+
+    DidMap reloaded;
+    ASSERT_TRUE(list_loader.Load("DidList.xml", reloaded));
+    ASSERT_TRUE(cache.Load("DidCache.xml", reloaded));
+
+    EXPECT_EQ(reloaded.at(0xF190)->value_str, "WDB & <chassis>");
+    EXPECT_EQ(reloaded.at(0xF190)->nrc, 0u);
+    EXPECT_EQ(reloaded.at(0xF18C)->value_str, "4321");
+    EXPECT_EQ(reloaded.at(0xF18C)->nrc, 0x31u);
+}
+
+TEST_F(DidReaderFixture, ASavedDidListCanBeLoadedBackWithEveryFieldIntact)
+{
+    const auto directory = std::filesystem::temp_directory_path() /
+        ("windowshelper-did-list-roundtrip-" +
+            std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ScopedWorkingDirectory scope(directory);
+
+    DidMap saved;
+    saved[0xF190] = std::make_unique<DidEntry>(0xF190, DET_STRING, "VIN & <identity>", "0", "9", 17u);
+    saved[0xF18C] = std::make_unique<DidEntry>(0xF18C, DET_UI16, "Serial", "", "", 2u);
+
+    XmlDidLoader loader;
+    ASSERT_TRUE(loader.Save("Saved.xml", saved));
+
+    DidMap reloaded;
+    ASSERT_TRUE(loader.Load("Saved.xml", reloaded));
+
+    ASSERT_EQ(reloaded.size(), saved.size()) << "a saved DID list has to be readable again";
+    for(const auto& [did, entry] : saved)
+    {
+        ASSERT_TRUE(reloaded.contains(did)) << std::hex << did << " was lost";
+        EXPECT_EQ(reloaded.at(did)->name, entry->name);
+        EXPECT_EQ(reloaded.at(did)->type, entry->type);
+        EXPECT_EQ(reloaded.at(did)->len, entry->len);
+        EXPECT_EQ(reloaded.at(did)->min, entry->min);
+        EXPECT_EQ(reloaded.at(did)->max, entry->max);
+    }
+}

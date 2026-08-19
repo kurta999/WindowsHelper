@@ -178,7 +178,10 @@ bool XmlDidLoader::Load(const std::filesystem::path& path, DidMap& m)
             DidEntryType did_value_type = GetTypeFromString(type_str);
             if(did_value_type == DidEntryType::DET_INVALID)
             {
-                LOG(LogLevel::Warning, "Invalid type used for DID: {:X}, type: {}", did_str, type_str);
+                /* Formatted from the parsed value, not the text: "{:X}" on a string
+                   throws a format_error, and that used to escape the loop and take the
+                   whole DID list down with it. */
+                LOG(LogLevel::Warning, "Invalid type used for DID: {:X}, type: {}", did, type_str);
                 continue;
             }
 
@@ -217,9 +220,14 @@ bool XmlDidLoader::Save(const std::filesystem::path& path, const DidMap& m) cons
     auto& root_node = pt.add_child("DidListXml", boost::property_tree::ptree{});
     for(auto& i : m)
     {
+        /* Every element Load() reads, spelled the way it reads them. This used
+           to write <ID> and leave Type and Length out entirely, so a saved DID
+           list was one the loader could not read back. */
         auto& frame_node = root_node.add_child("DidEntry", boost::property_tree::ptree{});
-        frame_node.add("ID", std::format("{:X}", i.second->id));
+        frame_node.add("DID", std::format("{:X}", i.second->id));
         frame_node.add("Name", i.second->name);
+        frame_node.add("Type", GetStringFromType(i.second->type));
+        frame_node.add("Length", i.second->len);
         frame_node.add("Min", i.second->min);
         frame_node.add("Max", i.second->max);
     }

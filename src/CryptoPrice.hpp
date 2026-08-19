@@ -24,6 +24,10 @@ public:
     // !\brief Returns true and clears the pending flag if new data has arrived
     bool ConsumePending() { return is_pending.exchange(false); }
 
+    // !\brief Takes what curl printed and stores the prices it carries.
+    // Public so the response handling can be exercised without a network.
+    void ApplyResponse(std::string_view response);
+
 private:
     // !\brief Get coin price from web API
     void ExecuteApiRead();

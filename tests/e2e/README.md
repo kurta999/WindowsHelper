@@ -77,8 +77,18 @@ Neither suite creates a `wxApp`, so no display is needed.
 `WindowsHelperAppTests` (`tests/app`, CTest name `WindowsHelper.App`) shares
 this target's configuration but is not end to end: it holds unit tests for code
 that cannot leave the application build because it includes the wxWidgets
-precompiled header. Alarms, the hex helpers and the bridge between `UsedPages`
-and `settings_schema` live there.
+precompiled header.
+
+| File | Subject |
+| --- | --- |
+| `AlarmTests` | the alarm handler, its countdown and the alarm XML |
+| `CmdExecutorTests` | the command board: pages, columns, parameters and the command XML |
+| `CryptoPriceTests` | what the price holder does with a response, without a network |
+| `DirectoryBackupWrapperTests` | the backup entry registry and a real backup onto scratch directories |
+| `MeasurementPersistenceTests` | the measurement database and the graph queries, against real SQLite |
+| `SettingsPagesTests` | the bridge between `UsedPages` and `settings_schema` |
+| `UtilsHexTests` | the hex and colour helpers every configuration format depends on |
+| `XmlLoaderTests` | the transmit list, receive list and frame mapping loaders |
 
 ## Modbus RTU over a real UART
 
