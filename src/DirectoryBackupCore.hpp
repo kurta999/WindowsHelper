@@ -28,7 +28,10 @@ struct Options
     std::vector<std::string> ignore_rules;
     std::atomic<bool>* cancelled = nullptr;
     bool verify_hash = false;
+    // Read size used while hashing; 0 falls back to the default.
+    std::size_t hash_buffer_bytes = 0;
     std::function<void(const std::filesystem::path&, const std::filesystem::path&)> after_copy_file;
+    std::function<void(const std::filesystem::path&, const std::filesystem::path&)> after_create_directory;
     // Return true only after a usable archive has been produced.
     std::function<bool(const std::filesystem::path&)> compressor;
 };

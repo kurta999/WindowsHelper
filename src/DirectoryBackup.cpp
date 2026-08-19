@@ -140,9 +140,7 @@ void DirectoryBackup::Clear()
 
 void DirectoryBackup::DoBackup(const BackupEntry& backup)
 {
-	std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
-	auto folder_name = backup.from.filename();
-	std::wstring folder_name_with_date = folder_name.generic_wstring();
+	const auto started_at = std::chrono::steady_clock::now();
 
 	if(!backup.IsValid())
 		return;
@@ -159,6 +157,7 @@ void DirectoryBackup::DoBackup(const BackupEntry& backup)
 	if(!source_metrics.success)
 		LOG(LogLevel::Warning, "Could not calculate complete backup metrics: {}", source_metrics.error);
 
+	std::filesystem::path backup_name = backup.from.filename();
 	const auto backup_time_format = GetBackupTimeFormat();
 	if(!backup_time_format.empty())
 	{
@@ -167,218 +166,75 @@ void DirectoryBackup::DoBackup(const BackupEntry& backup)
 		std::tm* now = std::localtime(&current_time);
 		char datetime[64];
 		strftime(datetime, sizeof(datetime), backup_time_format.c_str(), now);
-		std::string date_tmp(datetime);
-
-		folder_name_with_date += std::wstring(date_tmp.begin(), date_tmp.end());
+		backup_name += datetime;
 	}
 	else
 	{
 		LOG(LogLevel::Warning, "Backup time isn't set, backup functionality might not work as expected!");
 	}
 
-	std::unique_ptr<char[]> hash_buf = nullptr; 
-	if(backup.calculate_hash)
-		hash_buf = std::make_unique_for_overwrite<char[]>(backup.hash_buf_size * 1024 * 1024);
+	/* The progress text feeds a tray tooltip, so it is refreshed every few
+	   seconds rather than once per file. */
+	auto last_progress = std::chrono::steady_clock::now();
+	const auto report_progress = [this, &last_progress](const std::filesystem::path& source_path) {
+		const auto now = std::chrono::steady_clock::now();
+		const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_progress).count();
+		if(elapsed > 3500 || GetCurrentFile().empty())
+		{
+			SetCurrentFile(source_path.generic_string());
+			last_progress = now;
+		}
+	};
 
-	bool first_run_hash = false;
-	size_t file_count = source_metrics.file_count;
-	size_t files_size = static_cast<size_t>(source_metrics.bytes);
-	size_t dest_count = 0;
-	SHA256_CTX ctx_from;
-	SHA256_CTX ctx_to;
-	uint8_t hash_from[SHA256_BLOCK_SIZE];
-	uint8_t hash_tmp[SHA256_BLOCK_SIZE];
-	if(backup.calculate_hash)
-		sha256_init(&ctx_from);
-	bool fail = false;
-
-	std::chrono::steady_clock::time_point backup_start = std::chrono::steady_clock::now();
-	for(auto& t : backup.to)
+	backup_core::Options options;
+	options.ignore_rules = ignore_rules;
+	options.cancelled = &m_IsCancelled;
+	options.verify_hash = backup.calculate_hash;
+	options.hash_buffer_bytes = backup.hash_buf_size * 1024 * 1024;
+	options.after_copy_file = [&report_progress](const std::filesystem::path& source_path, const std::filesystem::path&) {
+		report_progress(source_path);
+	};
+	options.after_create_directory = [this, &report_progress](const std::filesystem::path& source_path, const std::filesystem::path& destination_path) {
+		report_progress(source_path);
+		RestoreAttributes(source_path, destination_path);
+	};
+	if(backup.m_Compress)
 	{
-		if(m_IsCancelled)
-		{
-			LOG(LogLevel::Normal, "Backup was cancelled by user");
-			fail = true;
-			break;
-		}
-
-		if(backup.calculate_hash)
-			sha256_init(&ctx_to);
-		std::filesystem::path destination_dir = t / folder_name_with_date;
-
-		std::error_code ec;
-		std::filesystem::create_directory(destination_dir, ec);
-		if(ec)
-		{
-			LOG(LogLevel::Error, "Error with create_directory ({}): {}", destination_dir.generic_string(), ec.message());
-			fail = true;
-			break;
-		}
-		for(auto& p : std::filesystem::recursive_directory_iterator(backup.from))
-		{
-			if(m_IsCancelled)
-			{
-				LOG(LogLevel::Normal, "Backup was cancelled by user");
-				fail = true;
-				break;
-			}
-
-			auto rel_path = p.path().lexically_proximate(backup.from);
-			bool is_file = std::filesystem::is_regular_file(p.path());
-
-			if(backup_core::ShouldIgnore(rel_path, ignore_rules)) continue;
-
-			std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
-			int64_t dif = std::chrono::duration_cast<std::chrono::milliseconds>(t2 - backup_start).count();
-
-			if(dif > 3500 || GetCurrentFile().empty())
-			{
-				SetCurrentFile(p.path().generic_string());
-				backup_start = std::chrono::steady_clock::now();
-			}
-
-			bool is_symlink = std::filesystem::is_symlink(p.path());
-			if(is_symlink)
-			{
-				std::filesystem::path symlink_path;
-				std::error_code ec;
-				symlink_path = std::filesystem::read_symlink(p.path(), ec);
-				if(ec)
-				{
-					LOG(LogLevel::Error, "Failed to read symlink ({}): {}", p.path().generic_string(), ec.message());
-					fail = true;
-					break;
-				}
-
-				std::filesystem::path destination_path = destination_dir / symlink_path;
-				std::filesystem::path pointing_path = destination_dir / p.path().filename();
-
-				auto path = std::filesystem::current_path();
-				auto sim_base_path = pointing_path.lexically_relative(destination_dir);
-				auto destination_symlink_path = path / destination_dir / sim_base_path;
-				{
-					std::error_code ec;
-					std::filesystem::create_symlink(path / destination_path, destination_symlink_path, ec);
-					if(ec)
-					{
-						LOG(LogLevel::Error, "Error with create_symlink ({}, {}): {}", destination_path.generic_string(), destination_symlink_path.generic_string(), ec.message());
-						fail = true;
-						break;
-					}
-				}
-				continue;
-			}
-
-			if(!is_file)
-			{
-				std::filesystem::path destination_path = destination_dir / rel_path;
-
-				std::error_code ec;
-				std::filesystem::create_directory(destination_path, ec);
-				if(ec)
-				{
-					LOG(LogLevel::Error, "Error with create_directory ({}): {}", destination_path.generic_string(), ec.message());
-					fail = true;
-					break;
-				}
-
-				RestoreAttributes(p, destination_path);
-			}
-			else
-			{  
-				std::filesystem::path destination_path = destination_dir / rel_path;
-
-				std::error_code ec;
-				std::filesystem::copy_file(p.path(), destination_path, ec);
-				if(ec)
-				{
-					LOG(LogLevel::Error, "Error with copy_file ({}): {}", destination_path.generic_string(), ec.message());
-					fail = true;
-					break;
-				}
-				if(backup.calculate_hash && std::filesystem::is_regular_file(p.path()))
-				{
-					std::ifstream f(destination_path, std::ifstream::binary);
-					if(f)
-					{
-						f.peek();
-						while(f.good())
-						{
-							std::streamsize chars_read = f.read(hash_buf.get(), backup.hash_buf_size * 1024 * 1024).gcount();
-							sha256_update(&ctx_to, reinterpret_cast<uint8_t*>(hash_buf.get()), chars_read);
-						}
-						f.close();
-					}
-					else
-					{
-						LOG(LogLevel::Error, "Failed to open file for calculating hash: \"{}\"", destination_path.generic_string());
-					}
-				}
-			}
-			
-			if(!first_run_hash)  /* calculate source hash - only once */
-			{
-				if(backup.calculate_hash && std::filesystem::is_regular_file(p.path()))
-				{
-					std::ifstream f(p.path(), std::ifstream::binary);
-					if(f)
-					{
-						f.peek();
-						while(f.good())
-						{
-							std::streamsize chars_read = f.read(hash_buf.get(), backup.hash_buf_size * 1024 * 1024).gcount();
-							sha256_update(&ctx_from, reinterpret_cast<uint8_t*>(hash_buf.get()), chars_read);
-						}
-						f.close();
-					}
-					else
-					{
-						LOG(LogLevel::Error, "Failed to open file for calculating hash: \"{}\"", p.path().generic_string());
-					}
-				}
-			}
-		}
-
-		if(m_IsCancelled)
-			break;
-
-		if(backup.calculate_hash)
-		{
-			if(!first_run_hash)
-			{
-				first_run_hash = true;
-				sha256_final(&ctx_from, hash_from);
-			}
-
-			sha256_final(&ctx_to, hash_tmp);
-			if(memcmp(hash_from, hash_tmp, sizeof(hash_from)) != 0)
-			{
-				DBG("Hash mismatch\n");
-				LOG(LogLevel::Critical, "Hash mismatch, destination dir: {}", t.generic_string());
-				fail = true;
-				break;
-			}
-		}
-
-		if(backup.m_Compress && !fail)
-		{
+		options.compressor = [this](const std::filesystem::path& destination_dir) {
 			SetCurrentFile("Compressing");
-			if(!CompressBackup(destination_dir))
-				fail = true;
-		}
-		if(!fail)
-			dest_count++;
+			return CompressBackup(destination_dir);
+		};
 	}
 
-	std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
-	int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
+	const auto results = backup_core::CopyToDestinations(backup.from, backup.to, backup_name, options);
+
+	bool fail = false;
+	size_t dest_count = 0;
+	for(const auto& result : results)
+	{
+		if(result.success)
+		{
+			++dest_count;
+			continue;
+		}
+
+		fail = true;
+		if(result.cancelled)
+			LOG(LogLevel::Normal, "Backup was cancelled by user");
+		else if(result.hash_mismatch)
+			LOG(LogLevel::Critical, "Hash mismatch, destination dir: {}", result.destination.generic_string());
+		else
+			LOG(LogLevel::Error, "Backup to \"{}\" failed: {}", result.destination.generic_string(), result.error);
+	}
+
+	const auto finished_at = std::chrono::steady_clock::now();
 	if(auto* event_sink = m_EventSink.load(std::memory_order_acquire))
 	{
 		BackupSummary summary;
 		summary.success = !fail && !m_IsCancelled;
-		summary.duration_ns = dif;
-		summary.file_count = file_count;
-		summary.bytes_copied = files_size;
+		summary.duration_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(finished_at - started_at).count();
+		summary.file_count = source_metrics.file_count;
+		summary.bytes_copied = static_cast<size_t>(source_metrics.bytes);
 		summary.destination_count = dest_count;
 		if(!backup.to.empty())
 			summary.destination = backup.to.front();
@@ -425,12 +281,10 @@ bool DirectoryBackup::CompressBackup(const std::filesystem::path& dst)
 
 	std::string cmdline = std::format("7z a \"{}\" \"{}\"", dst.generic_string(), dst.generic_string());
 
+	/* The uncompressed directory is removed by the caller once the archive is
+	   confirmed, so a failed compression leaves the copy in place. */
 	std::string result = utils::exec(cmdline.c_str());
-	if(result.find("Everything is Ok") != std::string::npos)
-	{
-		std::filesystem::remove_all(dst);
-	}
-	else
+	if(result.find("Everything is Ok") == std::string::npos)
 	{
 		LOG(LogLevel::Error, "Failed to compress backup with command line arguments: {}", cmdline);
 		ret = false;

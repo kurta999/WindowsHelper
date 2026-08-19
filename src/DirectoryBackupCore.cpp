@@ -1,9 +1,9 @@
 #include "DirectoryBackupCore.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cctype>
 #include <fstream>
+#include <span>
 
 namespace backup_core
 {
@@ -14,7 +14,9 @@ bool IsDigitAt(std::string_view text, std::size_t index)
     return index < text.size() && std::isdigit(static_cast<unsigned char>(text[index])) != 0;
 }
 
-std::uint64_t FileHash(const std::filesystem::path& path, std::error_code& error)
+constexpr std::size_t default_hash_buffer_bytes = 64 * 1024;
+
+std::uint64_t FileHash(const std::filesystem::path& path, std::error_code& error, std::span<char> buffer)
 {
     std::ifstream input(path, std::ios::binary);
     if(!input)
@@ -26,10 +28,9 @@ std::uint64_t FileHash(const std::filesystem::path& path, std::error_code& error
     // FNV-1a is used here as a fast integrity check, not as an authenticity
     // primitive. It detects copy corruption without retaining files in memory.
     std::uint64_t hash = 14695981039346656037ull;
-    std::array<char, 64 * 1024> buffer{};
     while(input)
     {
-        input.read(buffer.data(), buffer.size());
+        input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         const auto count = input.gcount();
         for(std::streamsize i = 0; i < count; ++i)
         {
@@ -162,6 +163,10 @@ std::vector<DestinationResult> CopyToDestinations(const std::filesystem::path& s
     std::vector<DestinationResult> results;
     results.reserve(destination_roots.size());
 
+    // One buffer for the whole run; hashing never retains a file in memory.
+    std::vector<char> hash_buffer(options.verify_hash
+        ? std::max(options.hash_buffer_bytes, default_hash_buffer_bytes) : 0);
+
     for(const auto& root : destination_roots)
     {
         DestinationResult result;
@@ -218,6 +223,8 @@ std::vector<DestinationResult> CopyToDestinations(const std::filesystem::path& s
             else if(item.is_directory(error))
             {
                 std::filesystem::create_directories(target, error);
+                if(!error && options.after_create_directory)
+                    options.after_create_directory(item.path(), target);
             }
             else if(item.is_regular_file(error))
             {
@@ -228,8 +235,8 @@ std::vector<DestinationResult> CopyToDestinations(const std::filesystem::path& s
                 if(!error && options.verify_hash)
                 {
                     std::error_code source_error, target_error;
-                    const auto source_hash = FileHash(item.path(), source_error);
-                    const auto target_hash = FileHash(target, target_error);
+                    const auto source_hash = FileHash(item.path(), source_error, hash_buffer);
+                    const auto target_hash = FileHash(target, target_error, hash_buffer);
                     if(source_error || target_error || source_hash != target_hash)
                     {
                         result.hash_mismatch = true;
