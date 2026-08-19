@@ -603,17 +603,19 @@ namespace utils
 		return tmp.append((3 - val.size() % 3) % 3, '=');
 	}
 
-#ifndef _WIN32
 	uint32_t GetTickCount()
 	{
+#ifdef _WIN32
+		return ::GetTickCount();
+#else
 		struct timespec ts;
 		unsigned theTick = 0U;
 		clock_gettime(CLOCK_REALTIME, &ts);
 		theTick = ts.tv_nsec / 1000000;
 		theTick += ts.tv_sec * 1000;
 		return theTick;
-	}
 #endif
+	}
 
 	bool SendTcpBlocking(const std::string& ip, uint16_t port, const char* data, size_t len, int timeout_ms, bool skip_log_msg)
 	{

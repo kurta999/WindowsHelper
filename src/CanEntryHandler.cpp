@@ -457,8 +457,7 @@ extern "C" void isotp_user_debug(const char* message, ...)
 
 extern "C" uint32_t isotp_user_get_ms(void)
 {
-    using namespace utils;
-    return GetTickCount();
+    return utils::GetTickCount();
 }
 
 extern "C" int isotp_user_send_can(const uint32_t arbitration_id, const uint8_t* data, const uint8_t size)

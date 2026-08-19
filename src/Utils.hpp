@@ -179,9 +179,7 @@ namespace utils
     std::string decode64(const std::string& val);
     std::string encode64(const std::string& val);
 
-#ifndef _WIN32
     uint32_t GetTickCount();
-#endif
 
     bool SendTcpBlocking(const std::string& ip, uint16_t port, const char* data, size_t len, int timeout_ms = 300, bool skip_log_msg = false);
     std::pair<int, int> ConvertToDecimalHoursAndMinutes(const std::string& timeInput);
