@@ -113,8 +113,10 @@ void AntiLock::SimulateUserActivity()
             return;
         }
     }
+#endif
 
     std::string log_string = "AntiLock executed: ";
+#ifdef _WIN32
     if (m_Modes & e_ANTILOCK_MOUSE)
     {
         if (utils::random_mt(1, 20) == 2)
@@ -223,7 +225,7 @@ void AntiLock::Process()
 		if(GetLastInputInfo(&linput_info) != 0)
 		{
             //LOG(LogLevel::Normal, "GetLastInputInfo");
-            m_LastActivityTime = GetTickCount() - linput_info.dwTime;
+            m_LastActivityTime = utils::GetTickCount() - linput_info.dwTime;
             IdlePowerSaver::Get()->Process(m_LastActivityTime);
 			if(m_LastActivityTime > (timeout * 1000) && is_enabled)
 			{
@@ -242,10 +244,10 @@ void AntiLock::Process()
                             if(IsSessionActive() && !m_IsAutomaticPause)
                             {
                                 //LOG(LogLevel::Normal, "IsSessionActive");
-                                if(GetTickCount() - m_LastExecution > timeout * 1000)
+                                if(utils::GetTickCount() - m_LastExecution > timeout * 1000)
                                 {
-									//LOG(LogLevel::Normal, "GetTickCount() - m_LastExecution > 1000");
-									m_LastExecution = GetTickCount();
+									//LOG(LogLevel::Normal, "utils::GetTickCount() - m_LastExecution > 1000");
+									m_LastExecution = utils::GetTickCount();
 									SimulateUserActivity();
 									m_ExecutionList.push_back(m_LastExecution);
 								}
@@ -269,13 +271,13 @@ void AntiLock::ProcessPause()
     {
         if (m_LastExecution != 0 && m_ActivitySimulationStart == 0)
         {
-            m_ActivitySimulationStart = GetTickCount();
+            m_ActivitySimulationStart = utils::GetTickCount();
 
             m_RandomTimePause = utils::random_mt(45, 90) * 1000 * 60;
             m_RandomTimePauseDuration = utils::random_mt(10, 20) *  1000 * 60;
             LOG(LogLevel::Normal, "AntiLock: Activity simulation started, pause: {} min, duration: {} min", m_RandomTimePause / 1000 / 60, m_RandomTimePauseDuration / 1000 / 60);
         }
-        else if (!m_ExecutionList.empty() && GetTickCount() - m_ExecutionList.back() > timeout * 1000 * 3 && m_ActivitySimulationStart != 0 && !m_IsAutomaticPause) /* Simulation interrupted - break */
+        else if (!m_ExecutionList.empty() && utils::GetTickCount() - m_ExecutionList.back() > timeout * 1000 * 3 && m_ActivitySimulationStart != 0 && !m_IsAutomaticPause) /* Simulation interrupted - break */
         {
             m_ActivitySimulationStart = 0;
             m_ExecutionList.clear();
@@ -284,15 +286,15 @@ void AntiLock::ProcessPause()
 
         if (m_ActivitySimulationStart != 0 && !m_IsAutomaticPause)
         {
-            if (GetTickCount() - m_ActivitySimulationStart > m_RandomTimePause)
+            if (utils::GetTickCount() - m_ActivitySimulationStart > m_RandomTimePause)
             {
                 m_IsAutomaticPause = true;
-                m_AutomaticPauseTick = GetTickCount();
+                m_AutomaticPauseTick = utils::GetTickCount();
                 LOG(LogLevel::Normal, "AntiLock: Automatic pause started");
             }
         }
 
-        if (m_IsAutomaticPause && GetTickCount() - m_AutomaticPauseTick > m_RandomTimePauseDuration)
+        if (m_IsAutomaticPause && utils::GetTickCount() - m_AutomaticPauseTick > m_RandomTimePauseDuration)
         {
             m_IsAutomaticPause = false;
             m_ActivitySimulationStart = 0;

@@ -2,6 +2,7 @@
 
 constexpr int LOCA_RECV_BUFFER = 1024;
 
+#ifdef _WIN32
 boost::asio::awaitable<void> SerialTcpBackend::echo(tcp_socket socket)
 {
     try
@@ -30,6 +31,7 @@ boost::asio::awaitable<void> SerialTcpBackend::listener()
         boost::asio::co_spawn(executor, echo(std::move(socket)), boost::asio::detached);
     }
 }
+#endif // _WIN32
 
 SerialTcpBackend::SerialTcpBackend()
 {
@@ -56,8 +58,10 @@ void SerialTcpBackend::Init()
             {
                 LOG(LogLevel::Error, "Unknown exception");
             }
-        });
+#else
+            LOG(LogLevel::Warning, "Serial-over-TCP forwarding is not supported on this platform");
 #endif
+        });
         if(m_worker)
             utils::SetThreadName(*m_worker, "SerialForwarder");
     }

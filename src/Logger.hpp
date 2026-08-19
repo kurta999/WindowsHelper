@@ -7,7 +7,9 @@
 #include <wx/wx.h>
 #include "gui/MainFrame.hpp"
 #include "WindowsHelper.hpp"
+#include <chrono>
 #include <ctime>
+#include <format>
 #include <fstream>
 #include <filesystem>
 #include <source_location>
@@ -23,6 +25,7 @@ template<class> inline constexpr bool always_false_v = false;
 
 DECLARE_APP(MyApp);
 
+#ifdef _WIN32
 #define DBG(str, ...) \
     {\
         char __debug_format_str[64]; \
@@ -36,6 +39,17 @@ DECLARE_APP(MyApp);
         wsprintfW(__debug_format_str, str, __VA_ARGS__); \
         OutputDebugStringW(__debug_format_str); \
     }
+#else
+#define DBG(str, ...) \
+    { \
+        fprintf(stderr, str, ##__VA_ARGS__); \
+    }
+
+#define DBGW(str, ...) \
+    { \
+        fwprintf(stderr, str, ##__VA_ARGS__); \
+    }
+#endif
 
 enum LogLevel
 {
@@ -63,6 +77,53 @@ public:
     wxString file;
     wxString message;
 };
+
+#define LOG_GUI_FORMAT "{:%Y.%m.%d %H:%M:%S} [{}] {}"
+#define LOG_FILE_FORMAT "{:%Y.%m.%d %H:%M:%S} [{}] [{}:{} - {}] {}\n"
+
+// Explicit specializations of member templates must live at namespace scope
+// (MSVC accepts class-scope specializations as an extension; GCC/Clang do not).
+template <class T>
+struct HelperTraits
+{
+    static_assert(always_false_v<T>, "Invalid type. Only std::string and std::wstring are accepted!");
+};
+
+template <>
+struct HelperTraits<std::string>
+{
+    static constexpr std::string_view serverities[] = { "Debug", "Verbose", "Normal", "Notification", "Warning", "Error", "Critical" };
+    static constexpr char slash = '/';
+    static constexpr char backslash = '\\';
+    static constexpr std::string_view gui_str = LOG_GUI_FORMAT;
+    static constexpr std::string_view log_str = LOG_FILE_FORMAT;
+};
+
+template <>
+struct HelperTraits<std::wstring>
+{
+    static constexpr std::wstring_view serverities[] = { L"Debug", L"Verbose", L"Normal", L"Notification", L"Warning", L"Error", L"Critical"};
+    static constexpr wchar_t slash = L'/';
+    static constexpr wchar_t backslash = L'\\';
+    static constexpr std::wstring_view gui_str = WIDEN(LOG_GUI_FORMAT);
+    static constexpr std::wstring_view log_str = WIDEN(LOG_FILE_FORMAT);
+};
+
+template <typename T> struct get_fmt_mkarg_type;
+template <> struct get_fmt_mkarg_type<const wchar_t*> { using type = std::wformat_context; };
+template <> struct get_fmt_mkarg_type<const wchar_t> { using type = std::wformat_context; };
+template <> struct get_fmt_mkarg_type<wchar_t> { using type = std::wformat_context; };
+template <> struct get_fmt_mkarg_type<const char*> { using type = std::format_context; };
+template <> struct get_fmt_mkarg_type<const char> { using type = std::format_context; };
+template <> struct get_fmt_mkarg_type<char> { using type = std::format_context; };
+
+template <typename T> struct get_fmt_ret_string_type;
+template <> struct get_fmt_ret_string_type<const wchar_t*> { using type = std::wstring; };
+template <> struct get_fmt_ret_string_type<const wchar_t> { using type = std::wstring; };
+template <> struct get_fmt_ret_string_type<wchar_t> { using type = std::wstring; };
+template <> struct get_fmt_ret_string_type<const char*> { using type = std::string; };
+template <> struct get_fmt_ret_string_type<const char> { using type = std::string; };
+template <> struct get_fmt_ret_string_type<char> { using type = std::string; };
 
 class Logger : public CSingleton < Logger >
 {
@@ -99,36 +160,6 @@ public:
     // !\brief log_level Log level name in string format
     bool SearchInLogFile(std::string_view filter, std::string_view log_level);
 
-#ifdef _WIN32  /* std::format version with both std::string & std::wstring support - GCC's std::format and std::chrono::current_zone implementation is still missing - 2022.10.28 */
-#define LOG_GUI_FORMAT "{:%Y.%m.%d %H:%M:%S} [{}] {}"
-#define LOG_FILE_FORMAT "{:%Y.%m.%d %H:%M:%S} [{}] [{}:{} - {}] {}\n"
-
-    template <class T>
-    struct HelperTraits
-    {
-        static_assert(always_false_v<T>, "Invalid type. Only std::string and std::wstring are accepted!");
-    };
-
-    template <>
-    struct HelperTraits<std::string>
-    {
-        static constexpr std::string_view serverities[] = { "Debug", "Verbose", "Normal", "Notification", "Warning", "Error", "Critical" };
-        static constexpr char slash = '/';
-        static constexpr char backslash = '\\';
-        static constexpr std::string_view gui_str = LOG_GUI_FORMAT;
-        static constexpr std::string_view log_str = LOG_FILE_FORMAT;
-    };
-
-    template <>
-    struct HelperTraits<std::wstring>
-    {
-        static constexpr std::wstring_view serverities[] = { L"Debug", L"Verbose", L"Normal", L"Notification", L"Warning", L"Error", L"Critical"};
-        static constexpr wchar_t slash = L'/';
-        static constexpr wchar_t backslash = L'\\';
-        static constexpr std::wstring_view gui_str = WIDEN(LOG_GUI_FORMAT);
-        static constexpr std::wstring_view log_str = WIDEN(LOG_FILE_FORMAT);
-    };
-
     template<typename T>
     size_t strlen_helper(T input)
     {
@@ -146,22 +177,6 @@ public:
             static_assert(always_false_v<X>, "Invalid type. Only const char* and const wchar_t* are accepted!");
         }
     }
-
-    template <typename T> struct get_fmt_mkarg_type;
-    template <> struct get_fmt_mkarg_type<const wchar_t*> { using type = std::wformat_context; };
-    template <> struct get_fmt_mkarg_type<const wchar_t> { using type = std::wformat_context; };
-    template <> struct get_fmt_mkarg_type<wchar_t> { using type = std::wformat_context; };
-    template <> struct get_fmt_mkarg_type<const char*> { using type = std::format_context; };
-    template <> struct get_fmt_mkarg_type<const char> { using type = std::format_context; };
-    template <> struct get_fmt_mkarg_type<char> { using type = std::format_context; };
-
-    template <typename T> struct get_fmt_ret_string_type;
-    template <> struct get_fmt_ret_string_type<const wchar_t*> { using type = std::wstring; };
-    template <> struct get_fmt_ret_string_type<const wchar_t> { using type = std::wstring; };
-    template <> struct get_fmt_ret_string_type<wchar_t> { using type = std::wstring; };
-    template <> struct get_fmt_ret_string_type<const char*> { using type = std::string; };
-    template <> struct get_fmt_ret_string_type<const char> { using type = std::string; };
-    template <> struct get_fmt_ret_string_type<char> { using type = std::string; };
 
     template<class T, typename... Args>
     void LogInternal(LogLevel lvl, const std::source_location& location, std::basic_string_view<T> msg, Args &&...args)
@@ -257,48 +272,6 @@ public:
             static_assert(always_false_v<X>, "Invalid type. Only const char* and const wchar_t* are accepted!");
         }
     }
-#else
-static constexpr std::string_view severity_str[] = { "Verbose", "Normal", "Notification", "Warning", "Error", "Critical" };
-
-template<typename... Args>
-void Log(LogLevel lvl, const char* file, long line, const char* function, const char* msg, Args &&...args)
-{
-    std::string str;
-    std::string formatted_msg = (sizeof...(args) != 0) ? fmt::format(msg, std::forward<Args>(args)...) : msg;
-    time_t current_time;
-    tm* current_tm;
-    time(&current_time);
-    current_tm = localtime(&current_time);
-    str = fmt::format("{:%Y.%m.%d %H:%M:%S} [{}] {}", *current_tm, severity_str[lvl], formatted_msg);
-#if DEBUG
-    OutputDebugStringA(str.c_str());
-    OutputDebugStringA("\n");
-#endif
-    const char* filename = file;  /* get filename from file path - __FILE__ macro gives abosulte path for filename */
-    for(int i = strlen(file); i > 0; i--)
-    {
-        if(file[i] == '/' || file[i] == '\\')
-        {
-            filename = &file[i + 1];
-            break;
-        }
-    }
-    if(lvl > LogLevel::Debug && lvl <= LogLevel::Critical)
-    {
-        fLog << fmt::format("{:%Y.%m.%d %H:%M:%S} [{}] [{}:{} - {}] {}\n", *current_tm, severity_str[lvl], filename, line, function, formatted_msg);
-        fLog.flush();
-    }
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
-    if(wxGetApp().is_init_finished && frame && frame->log_panel && frame->log_panel->m_Log)
-    {
-        frame->log_panel->m_Log->Append(wxString(str));
-        frame->log_panel->m_Log->ScrollLines(frame->log_panel->m_Log->GetCount());
-    }
-    else
-        preinit_entries.push_back({ wxString(file), wxString(str) });
-}
-
-#endif
     // !\brief Append log messages to log panel which were logged before log panel was constructor
     void AppendPreinitedEntries();
 

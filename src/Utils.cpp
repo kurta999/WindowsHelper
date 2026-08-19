@@ -54,10 +54,21 @@ namespace utils
 	}
 
 #elif defined(__linux__)
+#include <pthread.h>
 #include <sys/prctl.h>
 	void SetThreadName(const char* threadName)
 	{
 		prctl(PR_SET_NAME, threadName, 0, 0, 0);
+	}
+
+	void SetThreadName(std::thread& thread, const char* threadName)
+	{
+		pthread_setname_np(thread.native_handle(), threadName);
+	}
+
+	void SetThreadName(std::jthread& thread, const char* threadName)
+	{
+		pthread_setname_np(thread.native_handle(), threadName);
 	}
 
 #else
@@ -672,6 +683,9 @@ namespace utils
 
 	const std::string GetCurrentWifiSSID()
 	{
+#ifndef _WIN32
+		return "";
+#else
 		HANDLE hClient = NULL;
 		DWORD dwMaxClient = 2;
 		DWORD dwCurVersion = 0;
@@ -730,5 +744,6 @@ namespace utils
 		WlanCloseHandle(hClient, NULL);
 
 		return ssid;
+#endif
 	}
 }

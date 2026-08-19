@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <thread>
 
 #include "CanModels.hpp"
 #include "ICanEntry.hpp"

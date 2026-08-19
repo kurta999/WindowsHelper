@@ -207,7 +207,7 @@ namespace utils
 
         template <typename A, typename U> void ReadValueIfexists(A v, const std::string& child_name, U& out)
         {
-            auto child_val = v->get_optional<U>(child_name);
+            auto child_val = v->template get_optional<U>(child_name);
             if(child_val)
                 out = *child_val;
         }

@@ -6,6 +6,8 @@ endif()
 
 project(WindowsHelper VERSION 1.7 LANGUAGES C CXX)
 
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
 option(WINDOWSHELPER_BUILD_APP "Build the WindowsHelper desktop application" ON)
 option(WINDOWSHELPER_USE_HIDAPI "Enable HIDAPI support" ON)
 option(WINDOWSHELPER_USE_OPENCV "Enable OpenCV-based image recognition" OFF)
@@ -289,13 +291,23 @@ endif()
 find_package(fmt CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 
-find_package(lodepng CONFIG REQUIRED)
+# vcpkg (Windows) ships a lodepng CONFIG package; Linux distro packages
+# (e.g. Debian's liblodepng-dev) do not, so fall back to cmake/Findlodepng.cmake.
+find_package(lodepng CONFIG QUIET)
+if(NOT TARGET lodepng)
+    find_package(lodepng MODULE REQUIRED)
+endif()
 if(NOT TARGET lodepng)
     message(FATAL_ERROR "The lodepng package was found, but its 'lodepng' target is missing")
 endif()
 
 if(WINDOWSHELPER_USE_HIDAPI)
-    find_package(hidapi CONFIG REQUIRED)
+    # vcpkg (Windows) ships a hidapi CONFIG package; Linux distro packages
+    # (e.g. Debian's libhidapi-dev) do not, so fall back to cmake/Findhidapi.cmake.
+    find_package(hidapi CONFIG QUIET)
+    if(NOT TARGET hidapi::hidapi)
+        find_package(hidapi MODULE REQUIRED)
+    endif()
     if(NOT TARGET hidapi::hidapi)
         message(FATAL_ERROR "The hidapi package was found, but its 'hidapi::hidapi' target is missing")
     endif()
