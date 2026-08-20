@@ -22,6 +22,11 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
+#include "interface/ISettingsBinding.hpp"
+#include <iosfwd>
+#include <string_view>
+#include "HotkeyRegistry.hpp"
+#include <functional>
 #endif
 
 #ifndef _WINDEF_
@@ -37,12 +42,20 @@ typedef struct tagPOINT
    macro_key_frame instead, which does not depend on the host's byte order and
    can be tested and fuzzed without the GUI. */
 
-enum MacroTypes : uint8_t
-{
-    BIND_NAME, KEY_SEQ, KEY_TYPE, DELAY, MOUSE_MOVE, MOUSE_INTERPOLATE, MOUSE_PRESS, MOUSE_RELEASE, MOUSE_CLICK, BASH, CMD, CMD_XML, CMD_FG, CMD_IMG, MAX
-};
-
 enum class TextFormat { Plain, Ini };
+
+class ICmdExecutor;
+
+// !\brief What a macro action needs from the rest of the application.
+//
+// Command objects used to reach the running application directly, which is why
+// a macro action could not be executed, or tested, without a wxWidgets app
+// object. The collaborators are handed in instead; an action that needs none
+// simply ignores the context.
+struct MacroContext
+{
+    ICmdExecutor* command_executor = nullptr;
+};
 
 class IKey
 {
@@ -52,7 +65,7 @@ public:
     virtual ~IKey() = default;
 
     virtual std::unique_ptr<IKey> Clone() const = 0;
-    virtual void Execute() = 0;
+    virtual void Execute(const MacroContext& context) = 0;
     virtual std::string GenerateText(TextFormat fmt) const = 0;
     virtual const char* GetName() const = 0;
 };
@@ -110,7 +123,7 @@ public:
     KeyText(std::string&& keys) : seq(std::move(keys)) {}
     KeyText(const KeyText& from) : seq(from.seq) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<KeyText>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     std::string GenerateText(TextFormat fmt) const override;
     const char* GetName() const override { return "TEXT"; }
     std::string& GetString() { return seq; }
@@ -128,7 +141,7 @@ public:
     KeyCombination(std::string&& str);
     KeyCombination(const KeyCombination& from) : seq(from.seq) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<KeyCombination>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     std::string GenerateText(TextFormat fmt) const override;
     const char* GetName() const override { return "SEQUENCE"; }
     std::vector<uint16_t>& GetVec() { return seq; }
@@ -145,7 +158,7 @@ public:
     KeyDelay(std::string&& str);
     KeyDelay(const KeyDelay& from) : delay(from.delay) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<KeyDelay>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     std::string GenerateText(TextFormat fmt) const override;
     const char* GetName() const override { return std::holds_alternative<uint32_t>(delay) ? "DELAY" : "DELAY RANDOM"; }
     std::variant<uint32_t, std::array<uint32_t, 2>>& GetDelay() { return delay; }
@@ -160,7 +173,7 @@ public:
     MouseMovement(std::string&& str) : MousePositionAction(std::move(str), "MOUSE_MOVE") {}
     MouseMovement(const MouseMovement& from) : MousePositionAction(from) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<MouseMovement>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     const char* GetName() const override { return "MOUSE MOVE"; }
 };
 
@@ -171,7 +184,7 @@ public:
     MouseInterpolate(std::string&& str) : MousePositionAction(std::move(str), "MOUSE_INTERPOLATE") {}
     MouseInterpolate(const MouseInterpolate& from) : MousePositionAction(from) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<MouseInterpolate>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     const char* GetName() const override { return "MOUSE INTERPOLATE"; }
 };
 
@@ -182,7 +195,7 @@ public:
     MousePress(std::string&& str) : MouseButtonAction(std::move(str), "MOUSE_PRESS") {}
     MousePress(const MousePress& from) : MouseButtonAction(from) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<MousePress>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     const char* GetName() const override { return "MOUSE PRESS"; }
 private:
     void PressMouse(uint16_t mouse_button);
@@ -195,7 +208,7 @@ public:
     MouseRelease(std::string&& str) : MouseButtonAction(std::move(str), "MOUSE_RELEASE") {}
     MouseRelease(const MouseRelease& from) : MouseButtonAction(from) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<MouseRelease>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     const char* GetName() const override { return "MOUSE RELEASE"; }
 private:
     void ReleaseMouse(uint16_t mouse_button);
@@ -208,7 +221,7 @@ public:
     MouseClick(std::string&& str) : MouseButtonAction(std::move(str), "MOUSE_CLICK") {}
     MouseClick(const MouseClick& from) : MouseButtonAction(from) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<MouseClick>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     const char* GetName() const override { return "MOUSE CLICK"; }
 private:
     void PressReleaseMouse(uint16_t mouse_button);
@@ -220,7 +233,7 @@ public:
     BashCommand(std::string cmd_) : StringCommand(std::move(cmd_), "BASH") {}
     BashCommand(const BashCommand& from) : StringCommand(from) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<BashCommand>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     const char* GetName() const override { return "BASH"; }
 };
 
@@ -230,7 +243,7 @@ public:
     CommandExecute(std::string cmd_) : StringCommand(std::move(cmd_), "CMD") {}
     CommandExecute(const CommandExecute& from) : StringCommand(from) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<CommandExecute>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     const char* GetName() const override { return "CMD"; }
 };
 
@@ -240,7 +253,7 @@ public:
     CommandXml(std::string cmd_) : StringCommand(std::move(cmd_), "CMD_XML") {}
     CommandXml(const CommandXml& from) : StringCommand(from) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<CommandXml>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     const char* GetName() const override { return "CMD_XML"; }
 };
 
@@ -251,7 +264,7 @@ public:
     KeyBringAppToForeground(const KeyBringAppToForeground& from) : app(from.app), title(from.title) {}
     KeyBringAppToForeground(std::string&& str);
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<KeyBringAppToForeground>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     std::string GenerateText(TextFormat fmt) const override;
     const char* GetName() const override { return "CMD_FG"; }
     const std::string& GetApp() const { return app; }
@@ -267,7 +280,7 @@ public:
     KeyFindImageOnScreen(std::string&& str);
     KeyFindImageOnScreen(const KeyFindImageOnScreen& from) : image_path(from.image_path), offset(from.offset) {}
     std::unique_ptr<IKey> Clone() const override { return std::make_unique<KeyFindImageOnScreen>(*this); }
-    void Execute() override;
+    void Execute(const MacroContext& context) override;
     std::string GenerateText(TextFormat fmt) const override;
     const char* GetName() const override { return "CMD_IMG"; }
     std::filesystem::path GetImagePath() const { return image_path; }
@@ -299,14 +312,41 @@ class CustomMacro : public CSingleton < CustomMacro >
     friend class CSingleton < CustomMacro >;
 
 public:
+
     CustomMacro() = default;
     ~CustomMacro() = default;
 
     void ParseMacroKeys(size_t id, const std::string& key_code, std::string& str, std::unique_ptr<MacroAppProfile>& c, MacroFlags flags);
+
+    // !\brief The global hotkey chain consulted before any macro runs.
+    //
+    // Both "does this key already belong to a feature" and "which feature
+    // handles this press" are answered from it, so the two can no longer give
+    // different answers.
+    void SetHotkeyRegistry(HotkeyRegistry* registry) { m_Hotkeys = registry; }
+
+    // !\brief Collaborators a macro action may need. Supplied by the
+    // composition root rather than looked up from inside the action.
+    void SetMacroContext(MacroContext context) { m_Context = context; }
+
+    // !\brief Where a macro flagged as an alarm is sent instead of executed.
+    using AlarmHandler = std::function<void(const std::string&)>;
+    void SetAlarmHandler(AlarmHandler handler) { m_AlarmHandler = std::move(handler); }
+
+    // !\brief What BringToForegroundKey does. Owning a window is not this
+    // class's job, so the action is handed in.
+    using ForegroundToggle = std::function<void()>;
+    void SetForegroundToggle(ForegroundToggle toggle) { m_ForegroundToggle = std::move(toggle); }
     void SimulateKeypress(const std::string& key, bool directly_execute_alarm = false);
     void ProcessReceivedData(std::string_view data);
 
     std::vector<std::unique_ptr<MacroAppProfile>>& GetMacros() { return macros; }
+    [[nodiscard]] const std::vector<std::unique_ptr<MacroAppProfile>>& GetMacros() const { return macros; }
+
+    // !rief Replace the loaded macro set. The settings binding uses these, so
+    // Settings no longer needs to be a friend of this class.
+    void ResetMacros() { macros.clear(); }
+    void AddMacroProfile(std::unique_ptr<MacroAppProfile> profile) { macros.push_back(std::move(profile)); }
     uint16_t GetKeyScanCode(const std::string& str);
     std::string GetKeyStringFromScanCode(int scancode);
     const std::unordered_map<std::string, int>& GetHidScanCodeMap() { return scan_codes; }
@@ -318,15 +358,38 @@ public:
     IKey* editing_item = nullptr;
 
 private:
-    friend class Settings;
-
     bool IsKeyReserved(const std::string& key_code) const;
     void ExecuteKeypresses(bool directly_execute_alarm = false);
     void ExecuteForegroundKeypress();
 
+    HotkeyRegistry* m_Hotkeys = nullptr;
+    MacroContext m_Context;
+    AlarmHandler m_AlarmHandler;
+    ForegroundToggle m_ForegroundToggle;
     std::string pressed_keys;
     std::mutex executor_mtx;
     std::vector<std::unique_ptr<MacroAppProfile>> macros;
     static const std::unordered_map<std::string, int> scan_codes;
     static const std::unordered_map<int, std::string> hid_scan_codes;
+};
+
+class ScriptLauncher;
+
+// !\brief The [Macro_Config], [Keys_Global] and [Keys_MacroN] blocks.
+//
+// The macro keys belong to CustomMacro and ScriptLauncherKey to ScriptLauncher,
+// so the binding is a small collaborator of both rather than a member of either.
+class MacroSettings : public ISettingsBinding
+{
+public:
+    MacroSettings(CustomMacro& macros, ScriptLauncher& launcher) :
+        m_Macros(macros), m_Launcher(launcher) {}
+
+    [[nodiscard]] std::string_view SettingsSection() const override { return "Macro_Config"; }
+    void LoadSettings(SettingsReader& reader) override;
+    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+
+private:
+    CustomMacro& m_Macros;
+    ScriptLauncher& m_Launcher;
 };

@@ -1,3 +1,5 @@
+#pragma once
+
 #include "utils/CSingleton.hpp"
 #include <atomic>
 #include <condition_variable>
@@ -7,6 +9,7 @@
 #include <ICanDevice.hpp>
 #include <ICanDeviceFactory.hpp>
 #include <ICanTransport.hpp>
+#include "SerialPortBase.hpp"
 
 /* TODO: create asbtraction for this & SerialPort because it's the same - but no time currently */
 class CallbackAsyncSerial;

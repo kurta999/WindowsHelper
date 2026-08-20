@@ -9,12 +9,20 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include "interface/ISettingsBinding.hpp"
+#include <iosfwd>
+#include <string_view>
 
-class Sensors : public CSingleton<Sensors>
+class Sensors : public CSingleton<Sensors>, public ISettingsBinding
 {
     friend class CSingleton<Sensors>;
 
 public:
+    // ISettingsBinding - this subsystem owns its own block of settings.ini.
+    [[nodiscard]] std::string_view SettingsSection() const override { return "Sensors"; }
+    void LoadSettings(SettingsReader& reader) override;
+    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+
     void Init();
 
     void AddObserver(ISensorObserver* observer);

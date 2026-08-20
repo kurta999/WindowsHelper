@@ -1,5 +1,9 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
 #include "BackupSettings.hpp"
+#include "BackupSettings.hpp"
+#include "DirectoryBackup.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 
 namespace backup_settings
 {

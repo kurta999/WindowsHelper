@@ -1,4 +1,8 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "Session.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
+#include "Server.hpp"
 
 Session::Session(boost::asio::io_context& io_service, std::mutex& io_mutex, std::unique_ptr<ITcpMessageExecutor>&& executor) :
 	sessionSocket(io_service), m_IoMutex(io_mutex), transferTimer(io_service), m_msgExecutor(std::move(executor))

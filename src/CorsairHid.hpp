@@ -6,6 +6,10 @@
 #include <thread>
 #include <memory>
 
+#include "interface/ISettingsBinding.hpp"
+#include <iosfwd>
+#include <string_view>
+
 #ifdef USE_HIDAPI
 extern "C"
 {
@@ -20,11 +24,16 @@ enum class CorsairDeviceType
     K95_PLATINUM
 };
 
-class CorsairHid : public CSingleton < CorsairHid >
+class CorsairHid : public CSingleton < CorsairHid >, public ISettingsBinding
 {
     friend class CSingleton < CorsairHid >;
 
 public:
+    // ISettingsBinding - this subsystem owns its own block of settings.ini.
+    [[nodiscard]] std::string_view SettingsSection() const override { return "CorsairHid"; }
+    void LoadSettings(SettingsReader& reader) override;
+    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+
     CorsairHid() = default;
     ~CorsairHid();
 

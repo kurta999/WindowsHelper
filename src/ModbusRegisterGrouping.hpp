@@ -8,6 +8,7 @@
 #include <optional>
 #include <utility>
 #include <vector>
+#include "ModbusTypeTraits.hpp"
 
 struct ModbusRegisterRange { size_t offset = 0; size_t count = 0; };
 

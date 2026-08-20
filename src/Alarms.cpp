@@ -1,4 +1,7 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "Alarms.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 
 AlarmTrigger AlarmStringToTrigger(const std::string& in)
 {

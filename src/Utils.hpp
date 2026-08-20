@@ -20,6 +20,11 @@
 
 constexpr uint32_t DEFAULT_TXTCTRL_BACKGROUND = 0x00F0F0F0;
 
+// !rief Default text colour of a data entry, as an 0x00BBGGRR value.
+// Loaders used to spell this as wxBLACK->GetRGB(), which bound XML and Modbus
+// parsing to wxWidgets for the sake of a constant.
+constexpr uint32_t DEFAULT_TXTCTRL_FOREGROUND = 0x00000000;
+
 #define SAFE_RELEASE(name) \
 	if(name) \
 		name->Release();

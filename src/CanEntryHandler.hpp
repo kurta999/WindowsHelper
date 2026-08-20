@@ -13,6 +13,9 @@
 extern "C"
 {
 #include <isotp/isotp.h>
+#include "interface/ISettingsBinding.hpp"
+#include <iosfwd>
+#include <string_view>
 }
 
 class CanEntryHandler : public ICanSubscriber, public ICanTransportListener
@@ -134,4 +137,23 @@ private:
     uint8_t   m_UdsRecvData[4096] = {};
     std::vector<std::string>              m_UdsFrames;
     std::chrono::steady_clock::time_point m_LastUdsFrameReceived;
+};
+
+class CanSerialPort;
+
+// !rief The [CANSender] block, which configures both the transport and the
+// frame handler, so it is a collaborator of the two rather than a member of one.
+class CanSenderSettings : public ISettingsBinding
+{
+public:
+    CanSenderSettings(CanSerialPort& port, CanEntryHandler& entries) :
+        m_Port(port), m_Entries(entries) {}
+
+    [[nodiscard]] std::string_view SettingsSection() const override { return "CANSender"; }
+    void LoadSettings(SettingsReader& reader) override;
+    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+
+private:
+    CanSerialPort& m_Port;
+    CanEntryHandler& m_Entries;
 };

@@ -1,4 +1,9 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "TerminalHotkey.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
+#include "SettingsReader.hpp"
+#include <ostream>
 
 void TerminalHotkey::SetKey(const std::string& key_str)
 {
@@ -13,16 +18,17 @@ void TerminalHotkey::SetKey(const std::string& key_str)
 	UpdateHotkeyRegistration();
 }
 
-std::string TerminalHotkey::GetKey()
+std::string TerminalHotkey::GetKey() const
 {
 	return utils::GetKeyStringFromVirtualKey(vkey);
 }
 
 void TerminalHotkey::UpdateHotkeyRegistration()
 {
-	MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
-	if(frame)
-		frame->RegisterTerminalHotkey(vkey);
+	/* Registering a system-wide hotkey needs a window handle, which only the
+	   GUI has. The composition root supplies the registrar. */
+	if(m_Registrar)
+		m_Registrar(vkey);
 }
 
 void TerminalHotkey::Process()
@@ -104,4 +110,20 @@ void TerminalHotkey::OpenTerminal(std::wstring& path)
 		}
 	}
 #endif
+}
+
+void TerminalHotkey::LoadSettings(SettingsReader& reader)
+{
+    is_enabled = utils::stob(reader.Required("TerminalHotkey", "Enable"));
+    SetKey(reader.Required("TerminalHotkey", "Key"));
+    type = static_cast<TerminalType>(utils::stoi<uint8_t>(reader.Required("TerminalHotkey", "Type")));
+}
+
+void TerminalHotkey::SaveSettings(std::ostream& out, bool) const
+{
+    out << "[TerminalHotkey]\n";
+    out << "Enable = " << is_enabled << "\n";
+    out << "Key = " << GetKey() << "\n";
+    out << "Type = " << static_cast<uint32_t>(type) << " # 0 = WINDOWS_TERMINAL, 1 = cmd.exe, 2 = POWER_SHELL, 3 = BASH_TERMINAL" << "\n";
+    out << "\n";
 }

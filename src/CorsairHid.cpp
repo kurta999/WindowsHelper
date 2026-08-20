@@ -1,4 +1,10 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "CorsairHid.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
+#include "SettingsReader.hpp"
+#include <ostream>
+#include "CustomMacro.hpp"
 
 namespace {
     constexpr int HID_READ_TIMEOUT      = 100;
@@ -224,4 +230,18 @@ void CorsairHid::HandleKeypress(const std::string& key)
     {
         LOG(LogLevel::Normal, "Bouncing detected, keypress has been skipped. Elapsed time (ms): {}", elapsed);
     }
+}
+
+void CorsairHid::LoadSettings(SettingsReader& reader)
+{
+    SetEnabled(utils::stob(reader.Required("CorsairHid", "Enable")));
+    SetDebouncingInterval(utils::stoi<uint16_t>(reader.Required("CorsairHid", "DebouncingInterval")));
+}
+
+void CorsairHid::SaveSettings(std::ostream& out, bool) const
+{
+    out << "[CorsairHid]\n";
+    out << "Enable = " << IsEnabled() << "\n";
+    out << "DebouncingInterval = " << GetDebouncingInterval() << "\n";
+    out << "\n";
 }

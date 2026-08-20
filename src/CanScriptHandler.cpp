@@ -1,4 +1,7 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "CanScriptHandler.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 
 CanScriptHandler::CanScriptHandler(ICanResultPanel& result_panel, CanEntryHandler& handler) :
     m_Result(result_panel), m_Handler(handler)
@@ -109,7 +112,7 @@ template <typename T> void CanScriptHandler::HandleBitWriting(uint32_t frame_id,
     try
     {
         T raw_data = static_cast<T>(std::stoll(new_data, nullptr, 16));
-        set_bitfield(raw_data, offset, size, byte_array, 8);
+        set_bitfield(static_cast<uint64_t>(raw_data), offset, size, byte_array, 8);
     }
     catch(const std::exception& e)
     {

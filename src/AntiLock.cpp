@@ -1,4 +1,10 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "AntiLock.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
+#include "SettingsReader.hpp"
+#include <ostream>
+#include "IdlePowerSaver.hpp"
 
 #pragma comment(lib, "wlanapi.lib")
 
@@ -41,7 +47,7 @@ void AntiLock::LoadModes(const std::string& input)
     }
 }
 
-std::string AntiLock::SaveModes()
+std::string AntiLock::SaveModes() const
 {
     std::string ret;
     if(m_Modes & e_ANTILOCK_SCROLL) { if(!ret.empty()) ret += ", "; ret += "ScrollLock"; }
@@ -208,11 +214,16 @@ bool AntiLock::IsAnExclusion(std::string_view p) const
 }
 
 
+void AntiLock::OnHotkeyPressed()
+{
+    Toggle();
+}
+
 void AntiLock::Toggle()
 {
     is_suspended = !is_suspended;
-    MyFrame* frame = static_cast<MyFrame*>(wxGetApp().GetTopWindow());
-    frame->PostNotification(AntiLockToggledNotification{!is_suspended});
+    if(m_Sink)
+        m_Sink->PostNotification(AntiLockToggledNotification{!is_suspended});
 }
 
 void AntiLock::Process()
@@ -306,4 +317,32 @@ void AntiLock::ProcessPause()
             LOG(LogLevel::Normal, "AntiLock: Automatic pause finished");
         }
     }
+}
+
+void AntiLock::LoadSettings(SettingsReader& reader)
+{
+    /* Optional so a settings.ini written before this feature existed still loads. */
+    if(!reader.OptionalSection("AntiLock"))
+        return;
+
+    is_enabled = utils::stob(reader.Required("AntiLock", "Enable"));
+    timeout = utils::stoi<uint32_t>(reader.Required("AntiLock", "Timeout"));
+    LoadModes(reader.Required("AntiLock", "Mode"));
+    toggle_key = reader.Required("AntiLock", "ToggleKey");
+    is_screensaver = utils::stob(reader.Required("AntiLock", "StartScreenSaver"));
+    LoadExclusions(reader.Required("AntiLock", "Exclusions"));
+    binded_wifi = reader.Required("AntiLock", "BindToWifi");
+}
+
+void AntiLock::SaveSettings(std::ostream& out, bool) const
+{
+    out << "[AntiLock]\n";
+    out << "Enable = " << is_enabled << "\n";
+    out << "Timeout = " << timeout << " # Seconds\n";
+    out << "Mode = " << SaveModes() << '\n';
+    out << "ToggleKey = " << toggle_key << "\n";
+    out << "StartScreenSaver = " << is_screensaver << "\n";
+    out << "Exclusions = " << SaveExclusions() << '\n';
+    out << "BindToWifi = " << binded_wifi << '\n';
+    out << "\n";
 }

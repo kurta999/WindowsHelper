@@ -61,7 +61,7 @@ std::string Logger::GetLogFilters()
 {
     std::string ret;
     for(const auto& filter : m_LogFilters)
-        ret += filter.ToStdString() + "|";
+        ret += filter + "|";
     return ret;
 }
 

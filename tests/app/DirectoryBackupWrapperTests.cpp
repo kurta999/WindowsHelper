@@ -159,16 +159,16 @@ protected:
 TEST_F(DirectoryBackupTest, AnEntryOverAnExistingDirectoryIsValid)
 {
     const auto source = temp.Sub("source");
-    EXPECT_TRUE(MakeEntry(source, { temp.Sub("destination") }).IsValid());
+    EXPECT_TRUE(MakeEntry(source, { temp.Sub("destination") }).IsValid(DirectoryBackup::Get()->FileSystem()));
 }
 
 TEST_F(DirectoryBackupTest, AnEntryOverAMissingPathOrAFileIsNotValid)
 {
-    EXPECT_FALSE(MakeEntry(temp.Path("does-not-exist"), { temp.Sub("destination") }).IsValid());
+    EXPECT_FALSE(MakeEntry(temp.Path("does-not-exist"), { temp.Sub("destination") }).IsValid(DirectoryBackup::Get()->FileSystem()));
 
     const auto file = temp.Path("a-file.txt");
     WriteFile(file, "not a directory");
-    EXPECT_FALSE(MakeEntry(file, { temp.Sub("destination") }).IsValid())
+    EXPECT_FALSE(MakeEntry(file, { temp.Sub("destination") }).IsValid(DirectoryBackup::Get()->FileSystem()))
         << "a backup source has to be a directory";
 }
 

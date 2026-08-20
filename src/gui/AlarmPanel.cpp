@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "MainFrameAccess.hpp"
 
 wxBEGIN_EVENT_TABLE(AlarmPanel, wxPanel)
 wxEND_EVENT_TABLE()
@@ -25,7 +26,7 @@ AlarmPanel::AlarmPanel(wxFrame* parent) :
 
 void AlarmPanel::ShowAlarmDialogInternal()
 {
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    MyFrame* frame = TryGetMainFrame();
     wxTextEntryDialog dlg(frame, "Enter execution delay in hh:mm format", "Execution");
     int ret = dlg.ShowModal();
     if(ret == wxID_OK)

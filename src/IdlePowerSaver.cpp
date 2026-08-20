@@ -1,4 +1,9 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "IdlePowerSaver.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
+#include "SettingsReader.hpp"
+#include <ostream>
 
 constexpr uint8_t MIN_CPU_PERCENT_POWER_SAVE = 0;
 constexpr uint8_t MIN_CPU_PERCENT_PERFORMANCE = 100;
@@ -206,4 +211,24 @@ uint8_t IdlePowerSaver::GetCpuMaxPowerPercent()
 #else
     return 0;
 #endif
+}
+
+void IdlePowerSaver::LoadSettings(SettingsReader& reader)
+{
+    is_enabled = utils::stob(reader.Required("IdlePowerSaver", "Enable"));
+    timeout = utils::stoi<uint32_t>(reader.Required("IdlePowerSaver", "Timeout"));
+    reduced_power_percent = utils::stoi<uint8_t>(reader.Required("IdlePowerSaver", "ReducedPowerPercent"));
+    min_load_threshold = utils::stoi<uint8_t>(reader.Required("IdlePowerSaver", "MinLoadThreshold"));
+    max_load_threshold = utils::stoi<uint8_t>(reader.Required("IdlePowerSaver", "MaxLoadThreshold"));
+}
+
+void IdlePowerSaver::SaveSettings(std::ostream& out, bool) const
+{
+    out << "[IdlePowerSaver]\n";
+    out << "Enable = " << is_enabled << "\n";
+    out << "Timeout = " << timeout << "\n";
+    out << "ReducedPowerPercent = " << static_cast<int>(reduced_power_percent) << "\n";
+    out << "MinLoadThreshold = " << static_cast<int>(min_load_threshold) << "\n";
+    out << "MaxLoadThreshold = " << static_cast<int>(max_load_threshold) << "\n";
+    out << "\n";
 }

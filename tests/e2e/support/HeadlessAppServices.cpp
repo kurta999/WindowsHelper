@@ -71,4 +71,14 @@ std::chrono::steady_clock::time_point DatabaseLogic::GetLastUpdateTime() const
     return std::chrono::steady_clock::now();
 }
 
+/* DatabaseLogic owns the [Graph] settings block. The end-to-end suite never
+   reads settings for it, so the binding is present but inert. */
+void DatabaseLogic::LoadSettings(SettingsReader&)
+{
+}
+
+void DatabaseLogic::SaveSettings(std::ostream&, bool) const
+{
+}
+
 GraphGenerator::~GraphGenerator() = default;

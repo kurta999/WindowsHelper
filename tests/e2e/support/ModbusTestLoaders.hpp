@@ -54,7 +54,7 @@ struct ModbusDeviceSeed
     NumModbusEntries entries;
 };
 
-class InMemoryModbusEntryLoader final : public IModbusEntryLoader
+class InMemoryModbusEntryLoader final : public IModbusEntryLoader, public IModbusDeviceCatalog
 {
 public:
     explicit InMemoryModbusEntryLoader(std::string default_device = "device-a") :
@@ -114,6 +114,8 @@ public:
         last_saved_holding_count = holding.size();
         return true;
     }
+
+    IModbusDeviceCatalog* DeviceCatalog() override { return this; }
 
     std::vector<std::string> GetAvailableDevices(const std::filesystem::path&) const override
     {
@@ -203,15 +205,15 @@ private:
 };
 
 // !\brief Stands in for ModbusMasterPanel, recording which rows the handler flagged as changed.
-class RecordingModbusHelper final : public IModbusHelper
+class RecordingModbusHelper final : public IModbusValueObserver
 {
 public:
     void AppendLog(std::chrono::steady_clock::time_point&, std::uint8_t, std::uint8_t, std::uint8_t,
-        const std::vector<std::uint8_t>&) override
+        const std::vector<std::uint8_t>&)
     {
     }
 
-    void OnMaxEntriesReached() override
+    void OnMaxEntriesReached()
     {
         std::scoped_lock lock(m_mutex);
         ++max_entries_reached;
@@ -223,7 +225,7 @@ public:
         ++refresh_count;
     }
 
-    void QueueValueChanges(Table table, const std::vector<std::uint8_t>& rows) override
+    void QueueValueChanges(IModbusValueObserver::Table table, const std::vector<std::uint8_t>& rows) override
     {
         std::scoped_lock lock(m_mutex);
         for(const auto row : rows)
@@ -231,7 +233,7 @@ public:
         ++queue_count;
     }
 
-    [[nodiscard]] std::set<std::uint8_t> ChangedRows(Table table) const
+    [[nodiscard]] std::set<std::uint8_t> ChangedRows(IModbusValueObserver::Table table) const
     {
         std::scoped_lock lock(m_mutex);
         const auto found = changed.find(table);
@@ -259,7 +261,7 @@ public:
 
 private:
     mutable std::mutex m_mutex;
-    std::map<Table, std::set<std::uint8_t>> changed;
+    std::map<IModbusValueObserver::Table, std::set<std::uint8_t>> changed;
     int queue_count = 0;
     int refresh_count = 0;
     int max_entries_reached = 0;

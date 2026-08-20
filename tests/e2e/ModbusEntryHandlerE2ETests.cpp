@@ -168,7 +168,7 @@ protected:
         handler->SetDefaultConfigName("in-memory");
         handler->SetReady(true);
         handler->SetPollingRate(POLLING_RATE_MS);
-        handler->SetModbusHelper(&helper);
+        handler->SetValueObserver(&helper);
         handler->Init();
 
         auto& serial = handler->GetSerial();
@@ -385,17 +385,17 @@ TEST_F(ModbusEntryHandlerTest, ChangedRowsAreQueuedToThePanelHelper)
     ASSERT_TRUE(WaitForLink());
     ASSERT_TRUE(WaitUntil([this]() { return HoldingValue(0) == 1u; }, POLL_TIMEOUT));
 
-    EXPECT_TRUE(helper.ChangedRows(IModbusHelper::Table::Holding).contains(0));
+    EXPECT_TRUE(helper.ChangedRows(IModbusValueObserver::Table::Holding).contains(0));
 
     // A value that does not move must not keep waking the GUI up.
     helper.Clear();
     ASSERT_TRUE(WaitForPoll(0x03, CountRequests(*slave, 0x03) + 3));
-    EXPECT_TRUE(helper.ChangedRows(IModbusHelper::Table::Holding).empty())
+    EXPECT_TRUE(helper.ChangedRows(IModbusValueObserver::Table::Holding).empty())
         << "an unchanged register was reported as changed";
 
     slave->SetHoldingRegister(1, 0x00AB);
     ASSERT_TRUE(WaitUntil([this]() { return HoldingValue(1) == 0xABu; }, POLL_TIMEOUT));
-    EXPECT_TRUE(helper.ChangedRows(IModbusHelper::Table::Holding).contains(1));
+    EXPECT_TRUE(helper.ChangedRows(IModbusValueObserver::Table::Holding).contains(1));
 }
 
 /* --- Writes --- */
@@ -632,7 +632,7 @@ TEST_F(ModbusEntryHandlerTest, RecordingCapturesBothDirectionsAndWritesThemToACs
     ASSERT_TRUE(WaitUntil([this]()
     {
         std::scoped_lock lock(handler->m);
-        return handler->m_LogEntries.size() >= 4;
+        return handler->FrameLog().Frames().size() >= 4;
     }, POLL_TIMEOUT)) << "nothing was recorded while recording was on";
 
     handler->ToggleRecording(false, true);  /* pause: keeps what was captured */
@@ -693,19 +693,19 @@ TEST_F(ModbusEntryHandlerTest, StoppingRecordingClearsTheLogWhilePausingKeepsIt)
     ASSERT_TRUE(WaitUntil([this]()
     {
         std::scoped_lock lock(handler->m);
-        return handler->m_LogEntries.size() >= 4;
+        return handler->FrameLog().Frames().size() >= 4;
     }, POLL_TIMEOUT));
 
     handler->ToggleRecording(false, true);
     {
         std::scoped_lock lock(handler->m);
-        EXPECT_FALSE(handler->m_LogEntries.empty()) << "a pause must not throw the log away";
+        EXPECT_FALSE(handler->FrameLog().Frames().empty()) << "a pause must not throw the log away";
     }
 
     handler->ToggleRecording(false, false);
     {
         std::scoped_lock lock(handler->m);
-        EXPECT_TRUE(handler->m_LogEntries.empty()) << "stopping should clear the log";
+        EXPECT_TRUE(handler->FrameLog().Frames().empty()) << "stopping should clear the log";
     }
     EXPECT_EQ(handler->GetTxFrameCount(), 0u);
     EXPECT_EQ(handler->GetRxFrameCount(), 0u);
@@ -726,13 +726,13 @@ TEST_F(ModbusEntryHandlerTest, TheRecordingIsDroppedOnceItReachesItsEntryLimit)
     ASSERT_TRUE(WaitUntil([this]()
     {
         std::scoped_lock lock(handler->m);
-        return handler->m_LogEntries.size() >= 4;
+        return handler->FrameLog().Frames().size() >= 4;
     }, POLL_TIMEOUT));
 
     for(int round = 0; round < 20; ++round)
     {
         std::scoped_lock lock(handler->m);
-        ASSERT_LE(handler->m_LogEntries.size(), 7u) << "the recording grew past its limit";
+        ASSERT_LE(handler->FrameLog().Frames().size(), 7u) << "the recording grew past its limit";
         std::this_thread::sleep_for(20ms);
     }
 }

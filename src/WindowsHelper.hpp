@@ -7,6 +7,9 @@
 #include <wx/wx.h>
 #include "CanXmlLoaders.hpp"
 #include "CanEntryHandler.hpp"
+#include "CustomMacro.hpp"
+#include "HotkeyRegistry.hpp"
+#include "gui/WxClipboard.hpp"
 #include "CmdExecutor.hpp"
 #include "DidHandler.hpp"
 #include "ModbusHandler.hpp"
@@ -24,6 +27,20 @@
 #include "platform/StandardFileSystem.hpp"
 #include "platform/SystemClock.hpp"
 #include "platform/SystemCommandRunner.hpp"
+
+// !\brief The time tracker's toggle key.
+//
+// It lives here rather than on TimeTracker because the action is "toggle the
+// worktime on the time tracker panel", which is a window operation; the tracker
+// itself stays free of the GUI.
+class TimeTrackerHotkey : public IHotkeyHandler
+{
+public:
+    [[nodiscard]] std::string HotkeyBinding() const override;
+    [[nodiscard]] std::string_view HotkeyOwner() const override { return "TimeTracker"; }
+    void OnHotkeyPressed() override;
+    [[nodiscard]] bool HotkeyNeedsUiThread() const override { return true; }
+};
 
 class MyApp : public wxApp, public ICanEventSink, public IBackupEventSink, public IModbusEventSink,
     public IAlarmEventSink, public IAlarmPrompt
@@ -66,4 +83,25 @@ public:
     std::unique_ptr<AlarmEntryHandler> alarm_entry;
     std::unique_ptr<TimeTracker> time_tracker;
     std::unique_ptr<ScriptLauncher> script_launcher;
+
+private:
+    // !rief Register every subsystem's settings block with Settings.
+    void RegisterSettingsBindings();
+
+    // !rief Fill the global hotkey chain.
+    void RegisterHotkeyHandlers();
+
+    // !rief Hand the services that talk to the user their GUI ports.
+    void ConnectGuiPorts(MyFrame& frame);
+
+    WxClipboard m_Clipboard;
+
+    HotkeyRegistry m_Hotkeys;
+    TimeTrackerHotkey m_TimeTrackerHotkey;
+
+    // Bindings for the two sections that span more than one object.
+    std::unique_ptr<MacroSettings> m_MacroSettings;
+    std::unique_ptr<CanSenderSettings> m_CanSenderSettings;
 };
+
+DECLARE_APP(MyApp);

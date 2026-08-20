@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "ICanObserver.hpp"
+#include "CanEntryHandler.hpp"
 
 constexpr const char* DID_CACHE_FILENAME = "DidCache.xml";
 

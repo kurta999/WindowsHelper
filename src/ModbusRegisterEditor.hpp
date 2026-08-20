@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 #include <string>
+#include "ModbusTypeTraits.hpp"
 
 enum class ModbusRegisterEditAction { MoveUp, MoveDown, Delete, InsertAfter };
 

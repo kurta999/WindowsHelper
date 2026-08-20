@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 #include <filesystem>
 
@@ -38,4 +39,9 @@ public:
     virtual CommandStorage& GetCommands() = 0;
     virtual CommandPageNames& GetPageNames() = 0;
     virtual CommandPageIcons& GetPageIcons() = 0;
+
+    // !\brief Run a command by the names it carries in Cmds.xml.
+    // Declared here because a macro action invokes it, and a macro action must
+    // not have to know the concrete executor.
+    virtual void ExecuteByName(const std::string& page_name, const std::string& cmd_name) = 0;
 };

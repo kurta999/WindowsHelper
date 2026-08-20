@@ -1,5 +1,8 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "WorkingDays.hpp"
 #include "WorkingDaysCalendar.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 
 void WorkingDays::Update()
 {
@@ -8,7 +11,9 @@ void WorkingDays::Update()
     const int month = today.month();
     try
     {
-        const boost::gregorian::date first_day_of_month(year, month, 1);
+        const boost::gregorian::date first_day_of_month(
+            static_cast<boost::gregorian::greg_year::value_type>(year),
+            static_cast<boost::gregorian::greg_month::value_type>(month), 1);
         const boost::gregorian::date last_day_of_month = first_day_of_month.end_of_month();
 
         const auto apply = [&](const working_days::DateSet& holidays, int& working, int& count,

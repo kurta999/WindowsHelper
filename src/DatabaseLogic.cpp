@@ -1,4 +1,9 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "DatabaseLogic.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
+#include "SettingsReader.hpp"
+#include <ostream>
 
 constexpr const char* db_name = "meas_data.db";
 
@@ -40,4 +45,17 @@ uint32_t DatabaseLogic::GetGraphHours(uint8_t slot) const
 std::chrono::steady_clock::time_point DatabaseLogic::GetLastUpdateTime() const
 {
     return m_generator->GetLastUpdateTime();
+}
+
+void DatabaseLogic::LoadSettings(SettingsReader& reader)
+{
+    SetGraphHours(0, utils::stoi<uint32_t>(reader.Required("Graph", "Graph1HoursBack")));
+    SetGraphHours(1, utils::stoi<uint32_t>(reader.Required("Graph", "Graph2HoursBack")));
+}
+
+void DatabaseLogic::SaveSettings(std::ostream& out, bool) const
+{
+    out << "[Graph]\n";
+    out << "Graph1HoursBack = " << GetGraphHours(0) << " # One day\n";
+    out << "Graph2HoursBack = " << GetGraphHours(1) << " # One week\n";
 }

@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "../MainFrameAccess.hpp"
 
 wxBEGIN_EVENT_TABLE(CanLogPanel, wxPanel)
 EVT_SIZE(CanLogPanel::OnSize)
@@ -317,7 +318,7 @@ void CanLogPanel::OnKeyDown(wxKeyEvent& evt)
                     {
                         wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
                         wxTheClipboard->Close();
-                        MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+                        MyFrame* frame = TryGetMainFrame();
                         frame->PostNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
                     }
                 }

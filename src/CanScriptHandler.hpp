@@ -6,6 +6,7 @@
 
 #include <map>
 #include <array>
+#include "CanEntryHandler.hpp"
 
 using CanScriptReturn = void;
 using OperandParams = std::vector<std::string>;

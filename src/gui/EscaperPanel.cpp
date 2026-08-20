@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "MainFrameAccess.hpp"
 
 wxBEGIN_EVENT_TABLE(EscaperPanel, wxPanel)
 wxEND_EVENT_TABLE()
@@ -77,7 +78,7 @@ EscaperPanel::EscaperPanel(wxFrame* parent)
 			{
 				wxTheClipboard->SetData(new wxTextDataObject(str));
 				wxTheClipboard->Close();
-				MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+				MyFrame* frame = TryGetMainFrame();
 				frame->PostNotification(SimpleNotification{SimpleNotificationKind::StringEscaped});
 			}
 		});
@@ -93,7 +94,7 @@ EscaperPanel::EscaperPanel(wxFrame* parent)
 			{
 				wxTheClipboard->SetData(new wxTextDataObject(str));
 				wxTheClipboard->Close();
-				MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+				MyFrame* frame = TryGetMainFrame();
 				frame->PostNotification(SimpleNotification{SimpleNotificationKind::StringEscaped});
 			}
 		});
@@ -109,7 +110,7 @@ EscaperPanel::EscaperPanel(wxFrame* parent)
 			{
 				wxTheClipboard->SetData(new wxTextDataObject(str));
 				wxTheClipboard->Close();
-				MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+				MyFrame* frame = TryGetMainFrame();
 				frame->PostNotification(SimpleNotification{SimpleNotificationKind::StringEscaped});
 			}
 		});

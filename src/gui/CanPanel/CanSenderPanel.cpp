@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "../MainFrameAccess.hpp"
 
 wxBEGIN_EVENT_TABLE(CanSenderPanel, wxPanel)
 EVT_SIZE(CanSenderPanel::OnSize)
@@ -1191,7 +1192,7 @@ void CanSenderPanel::LoadTxList()
     bool ret = can_handler->LoadTxList(p);
     RefreshTx();
 
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    MyFrame* frame = TryGetMainFrame();
     if(ret)
         frame->PostNotification(SimpleNotification{SimpleNotificationKind::TxListLoaded});
     else
@@ -1208,7 +1209,7 @@ void CanSenderPanel::SaveTxList()
     std::filesystem::path p = file_path_tx.ToStdString();
     can_handler->SaveTxList(p);
 
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    MyFrame* frame = TryGetMainFrame();
     frame->PostNotification(SimpleNotification{SimpleNotificationKind::TxListSaved});
 }
 
@@ -1224,7 +1225,7 @@ void CanSenderPanel::LoadRxList()
     bool ret = can_handler->LoadRxList(p);
     RefreshRx();
 
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    MyFrame* frame = TryGetMainFrame();
     if(ret)
         frame->PostNotification(SimpleNotification{SimpleNotificationKind::RxListLoaded});
     else
@@ -1241,7 +1242,7 @@ void CanSenderPanel::SaveRxList()
     std::filesystem::path p = file_path_rx.ToStdString();
     can_handler->SaveRxList(p);
 
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    MyFrame* frame = TryGetMainFrame();
     frame->PostNotification(SimpleNotification{SimpleNotificationKind::RxListSaved});
 }
 
@@ -1256,7 +1257,7 @@ void CanSenderPanel::LoadMapping()
     std::filesystem::path p = file_path_mapping.ToStdString();
     bool ret = can_handler->LoadMapping(p);
 
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    MyFrame* frame = TryGetMainFrame();
     frame->PostNotification(SimpleNotification{ret ? SimpleNotificationKind::FrameMappingLoaded
                                                     : SimpleNotificationKind::FrameMappingLoadError});
 }
@@ -1271,7 +1272,7 @@ void CanSenderPanel::SaveMapping()
     std::filesystem::path p = file_path_mapping.ToStdString();
     bool ret = can_handler->SaveMapping(p);
 
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    MyFrame* frame = TryGetMainFrame();
     frame->PostNotification(SimpleNotification{SimpleNotificationKind::FrameMappingSaved});
 }
 

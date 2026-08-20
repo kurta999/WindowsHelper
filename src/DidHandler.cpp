@@ -1,4 +1,7 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "DidHandler.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 
 constexpr const char* DID_LIST_FILENAME = "DidList.xml";
 
@@ -159,7 +162,7 @@ bool XmlDidLoader::Load(const std::filesystem::path& path, DidMap& m)
             uint16_t did = 0;
             try
             {
-                did = std::stoi(did_str, nullptr, 16);
+                did = static_cast<uint16_t>(std::stoi(did_str, nullptr, 16));
             }
             catch(const std::exception& e)
             {
@@ -264,7 +267,7 @@ bool XmlDidCacheLoader::Load(const std::filesystem::path& path, DidMap& m)
             uint16_t did = 0;
             try
             {
-                did = std::stoi(did_str, nullptr, 16);
+                did = static_cast<uint16_t>(std::stoi(did_str, nullptr, 16));
             }
             catch(const std::exception& e)
             {
@@ -284,7 +287,7 @@ bool XmlDidCacheLoader::Load(const std::filesystem::path& path, DidMap& m)
             std::string nrc_str = v.second.get_child("NRC").get_value<std::string>();
             try
             {
-                did_it->second->nrc = std::stoi(nrc_str, nullptr, 16);
+                did_it->second->nrc = static_cast<uint16_t>(std::stoi(nrc_str, nullptr, 16));
             }
             catch(const std::exception& e)
             {
@@ -368,7 +371,7 @@ bool DidHandler::SendUdsFrameAndWaitForResponse(std::vector<uint8_t> frame)
         m_ResponseAborted = false;
         m_Response.clear();
     }
-    m_can_handler->SendIsoTpFrame(m_can_handler->GetDefaultEcuId(), frame.data(), frame.size());
+    m_can_handler->SendIsoTpFrame(m_can_handler->GetDefaultEcuId(), frame.data(), static_cast<uint16_t>(frame.size()));
     LOG(LogLevel::Verbose, "DidHandler::SendUdsFrameAndWaitForResponse");
 
     bool ret = WaitForResponse();

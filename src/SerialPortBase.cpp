@@ -1,4 +1,7 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "SerialPortBase.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 
 constexpr auto SERIAL_EXCEPTION_DELAY = 1000ms;
 

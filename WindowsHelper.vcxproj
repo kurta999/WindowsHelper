@@ -513,6 +513,22 @@
     <ClInclude Include="src\interface\ISerialPort.hpp" />
     <ClInclude Include="src\interface\ITcpMessageExecutor.hpp" />
     <ClInclude Include="src\Logger.hpp" />
+    <ClInclude Include="src\HotkeyRegistry.hpp" />
+    <ClInclude Include="src\ModbusFrameLog.hpp" />
+    <ClInclude Include="src\ModbusTypeTraits.hpp" />
+    <ClInclude Include="src\ModbusWriteQueue.hpp" />
+    <ClInclude Include="src\SettingsReader.hpp" />
+    <ClInclude Include="src\pch_core.hpp" />
+    <ClInclude Include="src\interface\IBackupFileSystem.hpp" />
+    <ClInclude Include="src\interface\IClipboard.hpp" />
+    <ClInclude Include="src\interface\IHotkeyHandler.hpp" />
+    <ClInclude Include="src\interface\INotificationSink.hpp" />
+    <ClInclude Include="src\interface\ISettingsBinding.hpp" />
+    <ClInclude Include="src\gui\MainFrameAccess.hpp" />
+    <ClInclude Include="src\gui\ModbusDialogs.hpp" />
+    <ClInclude Include="src\gui\ModbusGraphView.hpp" />
+    <ClInclude Include="src\gui\WxClipboard.hpp" />
+    <ClInclude Include="src\platform\StandardBackupFileSystem.hpp" />
     <ClInclude Include="src\ModbusConditionalColors.hpp" />
     <ClInclude Include="src\ModbusCustomCommand.hpp" />
     <ClInclude Include="src\ModbusHandler.hpp" />
@@ -636,37 +652,81 @@
       <DisableSpecificWarnings Condition="'$(Configuration)|$(Platform)'=='Release|x64'">4244</DisableSpecificWarnings>
       <DisableSpecificWarnings Condition="'$(Configuration)|$(Platform)'=='Release_Bsec|x64'">4244</DisableSpecificWarnings>
     </ClCompile>
-    <ClCompile Include="src\Alarms.cpp" />
-    <ClCompile Include="src\AntiLock.cpp" />
-    <ClCompile Include="src\BsecHandler.cpp" />
-    <ClCompile Include="src\CanEntryHandler.cpp" />
-    <ClCompile Include="src\CanDeviceLawicel.cpp" />
-    <ClCompile Include="src\CanDeviceFactory.cpp" />
+    <ClCompile Include="src\Alarms.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\AntiLock.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\BsecHandler.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\CanEntryHandler.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\CanDeviceLawicel.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\CanDeviceFactory.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\automation\CommandTextResolver.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\CanScriptHandler.cpp" />
-    <ClCompile Include="src\CanSerialPort.cpp" />
-    <ClCompile Include="src\CanDeviceStm32.cpp" />
-    <ClCompile Include="src\CanXmlLoaders.cpp" />
-    <ClCompile Include="src\CmdExecutor.cpp" />
-    <ClCompile Include="src\CorsairHid.cpp" />
-    <ClCompile Include="src\CryptoPrice.cpp" />
-    <ClCompile Include="src\GraphGenerator.cpp" />
+    <ClCompile Include="src\CanScriptHandler.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\CanSerialPort.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\CanDeviceStm32.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\CanXmlLoaders.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\CmdExecutor.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\CorsairHid.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\CryptoPrice.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\GraphGenerator.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\gui\TimeTrackerPanel.cpp" />
-    <ClCompile Include="src\MeasurementRepository.cpp" />
-    <ClCompile Include="src\ScriptLauncher.cpp" />
+    <ClCompile Include="src\MeasurementRepository.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\ScriptLauncher.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\SensorDataParser.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\TimeTracker.cpp" />
     <ClCompile Include="src\WindowsHelper.cpp" />
-    <ClCompile Include="src\CustomMacro.cpp" />
-    <ClCompile Include="src\DatabaseImpl.cpp" />
-    <ClCompile Include="src\DatabaseLogic.cpp" />
-    <ClCompile Include="src\DidHandler.cpp" />
-    <ClCompile Include="src\BackupSettings.cpp" />
-    <ClCompile Include="src\DirectoryBackup.cpp" />
+    <ClCompile Include="src\CustomMacro.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\DatabaseImpl.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\DatabaseLogic.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\DidHandler.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\BackupSettings.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\DirectoryBackup.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\ExceptionHandler.cpp" />
     <ClCompile Include="src\gui\AlarmPanel.cpp" />
     <ClCompile Include="src\gui\CanPanel\BitEditorDialog.cpp" />
@@ -687,12 +747,35 @@
     <ClCompile Include="src\gui\SettingsDialog.cpp" />
     <ClCompile Include="src\gui\ModbusMasterPanel.cpp" />
     <ClCompile Include="src\gui\TrayIcon.cpp" />
-    <ClCompile Include="src\IdlePowerSaver.cpp" />
-    <ClCompile Include="src\ImageRecognition.cpp" />
-    <ClCompile Include="src\Logger.cpp" />
-    <ClCompile Include="src\ModbusHandler.cpp" />
-    <ClCompile Include="src\ModbusMasterSerialPort.cpp" />
-    <ClCompile Include="src\PathSeparator.cpp" />
+    <ClCompile Include="src\IdlePowerSaver.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\ImageRecognition.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\Logger.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\HotkeyRegistry.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\ModbusFrameLog.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\gui\MainFrameAccess.cpp" />
+    <ClCompile Include="src\gui\ModbusDialogs.cpp" />
+    <ClCompile Include="src\gui\ModbusGraphView.cpp" />
+    <ClCompile Include="src\gui\WxClipboard.cpp" />
+    <ClCompile Include="src\platform\StandardBackupFileSystem.cpp" />
+    <ClCompile Include="src\ModbusHandler.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\ModbusMasterSerialPort.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\PathSeparator.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
@@ -703,26 +786,48 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Static Release|Win32'">Create</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Create</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\PrintScreenSaver.cpp" />
-    <ClCompile Include="src\Sensors.cpp" />
-    <ClCompile Include="src\SerialPortBase.cpp" />
-    <ClCompile Include="src\SerialTcpBackend.cpp" />
-    <ClCompile Include="src\SerialPort.cpp" />
-    <ClCompile Include="src\Server.cpp" />
-    <ClCompile Include="src\Session.cpp" />
-    <ClCompile Include="src\Settings.cpp" />
+    <ClCompile Include="src\PrintScreenSaver.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\Sensors.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\SerialPortBase.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\SerialTcpBackend.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\SerialPort.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\Server.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\Session.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\Settings.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\SettingsIniDocument.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\StringToCEscaper.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\TcpMessageExecutor.cpp" />
+    <ClCompile Include="src\TcpMessageExecutor.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\TcpMessageParser.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\TerminalHotkey.cpp" />
-    <ClCompile Include="src\Utils.cpp" />
+    <ClCompile Include="src\TerminalHotkey.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\Utils.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\utils\AsyncSerial.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
@@ -733,8 +838,12 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release_Bsec|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Static Release|x64'">NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\WorkingDays.cpp" />
-    <ClCompile Include="src\WorkingDaysCalendar.cpp" />
+    <ClCompile Include="src\WorkingDays.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\WorkingDaysCalendar.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="WindowsHelper.rc" />

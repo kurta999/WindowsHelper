@@ -11,6 +11,7 @@
 #include "AlarmPanel.hpp"
 #include "TimeTrackerPanel.hpp"
 #include "AppNotification.hpp"
+#include "interface/INotificationSink.hpp"
 
 #include <wx/wx.h>
 #include <wx/spinctrl.h>
@@ -26,7 +27,7 @@
 
 class TrayIcon;
 
-class MyFrame : public wxFrame
+class MyFrame : public wxFrame, public INotificationSink
 {
 public:
 	MyFrame(const wxString& title);
@@ -44,7 +45,7 @@ public:
 	void SetCurrentPage(uint8_t page_id);
 
 	// Thread-safe entry point for application notifications.
-	void PostNotification(AppNotification notification);
+	void PostNotification(AppNotification notification) override;
 
 	MainPanel* main_panel = nullptr;
 	EscaperPanel* escape_panel = nullptr;

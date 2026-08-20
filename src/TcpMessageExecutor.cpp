@@ -1,4 +1,10 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "TcpMessageExecutor.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
+#include "Sensors.hpp"
+#include "Session.hpp"
+#include "Settings.hpp"
 
 namespace
 {

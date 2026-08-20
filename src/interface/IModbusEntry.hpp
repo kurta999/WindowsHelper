@@ -45,6 +45,8 @@ public:
 
 enum ModbusBitfieldType : uint8_t
 {
+    /* The declaration order is the row order of modbus_types::kTraits, which
+       indexes straight into this enum. */
     MBT_BOOL, MBT_UI8, MBT_I8, MBT_UI16, MBT_I16, MBT_UI32, MBT_I32, MBT_UI64, MBT_I64, MBT_FLOAT, MBT_DOUBLE, MBT_STRING, MBT_INVALID
 };
 
@@ -115,23 +117,58 @@ public:
 
 using ModbusMapping = std::map<uint8_t, std::unique_ptr<ModbusMap>>;
 
-class ModbusItem
+// !\brief How one Modbus row is displayed.
+//
+// These used to sit loose among the protocol fields of ModbusItem - offset,
+// type, byte order - so the value object describing a register also described a
+// grid cell. Naming the presentation half lets it be copied, compared and
+// edited on its own; ModbusMap already does the same through TextStyle.
+//
+// The colours stay optional: "no colour configured" is a different thing from
+// "configured black", and the grid renders the two differently.
+struct ModbusItemPresentation
+{
+    // !\brief Text color
+    std::optional<uint32_t> m_color;
+
+    // !\brief Text background color
+    std::optional<uint32_t> m_bg_color;
+
+    // !\brief Is text bold?
+    bool m_is_bold{ false };
+
+    // !\brief Text scale
+    float m_scale{ 1.0f };
+
+    // !\brief Font face
+    std::string m_font_face;
+
+    // !\brief Decimal places shown for a floating point register
+    uint8_t m_FloatPrecision = 3;
+
+    // !\brief Up to two value-dependent colour rules
+    std::array<ModbusConditionalColorRule, 2> m_ConditionalColors;
+
+    // !\brief Two-point linear scaling applied before display
+    ModbusValueScaling m_ValueScaling;
+};
+
+class ModbusItem : public ModbusItemPresentation
 {
 public:
     ModbusItem(const std::string& name, uint8_t fav_level, size_t offset, ModbusBitfieldType type, ModbusValueFormat value_format, const std::string& desc, 
         ModbusMapping& map, int64_t min_val, int64_t max_val, uint64_t value, std::optional<uint32_t> color_ = {}, std::optional<uint32_t> bg_color_ = {}, std::optional<bool> is_bold_ = false,
         std::optional<float> scale = {}, std::optional<std::string> font_face = {},
         ModbusRegisterByteOrder byte_order = ModbusRegisterByteOrder::Default) :
+        ModbusItemPresentation{ color_, bg_color_, is_bold_.value_or(false) },
         m_Name(name), m_FavLevel(fav_level), m_Type(type), m_Format(value_format), m_Offset(offset),
         m_Value(value), m_Mapping(std::move(map)), m_Desc(desc), m_Min(min_val), m_Max(max_val),
-        m_color(color_), m_bg_color(bg_color_), m_is_bold(is_bold_), m_NetworkByteOrder(byte_order)
+        m_NetworkByteOrder(byte_order)
     {
         if(scale.has_value())
             m_scale = *scale;
         if(font_face.has_value())
             m_font_face = *font_face;
-        if(is_bold_.has_value())
-            m_is_bold = *is_bold_;
     }
 
     ModbusItem(const std::string& name, uint8_t fav_level, size_t offset, ModbusBitfieldType type,
@@ -140,9 +177,10 @@ public:
         std::optional<bool> is_bold_ = false, std::optional<float> scale = {},
         std::optional<std::string> font_face = {},
         ModbusRegisterByteOrder byte_order = ModbusRegisterByteOrder::Default) :
+        ModbusItemPresentation{ color_, bg_color_, is_bold_.value_or(false) },
         m_Name(name), m_FavLevel(fav_level), m_Type(type), m_Format(value_format), m_Offset(offset),
-        m_Value(value), m_Desc(desc), m_Min(min_val), m_Max(max_val), m_color(color_),
-        m_bg_color(bg_color_), m_is_bold(is_bold_.value_or(false)), m_NetworkByteOrder(byte_order)
+        m_Value(value), m_Desc(desc), m_Min(min_val), m_Max(max_val),
+        m_NetworkByteOrder(byte_order)
     {
         if(scale)
             m_scale = *scale;
@@ -150,14 +188,8 @@ public:
             m_font_face = *font_face;
     }
 
-    static constexpr size_t GetTypeSize(ModbusBitfieldType type)
-    {
-        if(type == ModbusBitfieldType::MBT_UI32 || type == ModbusBitfieldType::MBT_I32 || type == ModbusBitfieldType::MBT_FLOAT)
-            return 2;
-        if(type == ModbusBitfieldType::MBT_UI64 || type == ModbusBitfieldType::MBT_I64 || type == ModbusBitfieldType::MBT_DOUBLE)
-            return 4;
-        return 1;
-    }
+    // Defined out of line in ModbusTypeTraits.hpp, which owns the table.
+    static size_t GetTypeSize(ModbusBitfieldType type);
 
     size_t GetSize() const
     {
@@ -179,7 +211,6 @@ public:
     uint64_t m_Value;
     float m_fValue = 0.0f;
     double m_dValue = 0.0;
-    uint8_t m_FloatPrecision = 3;
 
     ModbusMapping m_Mapping;
 
@@ -190,28 +221,11 @@ public:
     
     int64_t m_Max;
 
-    // !\brief Text color
-    std::optional<uint32_t> m_color;
-
-    // !\brief Text background color
-    std::optional<uint32_t> m_bg_color;
-
-    // !\brief Is text bold?
-    bool m_is_bold{ false };
-
-    // !\brief Text scale
-    float m_scale{ 1.0f };
-
-    // !\brief Font face
-    std::string m_font_face;
 
     int m_ManualAddress = -1;
 
     ModbusRegisterByteOrder m_NetworkByteOrder = ModbusRegisterByteOrder::Default;
 
-    std::array<ModbusConditionalColorRule, 2> m_ConditionalColors;
-
-    ModbusValueScaling m_ValueScaling;
 
     uint32_t branches = 0;
 
@@ -220,11 +234,8 @@ public:
 
 using ModbusItemType = std::vector<std::unique_ptr<ModbusItem>>;
 
-inline bool IsModbusScalingSupported(ModbusBitfieldType type)
-{
-    return type == ModbusBitfieldType::MBT_UI16 || type == ModbusBitfieldType::MBT_I16 ||
-        type == ModbusBitfieldType::MBT_UI32 || type == ModbusBitfieldType::MBT_I32;
-}
+// Defined in ModbusTypeTraits.hpp; declared here because ModbusItem uses it.
+bool IsModbusScalingSupported(ModbusBitfieldType type);
 
 inline bool IsModbusScalingActive(const ModbusItem& item)
 {
@@ -264,6 +275,20 @@ inline double GetModbusItemDisplayNumericValue(const ModbusItem& item)
     return slope * (raw_value - scaling.x1) + scaling.y1;
 }
 
+// !\brief A layout that holds more than one device, and can switch between them.
+//
+// Only the multi-device JSON format has this; the XML format does not, which is
+// why it is a separate role rather than three more methods on the loader.
+class IModbusDeviceCatalog
+{
+public:
+    virtual ~IModbusDeviceCatalog() = default;
+
+    [[nodiscard]] virtual std::vector<std::string> GetAvailableDevices(const std::filesystem::path& path) const = 0;
+    virtual bool SelectDevice(const std::string& device) = 0;
+    [[nodiscard]] virtual std::string GetSelectedDevice() const = 0;
+};
+
 class IModbusEntryLoader
 {
 public:
@@ -274,9 +299,17 @@ public:
     virtual bool Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
         ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) const = 0;
 
-    virtual std::vector<std::string> GetAvailableDevices(const std::filesystem::path&) const { return {}; }
-    virtual bool SelectDevice(const std::string&) { return false; }
-    virtual std::string GetSelectedDevice() const { return {}; }
+    // !\brief The device catalog behind this loader, when it has one.
+    //
+    // These three used to be methods on this interface with do-nothing
+    // defaults, so XmlModbusEntryLoader "implemented" them by returning empty
+    // results - it has no notion of devices at all. Asking for the capability
+    // instead lets a caller find out whether it exists.
+    [[nodiscard]] virtual IModbusDeviceCatalog* DeviceCatalog() { return nullptr; }
+    [[nodiscard]] const IModbusDeviceCatalog* DeviceCatalog() const
+    {
+        return const_cast<IModbusEntryLoader*>(this)->DeviceCatalog();
+    }
 };
 
 /* Single-switch type-dispatch for Modbus bitfield types, mirrors DispatchBitfieldType in CanModels.hpp.
@@ -301,15 +334,34 @@ void DispatchModbusBitfieldType(ModbusBitfieldType type, F&& fn)
     }
 }
 
-class IModbusHelper
+// !\brief Told when displayed register values have changed.
+//
+// This and IModbusLogView used to be one interface called IModbusHelper. The
+// polling handler only ever calls these two methods; AppendLog and
+// OnMaxEntriesReached belong to the communication-log view, and requiring both
+// halves from one implementer is what made "helper" the only name that fitted.
+class IModbusValueObserver
 {
 public:
     enum class Table : uint8_t { Coils, InputStatus, Holding, Input };
 
-    virtual ~IModbusHelper() = default;
+    virtual ~IModbusValueObserver() = default;
 
-    virtual void AppendLog(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint8_t fcode, uint8_t error, const std::vector<uint8_t>& data) = 0;
-    virtual void OnMaxEntriesReached() = 0;
+    // !\brief Redraw everything. The fallback when nothing finer is known.
     virtual void RefreshItems() = 0;
+
+    // !\brief Redraw only the rows of one table that actually changed.
     virtual void QueueValueChanges(Table, const std::vector<uint8_t>&) { RefreshItems(); }
+};
+
+// !\brief The communication-log view: recorded frames, and the moment the
+// recording buffer fills up.
+class IModbusLogView
+{
+public:
+    virtual ~IModbusLogView() = default;
+
+    virtual void AppendLog(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint8_t fcode,
+        uint8_t error, const std::vector<uint8_t>& data) = 0;
+    virtual void OnMaxEntriesReached() = 0;
 };

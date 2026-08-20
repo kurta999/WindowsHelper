@@ -9,13 +9,22 @@ testable libraries. The CMake build currently exposes these production targets:
 | `windowshelper_persistence` | SQLite-backed repositories and storage | Yes |
 | `windowshelper_automation` | Backup core, script launch policy, string/macro logic | Yes |
 | `windowshelper_platform` | Standard filesystem, process, and clock adapters | Yes |
+| `windowshelper_services` | Application services: settings, logging, macros, backup, CAN/Modbus/serial handlers, sensors | Yes |
 | `windowshelper_gui` | wxWidgets panels, dialogs, frames, and tray UI | No |
 
-The `WindowsHelper` executable is the composition root. It constructs the real
-platform adapters and injects them into application services. Older services
-that have not moved into a library yet remain in the executable target; new
-code should not add platform or wxWidgets dependencies to the four headless
-libraries.
+The `WindowsHelper` executable is the composition root, and now contains only
+that: `WindowsHelper.cpp` (wiring) and `ExceptionHandler.cpp` (the crash
+dialog). It constructs the real platform adapters, registers the settings
+bindings and the hotkey chain, and injects them into the application services.
+
+This used to be a convention rather than a fact: every source file began with
+`#include "pch.hpp"`, a single precompiled header that pulled in wxWidgets, all
+of boost and every GUI panel, so nothing prevented a service from calling
+`wxGetApp()`. The header is split in two - `pch_core.hpp` for the standard
+library, boost and platform headers, `pch.hpp` for the GUI half - and
+`tools/check_headless_boundary.py` runs as the `WindowsHelper.HeadlessBoundary`
+test, failing the build if a headless target reaches wxWidgets, `MyApp`,
+`MyFrame`, a `gui/` header or `pch.hpp`.
 
 ```mermaid
 flowchart TD
@@ -62,7 +71,22 @@ The small interfaces in `src/interface` are the stable dependency direction:
 - `ICanEventSink`, `IBackupEventSink`, and `IModbusEventSink` keep application
   behavior independent from wxWidgets notifications.
 - `ICanDeviceFactory` selects the CAN framing strategy. CAN devices return
-  decoded frames through a callback and never call the transport singleton.
+  decoded frames through a callback and never call the transport singleton, and
+  `ICanDevice::DecodeReceivedBytes` takes a `std::span` rather than the
+  transport's `std::mutex&`: buffering and locking belong to the transport.
+- `ISettingsBinding` is how a subsystem owns its block of `settings.ini`. Load
+  and save sit next to each other in the class that owns the values, so a new
+  key is one edit instead of three unchecked ones; `Settings` only walks the
+  bindings the composition root registered.
+- `IHotkeyHandler` plus `HotkeyRegistry` are the global hotkey chain. One list
+  answers both "which feature handles this press" and "which keys are already
+  reserved", so the two cannot drift apart.
+- `INotificationSink` is the route from a service to the user. `IClipboard`,
+  `IBackupFileSystem` and `TerminalHotkey`'s registrar are the other GUI-owned
+  capabilities services receive rather than reach for.
+- `IModbusValueObserver` and `IModbusLogView` were one `IModbusHelper`;
+  `IModbusDeviceCatalog` is the multi-device capability a loader may or may not
+  have, instead of three methods every loader had to pretend to implement.
 - `GraphGenerator` returns an owning `GraphData` value. It never mutates
   `Sensors` from its worker thread, so the sensor/database/graph dependency is
   one-way and cross-thread publication is explicit.
@@ -106,11 +130,18 @@ sequenceDiagram
 - New behavior belongs in a headless target first; the GUI remains an adapter.
 
 The remaining `CSingleton`/`wxGetApp()` calls are a legacy compatibility seam
-at the GUI and hardware edge, not the pattern for new business logic. Their
+at the GUI and hardware edge, not the pattern for new business logic.
+`wxGetApp()` no longer appears outside `src/gui`, `WindowsHelper.cpp` and
+`ExceptionHandler.cpp`, and the boundary check keeps it that way. Their
 lifecycle is centralized in `MyApp::OnExit()`; `TryGet()` must be used during
 teardown to prevent service resurrection. Cross-service cycles and worker-to-
 GUI singleton calls are prohibited. Touched GUI components should receive
 owned services from `MyApp`, as `CmdExecutorPanel` now does.
+
+GUI code reaches the main frame through `TryGetMainFrame()`, a checked
+`dynamic_cast`. The twenty-four inline `((MyFrame*)(wxGetApp().GetTopWindow()))`
+casts it replaced were undefined behaviour whenever the top window was a dialog
+or the frame was already gone.
 
 ## Architecture decisions
 
@@ -151,6 +182,15 @@ copies of their implementation.
 | Domain models stored `wxSize` and widget pointers | `LogicalSize`, `TextStyle`, and `DataEntryPresentation` are GUI-free; wx conversion happens in the panel adapter. |
 | Server and backup state was publicly mutable across threads | Both components now expose synchronized commands and value snapshots. |
 | POSIX `ICommandRunner::Start` blocked despite its contract | It now uses `posix_spawn` plus an asynchronous child reaper. |
+| One precompiled header made every service depend on wxWidgets | `pch_core.hpp` carries the GUI-free half; a boundary test fails the build on a violation. |
+| `Settings` held a 580-line load/save switchboard over 20 subsystems | Each subsystem implements `ISettingsBinding`; `Settings` walks the registered list. |
+| Feature hotkeys were an if-chain, listed a second time in `IsKeyReserved` | One `HotkeyRegistry` answers both questions. |
+| Macro actions reached the running application from inside `IKey::Execute` | They receive a `MacroContext`; the parser is one `{token, factory}` table. |
+| Four parallel pending-write vectors in `ModbusEntryHandler` | One `ModbusWriteQueue` of a closed `ModbusWrite` variant, drained in submission order. |
+| The recording buffer, its cap and its CSV export were loose members of the polling handler | `ModbusFrameLog` owns them and can be exercised without a serial port. |
+| The `MBT_*` type set was enumerated separately in seven places | One `modbus_types::kTraits` table. |
+| `ModbusItem` mixed protocol data with colours, fonts and scaling | `ModbusItemPresentation` names the presentation half. |
+| wxWidgets headers silently disabled MSVC conversion warnings project-wide | The headless targets see `/W4 /WX` for real; the narrowings it exposed are fixed. |
 | A command name branch modified execution inside `Command` | Command preparation is an injected, extensible resolver strategy. |
 | Measurement copies corrupted the integration sample count | `Measurement` is a regular value object whose aggregation uses the actual accumulated count. |
 

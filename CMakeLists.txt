@@ -138,6 +138,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
     windowshelper_configure_own_target(windowshelper_automation)
 
     add_library(windowshelper_platform STATIC
+        src/platform/StandardBackupFileSystem.cpp
         src/platform/StandardFileSystem.cpp
         src/platform/SystemClock.cpp
         src/platform/SystemCommandRunner.cpp
@@ -147,6 +148,78 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
         $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN;NOMINMAX>
     )
     windowshelper_configure_own_target(windowshelper_platform)
+
+    # Headless application services. These used to live in the WindowsHelper
+    # executable, which made the "composition root holds wiring, not business
+    # logic" rule unenforceable: everything reached wxWidgets through pch.hpp.
+    add_library(windowshelper_services STATIC
+        src/Alarms.cpp
+        src/AntiLock.cpp
+        src/BackupSettings.cpp
+        src/BsecHandler.cpp
+        src/CanDeviceFactory.cpp
+        src/CanDeviceLawicel.cpp
+        src/CanDeviceStm32.cpp
+        src/CanEntryHandler.cpp
+        src/CanScriptHandler.cpp
+        src/CanSerialPort.cpp
+        src/CanXmlLoaders.cpp
+        src/CmdExecutor.cpp
+        src/CorsairHid.cpp
+        src/CryptoPrice.cpp
+        src/CustomMacro.cpp
+        src/DatabaseImpl.cpp
+        src/DatabaseLogic.cpp
+        src/DidHandler.cpp
+        src/DirectoryBackup.cpp
+        src/GraphGenerator.cpp
+        src/HotkeyRegistry.cpp
+        src/IdlePowerSaver.cpp
+        src/ImageRecognition.cpp
+        src/Logger.cpp
+        src/MeasurementRepository.cpp
+        src/ModbusFrameLog.cpp
+        src/ModbusHandler.cpp
+        src/ModbusMasterSerialPort.cpp
+        src/PathSeparator.cpp
+        src/PrintScreenSaver.cpp
+        src/ScriptLauncher.cpp
+        src/Sensors.cpp
+        src/SerialPort.cpp
+        src/SerialPortBase.cpp
+        src/SerialTcpBackend.cpp
+        src/Server.cpp
+        src/Session.cpp
+        src/Settings.cpp
+        src/TcpMessageExecutor.cpp
+        src/TerminalHotkey.cpp
+        src/Utils.cpp
+        src/WorkingDays.cpp
+        src/WorkingDaysCalendar.cpp
+        src/utils/AsyncSerial.cpp
+    )
+    target_include_directories(windowshelper_services PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
+        "${CMAKE_CURRENT_SOURCE_DIR}/libs"
+    )
+    target_link_libraries(windowshelper_services PUBLIC
+        windowshelper_automation
+        windowshelper_protocols
+        Boost::headers
+        ${WINDOWSHELPER_SQLITE_TARGET}
+    )
+    target_precompile_headers(windowshelper_services PRIVATE src/pch_core.hpp)
+    target_compile_definitions(windowshelper_services PRIVATE
+        # UNICODE keeps the wide Win32 entry points selected. The application
+        # target inherits these from wxWidgets; a headless target has to say so.
+        $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
+    )
+    windowshelper_configure_own_target(windowshelper_services)
+    # Observer and device callbacks here have fixed signatures for the same
+    # reason the GUI ones do, so they carry the same narrow suppression set.
+    windowshelper_allow_legacy_gui_warnings(windowshelper_services)
+    add_library(WindowsHelper::Services ALIAS windowshelper_services)
 
     add_library(WindowsHelper::Protocols ALIAS windowshelper_protocols)
     add_library(WindowsHelper::Automation ALIAS windowshelper_automation)
@@ -175,12 +248,14 @@ if(BUILD_TESTING)
         tests/CommandTextResolverTests.cpp
         tests/CryptoPriceParserTests.cpp
         tests/DirectoryBackupTests.cpp
+        tests/HotkeyRegistryTests.cpp
         tests/ModbusEvolutionTests.cpp
         tests/ModbusClientTests.cpp
         tests/ObserverTests.cpp
         tests/PresentationModelTests.cpp
         tests/ScriptLaunchServiceTests.cpp
         tests/SingletonTests.cpp
+        src/HotkeyRegistry.cpp
         tests/IsoTpTests.cpp
         tests/MacroKeyFrameTests.cpp
         tests/MeasurementTests.cpp
@@ -208,6 +283,15 @@ if(BUILD_TESTING)
     )
     windowshelper_configure_own_target(WindowsHelperCoreTests)
     add_test(NAME WindowsHelper.Core COMMAND WindowsHelperCoreTests)
+
+    # The GUI-free rule is only real if it breaks the build. Everything in the
+    # headless targets used to include pch.hpp, which pulled wxWidgets and every
+    # panel in, so nothing stopped a service from calling wxGetApp().
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME WindowsHelper.HeadlessBoundary
+            COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_headless_boundary.py")
+    endif()
 
     if(WINDOWSHELPER_BUILD_EXTERNAL_TESTS)
         find_package(GTest CONFIG REQUIRED)
@@ -312,6 +396,10 @@ if(NOT TARGET lodepng)
     message(FATAL_ERROR "The lodepng package was found, but its 'lodepng' target is missing")
 endif()
 
+if(TARGET windowshelper_services)
+    target_link_libraries(windowshelper_services PUBLIC fmt::fmt lodepng Threads::Threads)
+endif()
+
 if(WINDOWSHELPER_USE_HIDAPI)
     # vcpkg (Windows) ships a hidapi CONFIG package; Linux distro packages
     # (e.g. Debian's libhidapi-dev) do not, so fall back to cmake/Findhidapi.cmake.
@@ -329,50 +417,8 @@ if(WINDOWSHELPER_USE_OPENCV)
 endif()
 
 set(WINDOWSHELPER_SOURCES
-    src/Alarms.cpp
-    src/AntiLock.cpp
-    src/BackupSettings.cpp
-    src/BsecHandler.cpp
-    src/CanDeviceFactory.cpp
-    src/CanDeviceLawicel.cpp
-    src/CanDeviceStm32.cpp
-    src/CanEntryHandler.cpp
-    src/CanScriptHandler.cpp
-    src/CanSerialPort.cpp
-    src/CanXmlLoaders.cpp
-    src/CmdExecutor.cpp
-    src/CorsairHid.cpp
-    src/CryptoPrice.cpp
-    src/CustomMacro.cpp
-    src/DatabaseImpl.cpp
-    src/DatabaseLogic.cpp
-    src/DidHandler.cpp
-    src/DirectoryBackup.cpp
     src/ExceptionHandler.cpp
-    src/GraphGenerator.cpp
-    src/IdlePowerSaver.cpp
-    src/ImageRecognition.cpp
-    src/Logger.cpp
-    src/MeasurementRepository.cpp
-    src/ModbusHandler.cpp
-    src/ModbusMasterSerialPort.cpp
-    src/PathSeparator.cpp
-    src/PrintScreenSaver.cpp
-    src/ScriptLauncher.cpp
-    src/Sensors.cpp
-    src/SerialPort.cpp
-    src/SerialPortBase.cpp
-    src/SerialTcpBackend.cpp
-    src/Server.cpp
-    src/Session.cpp
-    src/Settings.cpp
-    src/TcpMessageExecutor.cpp
-    src/TerminalHotkey.cpp
-    src/Utils.cpp
     src/WindowsHelper.cpp
-    src/WorkingDaysCalendar.cpp
-    src/WorkingDays.cpp
-    src/utils/AsyncSerial.cpp
 )
 
 set(WINDOWSHELPER_GUI_SOURCES
@@ -391,11 +437,15 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/FilePanel.cpp
     src/gui/LogPanel.cpp
     src/gui/MainFrame.cpp
+    src/gui/MainFrameAccess.cpp
     src/gui/MainPanel.cpp
+    src/gui/ModbusDialogs.cpp
+    src/gui/ModbusGraphView.cpp
     src/gui/ModbusMasterPanel.cpp
     src/gui/SettingsDialog.cpp
     src/gui/TimeTrackerPanel.cpp
     src/gui/TrayIcon.cpp
+    src/gui/WxClipboard.cpp
 )
 
 if(WIN32)
@@ -490,9 +540,13 @@ set(WINDOWSHELPER_APP_LIBRARIES
     ${CMAKE_DL_LIBS}
 )
 
-target_link_libraries(windowshelper_gui PRIVATE ${WINDOWSHELPER_APP_LIBRARIES})
+# WindowsHelper::Services holds the headless application services. The two
+# application test targets deliberately link headless stand-ins for a few of
+# them instead, which is why it is attached to the production targets only.
+target_link_libraries(windowshelper_gui PRIVATE WindowsHelper::Services ${WINDOWSHELPER_APP_LIBRARIES})
 target_link_libraries(WindowsHelper PRIVATE
     WindowsHelper::Gui
+    WindowsHelper::Services
     ${WINDOWSHELPER_APP_LIBRARIES}
 )
 
@@ -617,6 +671,7 @@ if(BUILD_TESTING)
         src/CanScriptHandler.cpp
         src/CanXmlLoaders.cpp
         src/DidHandler.cpp
+        src/ModbusFrameLog.cpp
         src/ModbusHandler.cpp
         src/ModbusMasterSerialPort.cpp
         src/SerialPortBase.cpp
@@ -624,6 +679,8 @@ if(BUILD_TESTING)
         src/Server.cpp
         src/Session.cpp
         src/TcpMessageExecutor.cpp
+        src/Settings.cpp
+        src/SettingsSchema.cpp
         src/Utils.cpp
         src/utils/AsyncSerial.cpp
     )
@@ -648,6 +705,7 @@ if(BUILD_TESTING)
         tests/app/CryptoPriceTests.cpp
         tests/app/DirectoryBackupWrapperTests.cpp
         tests/app/MeasurementPersistenceTests.cpp
+        tests/app/SettingsBindingTests.cpp
         tests/app/SettingsPagesTests.cpp
         tests/app/UtilsHexTests.cpp
         tests/app/XmlLoaderTests.cpp
@@ -662,6 +720,8 @@ if(BUILD_TESTING)
         src/DirectoryBackup.cpp
         src/GraphGenerator.cpp
         src/MeasurementRepository.cpp
+        src/Settings.cpp
+        src/SettingsSchema.cpp
         src/Utils.cpp
     )
     windowshelper_configure_app_test(WindowsHelperAppTests)

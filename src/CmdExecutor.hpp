@@ -145,7 +145,7 @@ public:
     CommandPageNames& GetPageNames() override;
     CommandPageIcons& GetPageIcons() override;
 
-    void ExecuteByName(const std::string& page_name, const std::string& cmd_name);
+    void ExecuteByName(const std::string& page_name, const std::string& cmd_name) override;
     void Execute(Command& command);
 
     static void WriteDefaultCommandsFile();

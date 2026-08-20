@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "MainFrameAccess.hpp"
 
 wxBEGIN_EVENT_TABLE(DidPanel, wxPanel)
 EVT_SIZE(DidPanel::OnSize)
@@ -196,7 +197,7 @@ DidPanel::DidPanel(wxFrame* parent)
 #ifdef _WIN32
                 GetCurrentDirectoryA(sizeof(work_dir) - 1, work_dir);
 #endif
-                MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+                MyFrame* frame = TryGetMainFrame();
                 frame->PostNotification(FileSavedNotification{SavedFileKind::DidCache, dif,
                     std::string(work_dir) + "\\" + DID_CACHE_FILENAME});
             }
@@ -308,7 +309,7 @@ void DidPanel::WriteDid(uint16_t did, uint8_t* data_to_write, uint16_t size)
     did_handler->WriteDid(did, data_to_write, size);
     did_handler->NotifyDidUpdate();
 
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    MyFrame* frame = TryGetMainFrame();
     frame->PostNotification(SimpleNotification{SimpleNotificationKind::DidUpdated});
 
 }

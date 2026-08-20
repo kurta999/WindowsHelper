@@ -4,17 +4,23 @@
 
 #include <stdarg.h>
 
-#include <wx/wx.h>
-#include "gui/MainFrame.hpp"
-#include "WindowsHelper.hpp"
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstring>
 #include <ctime>
 #include <format>
 #include <fstream>
 #include <filesystem>
+#include <mutex>
 #include <source_location>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
-#include "ILogHelper.hpp"
+#include "interface/ILogHelper.hpp"
 
 #ifndef _WIN32
 #include <fmt/format.h>
@@ -23,7 +29,23 @@
 
 template<class> inline constexpr bool always_false_v = false;
 
-DECLARE_APP(MyApp);
+// !rief Narrow a log line for the byte-oriented sinks (log file, log panel).
+// Log text is ASCII in practice; this makes the conversion explicit rather than
+// relying on an implicit wchar_t -> char truncation.
+template<class StringT>
+[[nodiscard]] inline std::string NarrowLogText(const StringT& in)
+{
+    if constexpr(std::is_same_v<StringT, std::string>)
+        return in;
+    else
+    {
+        std::string out;
+        out.reserve(in.size());
+        for(const auto ch : in)
+            out.push_back(static_cast<char>(ch));
+        return out;
+    }
+}
 
 #ifdef _WIN32
 #define DBG(str, ...) \
@@ -68,14 +90,14 @@ enum LogLevel
 class LogEntry
 {
 public:
-    LogEntry(wxString file_, wxString message_) :
-        file(file_), message(message_)
+    LogEntry(std::string file_, std::string message_) :
+        file(std::move(file_)), message(std::move(message_))
     {
 
-    }    
+    }
 
-    wxString file;
-    wxString message;
+    std::string file;
+    std::string message;
 };
 
 #define LOG_GUI_FORMAT "{:%Y.%m.%d %H:%M:%S} [{}] {}"
@@ -203,7 +225,7 @@ public:
 
         const char* file_name_only = nullptr;
         const char* filename = location.file_name();  /* get filename from file path - __FILE__ macro gives abosulte path for filename */
-        for(int i = strlen_helper(location.file_name()); i > 0; i--)
+        for(std::size_t i = strlen_helper(location.file_name()); i > 0; i--)
         {
             if(filename[i] == HelperTraits<string_type>::slash || filename[i] == HelperTraits<string_type>::backslash)
             {
@@ -223,7 +245,7 @@ public:
                 std::wstring wfilename_only = std::wstring(str_filename.begin(), str_filename.end());
                 std::wstring wfunction_name = std::wstring(str_function.begin(), str_function.end());
                 std::wstring out_log = std::format(HelperTraits<string_type>::log_str, now_truncated_to_ms, HelperTraits<string_type>::serverities[lvl], wfilename_only, location.line(), wfunction_name, formatted_msg);
-                fLog << std::string(out_log.begin(), out_log.end());
+                fLog << NarrowLogText(out_log);
             }
             else
             {
@@ -233,7 +255,10 @@ public:
             fLog.flush();  /* File operation is handled directly here (at least for now - no time for fully async logger), it's not an expensive operation on modern SSDs */
         }
 
-        preinit_entries.push_back({ wxString(file_name_only), wxString(str) });
+        /* The whole path is the fallback: the search above finds no separator for
+           a bare file name, and it leaves file_name_only null. */
+        const char* short_name = file_name_only ? file_name_only : filename;
+        preinit_entries.push_back({ std::string(short_name), NarrowLogText(str) });
     }
 
     template<typename... Args>
@@ -297,7 +322,7 @@ private:
     std::mutex m_helperMutex;
 
     // !\brief Log filters
-    std::vector<wxString> m_LogFilters;
+    std::vector<std::string> m_LogFilters;
 
     // !\brief Logger's mutex
     std::mutex m_mutex;

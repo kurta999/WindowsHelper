@@ -1,4 +1,7 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "ImageRecognition.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 
 namespace ImageRecognition
 {

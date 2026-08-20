@@ -2,6 +2,7 @@
 
 #include "utils/CSingleton.hpp"
 #include "interface/IBackupEventSink.hpp"
+#include "interface/IBackupFileSystem.hpp"
 #include <deque>
 #include <functional>
 #include <future>
@@ -10,6 +11,9 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "interface/ISettingsBinding.hpp"
+#include <iosfwd>
+#include <string_view>
 
 class BackupEntry
 {
@@ -18,7 +22,8 @@ public:
         bool compress, bool calculate_hash_, size_t hash_buf_size_);
 
     // !\brief Is constructed backup entry valid?
-    bool IsValid() const;
+    // !\param fs [in] The filesystem the source path is checked against.
+    bool IsValid(const IBackupFileSystem& fs) const;
 
     // !\brief The largest limit an entry may carry.
     // Rotation walks the destination once per backup, so an absurd limit is a
@@ -53,11 +58,16 @@ public:
     size_t hash_buf_size;
 };
 
-class DirectoryBackup : public CSingleton < DirectoryBackup >
+class DirectoryBackup : public CSingleton < DirectoryBackup >, public ISettingsBinding
 {
     friend class CSingleton < DirectoryBackup >;
 
 public:
+    // ISettingsBinding - this subsystem owns its own block of settings.ini.
+    [[nodiscard]] std::string_view SettingsSection() const override { return "BackupSettings"; }
+    void LoadSettings(SettingsReader& reader) override;
+    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+
     DirectoryBackup() = default;
     // Cancels and joins a running backup before the state it works on is gone.
     ~DirectoryBackup() override;
@@ -66,6 +76,11 @@ public:
     void Init();
 
     void SetEventSink(IBackupEventSink* event_sink) noexcept { m_EventSink.store(event_sink, std::memory_order_release); }
+
+    // !\brief The filesystem this works on. Defaults to the real one; a test
+    // supplies its own to drive the paths that used to need a real disk.
+    void SetFileSystem(IBackupFileSystem& file_system) noexcept { m_FileSystem = &file_system; }
+    [[nodiscard]] IBackupFileSystem& FileSystem() const noexcept;
 
     // !\brief Construct backup entry from string
     void LoadEntry(const std::string& from, const std::string& to, const std::string& ignore, int max_backups, bool compress_, bool calculate_hash, size_t buffer_size);
@@ -128,6 +143,7 @@ private:
     // !\brief The configured compressor, or the built-in 7z one.
     [[nodiscard]] Compressor GetCompressor();
 
+    IBackupFileSystem* m_FileSystem = nullptr;
     mutable std::mutex m_StateMutex;
     std::vector<BackupEntry> m_Backups;
     std::string m_BackupTimeFormat = "_%Y_%m_%d %H_%M_%S";

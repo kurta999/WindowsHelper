@@ -1,6 +1,30 @@
-#include "pch.hpp"
+#include "Logger.hpp"
+
+#include <boost/algorithm/string.hpp>
+
+#include <array>
+#include <cassert>
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <utility>
 
 constexpr const char* LOG_FILENAME = "./logfile.txt";
+
+namespace
+{
+/* One table for both directions. Two independent if-chains used to encode the
+   same mapping, so a level could be parsed and then printed as something else. */
+constexpr std::array<std::pair<LogLevel, std::string_view>, 7> kLogLevelNames{{
+    {LogLevel::Debug, "Debug"},
+    {LogLevel::Verbose, "Verbose"},
+    {LogLevel::Normal, "Normal"},
+    {LogLevel::Notification, "Notification"},
+    {LogLevel::Warning, "Warning"},
+    {LogLevel::Error, "Error"},
+    {LogLevel::Critical, "Critical"},
+}};
+}
 
 Logger::Logger()
 {
@@ -105,18 +129,19 @@ bool Logger::SearchInLogFile(std::string_view filter, std::string_view log_level
 
 void Logger::AppendPreinitedEntries()
 {
-	MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+	/* A registered helper is what "the log view exists" means here. Looking the
+	   frame up as well only re-asked the same question through the GUI. */
 	std::scoped_lock helper_lock(m_helperMutex);
-	if(frame && frame->log_panel && m_helper)
+	if(!m_helper)
+		return;
+
+	std::unique_lock lock(m_mutex);
+	for(auto& i : preinit_entries)
 	{
-		std::unique_lock lock(m_mutex);
-		for(auto& i : preinit_entries)
-		{
-			if(!i.message.empty())
-				m_helper->AppendLog(i.file.ToStdString(), i.message.ToStdString(), true);
-		}
-		preinit_entries.clear();
+		if(!i.message.empty())
+			m_helper->AppendLog(i.file, i.message, true);
 	}
+	preinit_entries.clear();
 }
 
 void Logger::Tick()
@@ -126,45 +151,22 @@ void Logger::Tick()
 
 LogLevel Logger::StringToLogLevel(const std::string& level)
 {
-	LogLevel ret = LogLevel::Verbose;
-	if(boost::algorithm::icontains(level, "Debug"))
-		ret = LogLevel::Debug;
-	else if(boost::algorithm::icontains(level, "Verbose"))
-		ret = LogLevel::Verbose;
-	else if(boost::algorithm::icontains(level, "Normal"))
-		ret = LogLevel::Normal;
-	else if(boost::algorithm::icontains(level, "Notification"))
-		ret = LogLevel::Notification;
-	else if(boost::algorithm::icontains(level, "Warning"))
-		ret = LogLevel::Warning;
-	else if(boost::algorithm::icontains(level, "Error"))
-		ret = LogLevel::Error;
-	else if(boost::algorithm::icontains(level, "Critical"))
-		ret = LogLevel::Critical;
-	else
-		LOG(LogLevel::Error, "Invalid log level: {}", level);
-	return ret;
+	for(const auto& [value, name] : kLogLevelNames)
+	{
+		if(boost::algorithm::icontains(level, name))
+			return value;
+	}
+	LOG(LogLevel::Error, "Invalid log level: {}", level);
+	return LogLevel::Verbose;
 }
 
 std::string Logger::LogLevelToString(LogLevel level)
 {
-	std::string ret = "Verbose";
-	if(level == LogLevel::Debug)
-		ret = "Debug";
-	else if(level == LogLevel::Verbose)
-		ret = "Verbose";
-	else if(level == LogLevel::Normal)
-		ret = "Normal";
-	else if(level == LogLevel::Notification)
-		ret = "Notification";
-	else if(level == LogLevel::Warning)
-		ret = "Warning";
-	else if(level == LogLevel::Error)
-		ret = "Error";
-	else if(level == LogLevel::Critical)
-		ret = "Critical";
-	else
-		LOG(LogLevel::Error, "Invalid log level: {}", static_cast<int>(level));
-	return ret;
-
+	for(const auto& [value, name] : kLogLevelNames)
+	{
+		if(value == level)
+			return std::string(name);
+	}
+	LOG(LogLevel::Error, "Invalid log level: {}", static_cast<int>(level));
+	return "Verbose";
 }

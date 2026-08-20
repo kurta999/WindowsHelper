@@ -1,5 +1,12 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "DirectoryBackup.hpp"
 #include "DirectoryBackupCore.hpp"
+#include "Logger.hpp"
+#include "platform/StandardBackupFileSystem.hpp"
+#include "Utils.hpp"
+#include "SettingsReader.hpp"
+#include <ostream>
+#include "BackupSettings.hpp"
 
 int BackupEntry::ClampMaxBackups(long long configured)
 {
@@ -13,19 +20,27 @@ BackupEntry::BackupEntry(std::filesystem::path&& from_, std::vector<std::filesys
 	from(std::move(from_)), to(std::move(to_)), ignore_list(std::move(ignore_list_)), max_backups(ClampMaxBackups(max_backups_)),
 	calculate_hash(calculate_hash_), m_Compress(compress_), hash_buf_size(hash_buf_size_)
 {
-	if(!IsValid())
+	if(!IsValid(DirectoryBackup::Get()->FileSystem()))
 		return;
 }
 
-bool BackupEntry::IsValid() const
+IBackupFileSystem& DirectoryBackup::FileSystem() const noexcept
 {
-	if(!std::filesystem::exists(from))
+	/* The real filesystem is the default so nothing has to be wired up for the
+	   application to work; a test replaces it. */
+	static StandardBackupFileSystem standard;
+	return m_FileSystem ? *m_FileSystem : standard;
+}
+
+bool BackupEntry::IsValid(const IBackupFileSystem& fs) const
+{
+	if(!fs.Exists(from))
 	{
 		LOG(LogLevel::Error, "Backup source directory \"{}\" doesn't exists!", from.generic_string());
 		return false;
 	}
 
-	if(std::filesystem::is_regular_file(from))
+	if(fs.IsRegularFile(from))
 	{
 		LOG(LogLevel::Error, "Backup source directory \"{}\" is a regular file, it should be directory!", from.generic_string());
 		return false;
@@ -213,7 +228,7 @@ void DirectoryBackup::DoBackup(const BackupEntry& backup)
 {
 	const auto started_at = std::chrono::steady_clock::now();
 
-	if(!backup.IsValid())
+	if(!backup.IsValid(FileSystem()))
 		return;
 	if(auto* event_sink = m_EventSink.load(std::memory_order_acquire))
 		event_sink->OnBackupStarted();
@@ -354,11 +369,10 @@ void DirectoryBackup::BackupRotation(const BackupEntry& backup)
 
 	for(auto& t : backup.to)
 	{
-		if(!std::filesystem::exists(t))  /* not needed to go file checking when even the directory doesns't exists */
+		if(!FileSystem().Exists(t))  /* not needed to go file checking when even the directory doesns't exists */
 		{
 			std::error_code ec;
-			std::filesystem::create_directory(t, ec);
-			if(ec)
+			if(!FileSystem().CreateDirectories(t, ec))
 			{
 				LOG(LogLevel::Error, "Error with create_directory ({}): {}", t.generic_string(), ec.message());
 			}
@@ -398,4 +412,60 @@ bool DirectoryBackup::CompressBackup(const std::filesystem::path& dst)
 		ret = false;
 	}
 	return ret;
+}
+
+void DirectoryBackup::LoadSettings(SettingsReader& reader)
+{
+    SetBackupTimeFormat(reader.Required("BackupSettings", "BackupFileFormat"));
+
+    Clear();
+    for(std::size_t counter = 1; reader.CountSection("Backup_" + std::to_string(counter)) == 1; ++counter)
+    {
+        const std::string section = "Backup_" + std::to_string(counter);
+        backup_settings::RawEntry raw;
+        raw.from = reader.Required(section, "From");
+        raw.to = reader.Required(section, "To");
+        raw.ignore = reader.Required(section, "Ignore");
+        raw.max_backups = reader.Required(section, "MaxBackups");
+        raw.compress = reader.Required(section, "Compress");
+        raw.calculate_hash = reader.Required(section, "CalculateHash");
+        raw.buffer_size = reader.Required(section, "BufferSize");
+        reader.TrackSection(section);
+        backup_settings::AddEntry(*this, raw);
+    }
+}
+
+void DirectoryBackup::SaveSettings(std::ostream& out, bool write_defaults) const
+{
+    out << "[BackupSettings]\n";
+    out << "BackupFileFormat = " << GetBackupTimeFormat() << "\n";
+
+    if(write_defaults)
+    {
+        out << "\n[Backup_1]\n";
+        out << "From = C:\\Users\\Ati\\Desktop\\folder_from_backup\n";
+        out << "To = C:\\Users\\Ati\\Desktop\\folder_where_to_backup|F:\\Backup\\folder_where_to_backup\n";
+        out << "Ignore = git/COMMIT_EDITMSG|.git|.vs|Debug|Release|Screenshots|x64|Graphs/Line Chart|Graphs/Temperature.html|Graphs/Humidity.html|Graphs/CO2.html|Graphs/Lux.html|Graphs/VOC.html|Graphs/CCT.html|Graphs/PM10.html|Graphs/PM25.html\n";
+        out << "MaxBackups = 5\n";
+        out << "Compress = 0\n";
+        out << "CalculateHash = 1\n";
+        out << "BufferSize = 2\n";
+    }
+    else
+    {
+        int cnt = 1;
+        for(const auto& entry : GetEntries())
+        {
+            const auto raw = backup_settings::Format(entry);
+            out << std::format("\n[Backup_{}]\n", cnt++);
+            out << "From = " << raw.from << '\n';
+            out << "To = " << raw.to << '\n';
+            out << "Ignore = " << raw.ignore << '\n';
+            out << "MaxBackups = " << raw.max_backups << '\n';
+            out << "Compress = " << raw.compress << '\n';
+            out << "CalculateHash = " << raw.calculate_hash << '\n';
+            out << "BufferSize = " << raw.buffer_size << " # Buffer size for file operations - determines how much data is read once, Unit: Megabytes" << '\n';
+        }
+    }
+    out << "\n";
 }

@@ -1,6 +1,11 @@
 #pragma once
 
 #include "utils/CSingleton.hpp"
+#include "interface/ISettingsBinding.hpp"
+#include <iosfwd>
+#include <string_view>
+#include "interface/IHotkeyHandler.hpp"
+#include "interface/INotificationSink.hpp"
 
 enum
 {
@@ -10,11 +15,25 @@ enum
     e_ANTILOCK_ALL = e_ANTILOCK_SCROLL | e_ANTILOCK_NUM | e_ANTILOCK_MOUSE
 };
 
-class AntiLock : public CSingleton < AntiLock >
+class AntiLock : public CSingleton < AntiLock >, public ISettingsBinding, public IHotkeyHandler
 {
     friend class CSingleton < AntiLock >;
 
 public:
+    // IHotkeyHandler - this feature owns one global key.
+    [[nodiscard]] std::string HotkeyBinding() const override { return toggle_key; }
+    [[nodiscard]] std::string_view HotkeyOwner() const override { return "AntiLock"; }
+    void OnHotkeyPressed() override;
+
+    // !\brief Where the "AntiLock is now on/off" message goes.
+    void SetNotificationSink(INotificationSink* sink) noexcept { m_Sink = sink; }
+    [[nodiscard]] bool IsHotkeyEnabled() const override { return is_enabled; }
+
+    // ISettingsBinding - this subsystem owns its own block of settings.ini.
+    [[nodiscard]] std::string_view SettingsSection() const override { return "AntiLock"; }
+    void LoadSettings(SettingsReader& reader) override;
+    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+
     AntiLock() = default;
     ~AntiLock() = default;
 
@@ -27,7 +46,7 @@ public:
 
 	void LoadModes(const std::string& input);
 
-	std::string SaveModes();
+	std::string SaveModes() const;
 
 	// !\brief Toggle antilock
     void Toggle();
@@ -61,6 +80,8 @@ public:
     // !\brief Excluded window list
     std::vector<std::string> exclusions;
 private:
+    INotificationSink* m_Sink = nullptr;
+
     // !\brief Check if current session active (user is logged in)
     // \return Is session active?
     bool IsSessionActive() const;

@@ -1,4 +1,7 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "CanXmlLoaders.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 
 bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std::unique_ptr<CanTxEntry>>& e)
 {
@@ -243,7 +246,7 @@ bool XmlCanMappingLoader::Load(const std::filesystem::path& path, CanMapping& ma
 
                 int64_t min_val = type_min;
                 int64_t max_val = type_max;
-                uint32_t color    = wxBLACK->GetRGB();
+                uint32_t color    = DEFAULT_TXTCTRL_FOREGROUND;
                 uint32_t bg_color = DEFAULT_TXTCTRL_BACKGROUND;
                 bool     is_bold  = false;
                 float    scale    = 1.0f;
@@ -318,7 +321,7 @@ bool XmlCanMappingLoader::Save(const std::filesystem::path& path, CanMapping& ma
             child.put("<xmlattr>.min",    m->m_MinVal);
             child.put("<xmlattr>.max",    m->m_MaxVal);
 
-            if(m->m_color != wxBLACK->GetRGB())
+            if(m->m_color != DEFAULT_TXTCTRL_FOREGROUND)
                 child.put("<xmlattr>.color",    utils::ColorIntToString(m->m_color));
             if(m->m_bg_color != DEFAULT_TXTCTRL_BACKGROUND)
                 child.put("<xmlattr>.bg_color", utils::ColorIntToString(m->m_bg_color));

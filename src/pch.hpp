@@ -1,78 +1,10 @@
 #pragma once
 
-#include <boost/asio.hpp>
+// The application precompiled header: the headless core plus wxWidgets, the GUI
+// panels and the application services. Only GUI-target translation units may
+// use it; headless code includes "pch_core.hpp" and its own dependencies.
 
-#ifdef _WIN32
-#include <urlmon.h>
-#endif
-
-
-#include "gui/CanPanel/BitEditorDialog.hpp"
-#include "gui/CanPanel/CanLogPanel.hpp"
-#include "gui/CanPanel/CanPanel.hpp"
-#include "gui/CanPanel/CanScriptPanel.hpp"
-#include "gui/CanPanel/CanSenderPanel.hpp"
-#include "gui/CanPanel/CanUdsRawDialog.hpp"
-
-#include "gui/ConfigurationBackup.hpp"
-#include "gui/DebugPanel.hpp"
-#include "gui/gui_id.hpp"
-#include "gui/EscaperPanel.hpp"
-#include "gui/LogPanel.hpp"
-#include "gui/FilePanel.hpp"
-#include "gui/TrayIcon.hpp"
-#include "gui/MainPanel.hpp"
-#include "gui/MainFrame.hpp"
-#include "gui/SettingsDialog.hpp"
-#include "gui/ModbusMasterPanel.hpp"
-#include "gui/CmdExecutorPanel.hpp"
-#include "gui/DidPanel.hpp"
-#include "gui/AlarmPanel.hpp"
-#include "gui/TimeTrackerPanel.hpp"
-
-#include "Logger.hpp"
-#include "CustomMacro.hpp"
-#include "DatabaseImpl.hpp"
-#include "MeasurementRepository.hpp"
-#include "GraphGenerator.hpp"
-#include "DatabaseLogic.hpp"
-#include "SensorDataParser.hpp"
-#include "Settings.hpp"
-#include "Server.hpp"
-#include "Sensors.hpp"
-#include "DirectoryBackup.hpp"
-#include "PrintScreenSaver.hpp"
-#include "PathSeparator.hpp"
-#include "Session.hpp"
-#include "SerialTcpBackend.hpp"
-#include "AntiLock.hpp"
-#include "IdlePowerSaver.hpp"
-#include "TerminalHotkey.hpp"
-#include "SerialPortBase.hpp"
-#include "SerialPort.hpp"
-#include "CanSerialPort.hpp"
-#include "CanDeviceStm32.hpp"
-#include "CanDeviceLawicel.hpp"
-#include "ModbusMasterSerialPort.hpp"
-#include "ModbusHandler.hpp"
-#include "CryptoPrice.hpp"
-#include "CanModels.hpp"
-#include "CanXmlLoaders.hpp"
-#include "CanEntryHandler.hpp"
-#include "DidHandler.hpp"
-#include "CanScriptHandler.hpp"
-#include "CorsairHid.hpp"
-#include "StringToCEscaper.hpp"
-#include "TcpMessageExecutor.hpp"
-#include "CmdExecutor.hpp"
-#include "ExceptionHandler.hpp"
-#include "BsecHandler.hpp"
-#include "ImageRecognition.hpp"
-#include "Alarms.hpp"
-#include "WorkingDays.hpp"
-#include "TimeTracker.hpp"
-#include "ScriptLauncher.hpp"
-#include "Utils.hpp"
+#include "pch_core.hpp"
 
 #include <wx/aui/aui.h>
 #include <wx/statline.h>
@@ -117,93 +49,72 @@
 #include <wx/artprov.h>
 #include <wx/tipwin.h>
 
-#include <boost/algorithm/string.hpp>
-#include <boost/archive/iterators/binary_from_base64.hpp>
-#include <boost/archive/iterators/base64_from_binary.hpp>
-#include <boost/archive/iterators/transform_width.hpp>
-#include <boost/algorithm/string_regex.hpp>
-#include <boost/algorithm/hex.hpp>
-#include <boost/crc.hpp>
-#include <boost/lexical_cast.hpp>
-#include <boost/property_tree/ptree.hpp>
-#include <boost/property_tree/xml_parser.hpp>
-#include <boost/property_tree/ini_parser.hpp>
-#include <boost/program_options.hpp>
-#include <boost/tokenizer.hpp>
-#include <boost/foreach.hpp>
-#include <boost/optional.hpp>
-#include <boost/range/adaptor/reversed.hpp>
-#include <boost/endian.hpp>
-#include <boost/circular_buffer.hpp>
-#include <boost/multiprecision/cpp_int.hpp>
-#include <boost/date_time/gregorian/gregorian.hpp>
+#include "gui/CanPanel/BitEditorDialog.hpp"
+#include "gui/CanPanel/CanLogPanel.hpp"
+#include "gui/CanPanel/CanPanel.hpp"
+#include "gui/CanPanel/CanScriptPanel.hpp"
+#include "gui/CanPanel/CanSenderPanel.hpp"
+#include "gui/CanPanel/CanUdsRawDialog.hpp"
 
-#include <assert.h>
+#include "gui/ConfigurationBackup.hpp"
+#include "gui/DebugPanel.hpp"
+#include "gui/gui_id.hpp"
+#include "gui/EscaperPanel.hpp"
+#include "gui/LogPanel.hpp"
+#include "gui/FilePanel.hpp"
+#include "gui/TrayIcon.hpp"
+#include "gui/MainPanel.hpp"
+#include "gui/MainFrame.hpp"
+#include "gui/SettingsDialog.hpp"
+#include "gui/ModbusDialogs.hpp"
+#include "gui/ModbusGraphView.hpp"
+#include "gui/ModbusMasterPanel.hpp"
+#include "gui/CmdExecutorPanel.hpp"
+#include "gui/DidPanel.hpp"
+#include "gui/AlarmPanel.hpp"
+#include "gui/TimeTrackerPanel.hpp"
 
-#ifdef _WIN32
-#include <shellapi.h>
-#include <shlobj.h>
-#include <exdisp.h>
-#include <shlwapi.h>
-#include <powrprof.h>
-#include <tlhelp32.h>
-#include "Wtsapi32.h"
-#include <wlanapi.h>
-#endif
-
-#include <any>
-#include <iostream>
-#include <fstream>
-#include <array>
-#include <variant>
-#include <string>
-#include <bitset>
-#include <memory>
-#include <chrono>
-#include <iomanip>
-#include <filesystem>
-#include <unordered_set>
-#include <unordered_map>
-
-#include <algorithm>
-#include <bit>
-#include <ranges>
-#include <future> 
-#include <tuple>
-#include <set>
-#include <thread>
-#include <codecvt>
-#include <iterator>
-#include <queue>
-#include <deque>
-#include <cstdint>
-#include <stack>
-#include <stack>
-#include <regex>
-
-#ifdef _WIN32
-#include <enumser/enumser.h>
-#endif
-#include <lodepng.h>
-
-#include "utils/AsyncSerial.hpp"
-
-#ifdef USE_OPENCV
-#include <opencv4/opencv2/opencv.hpp>
-#endif
-
-extern "C"
-{
-	#include "sha256/sha256.h"
-#ifdef USE_BSEC
-	#include "bsec/bsec_interface.h"
-#endif
-	#include <bitfield/bitfield.h>
-	#include <isotp/isotp.h>
-}
-
-#ifdef _WIN32
-#include <Windows.h>
-#endif
-
-using namespace std::chrono_literals;
+#include "Logger.hpp"
+#include "WindowsHelper.hpp"
+#include "CustomMacro.hpp"
+#include "DatabaseImpl.hpp"
+#include "MeasurementRepository.hpp"
+#include "GraphGenerator.hpp"
+#include "DatabaseLogic.hpp"
+#include "SensorDataParser.hpp"
+#include "Settings.hpp"
+#include "Server.hpp"
+#include "Sensors.hpp"
+#include "DirectoryBackup.hpp"
+#include "PrintScreenSaver.hpp"
+#include "PathSeparator.hpp"
+#include "Session.hpp"
+#include "SerialTcpBackend.hpp"
+#include "AntiLock.hpp"
+#include "IdlePowerSaver.hpp"
+#include "TerminalHotkey.hpp"
+#include "SerialPortBase.hpp"
+#include "SerialPort.hpp"
+#include "CanSerialPort.hpp"
+#include "CanDeviceStm32.hpp"
+#include "CanDeviceLawicel.hpp"
+#include "ModbusMasterSerialPort.hpp"
+#include "ModbusHandler.hpp"
+#include "CryptoPrice.hpp"
+#include "CanModels.hpp"
+#include "CanXmlLoaders.hpp"
+#include "CanEntryHandler.hpp"
+#include "DidHandler.hpp"
+#include "CanScriptHandler.hpp"
+#include "CorsairHid.hpp"
+#include "StringToCEscaper.hpp"
+#include "TcpMessageExecutor.hpp"
+#include "CmdExecutor.hpp"
+#include "ExceptionHandler.hpp"
+#include "BsecHandler.hpp"
+#include "ImageRecognition.hpp"
+#include "Alarms.hpp"
+#include "WorkingDays.hpp"
+#include "TimeTracker.hpp"
+#include "ScriptLauncher.hpp"
+#include "Utils.hpp"

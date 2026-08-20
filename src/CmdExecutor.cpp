@@ -1,4 +1,7 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "CmdExecutor.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 
 void Command::Execute(ICommandRunner& command_runner, const ICommandTextResolver& text_resolver)
 {
@@ -413,9 +416,12 @@ void CmdExecutor::AddCommand(uint8_t page, uint8_t col, Command cmd)
     }
 }
 
-void CmdExecutor::RotateCommand(uint8_t page, uint8_t col, Command& cmd, uint8_t direction)
+void CmdExecutor::RotateCommand([[maybe_unused]] uint8_t page, [[maybe_unused]] uint8_t col,
+    [[maybe_unused]] Command& cmd, [[maybe_unused]] uint8_t direction)
 {
-//    if(m_Commands[page - 1][col - 1].back() == cmd)
+    /* Not implemented: reordering a command inside its column has no storage
+       representation yet. The operation is declared by ICmdExecutor, so it stays
+       as an explicit no-op rather than being silently absent. */
 }
 
 void CmdExecutor::AddSeparator(uint8_t page, uint8_t col, Separator sep)
@@ -450,7 +456,7 @@ void CmdExecutor::DeleteCol(uint8_t page, uint8_t dest_index)
     m_Commands[page].erase(m_Commands[page].begin() + dest_index);
 }
 
-void CmdExecutor::AddPage(uint8_t page, uint8_t dest_index)
+void CmdExecutor::AddPage([[maybe_unused]] uint8_t page, uint8_t dest_index)  /* a new page starts empty, so the source page is not read */
 {
     std::vector<std::vector<CommandTypes>> temp_cmds_per_page;
 

@@ -17,6 +17,106 @@ typedef struct
 
 constexpr size_t EVENTLOG_ENTRY_SIZE = sizeof(EventlogEntry_t);
 
+// !rief Wire the settings blocks, in the order they appear in settings.ini.
+//
+// This is the only place that knows which subsystems have settings. What each
+// one stores is the subsystem's own business, which is why Settings no longer
+// carries a 580-line load/save switchboard.
+void MyApp::RegisterSettingsBindings()
+{
+    m_MacroSettings = std::make_unique<MacroSettings>(*CustomMacro::Get(), *script_launcher);
+    m_CanSenderSettings = std::make_unique<CanSenderSettings>(*CanSerialPort::Get(), *can_entry);
+
+    Settings* settings = Settings::Get();
+    settings->ClearBindings();
+    settings->RegisterBinding(*m_MacroSettings);
+    settings->RegisterBinding(*Sensors::Get());
+    settings->RegisterBinding(*SerialPort::Get());
+    settings->RegisterBinding(*SerialTcpBackend::Get());
+    settings->RegisterBinding(*m_CanSenderSettings);
+    settings->RegisterBinding(*modbus_handler);
+    settings->RegisterBinding(*settings);
+    settings->RegisterBinding(*CorsairHid::Get());
+    settings->RegisterBinding(*PrintScreenSaver::Get());
+    settings->RegisterBinding(*PathSeparator::Get());
+    settings->RegisterBinding(*AntiLock::Get());
+    settings->RegisterBinding(*TerminalHotkey::Get());
+    settings->RegisterBinding(*IdlePowerSaver::Get());
+    settings->RegisterBinding(*DirectoryBackup::Get());
+    settings->RegisterBinding(*DatabaseLogic::Get());
+    settings->RegisterBinding(*time_tracker);
+
+    settings->SetWindowSizeProvider([]() -> LogicalSize
+    {
+        if(auto* frame = dynamic_cast<wxTopLevelWindow*>(wxGetApp().GetTopWindow()))
+            return LogicalSize{ frame->GetSize().x, frame->GetSize().y };
+        return {};
+    });
+}
+
+// !\brief Fill the global hotkey chain, in priority order.
+//
+// This is the only place that knows which features claim a key. CustomMacro
+// used to hold that list twice - once to dispatch and once to warn about
+// conflicts - and adding a feature meant editing both.
+void MyApp::RegisterHotkeyHandlers()
+{
+    m_Hotkeys.Clear();
+    m_Hotkeys.SetUiMarshaller([](std::function<void()> action)
+    {
+        wxGetApp().CallAfter(std::move(action));
+    });
+
+    m_Hotkeys.Register(*PrintScreenSaver::Get());
+    m_Hotkeys.Register(*PathSeparator::Get());
+    m_Hotkeys.Register(*AntiLock::Get());
+    m_Hotkeys.Register(*script_launcher);
+    m_Hotkeys.Register(m_TimeTrackerHotkey);
+
+    CustomMacro* macros = CustomMacro::Get();
+    macros->SetHotkeyRegistry(&m_Hotkeys);
+    macros->SetMacroContext(MacroContext{ cmd_executor.get() });
+    macros->SetAlarmHandler([this](const std::string& key)
+    {
+        if(alarm_entry)
+            alarm_entry->HandleKeypress(key);
+    });
+    macros->SetForegroundToggle([]
+    {
+        if(auto* frame = dynamic_cast<MyFrame*>(wxGetApp().GetTopWindow()))
+            frame->ToggleForegroundVisibility();
+    });
+}
+
+std::string TimeTrackerHotkey::HotkeyBinding() const
+{
+    const auto& tracker = wxGetApp().time_tracker;
+    return tracker ? tracker->GetToggleKey() : std::string{};
+}
+
+void TimeTrackerHotkey::OnHotkeyPressed()
+{
+    if(auto* frame = dynamic_cast<MyFrame*>(wxGetApp().GetTopWindow()))
+    {
+        if(frame->timesheet_panel)
+            frame->timesheet_panel->ToggleWorktime();
+    }
+}
+
+// !rief Give the services that report to the user their route to the window.
+//
+// Each of these used to downcast wxGetApp().GetTopWindow() at the moment it had
+// something to say, which is undefined behaviour whenever the top window is a
+// dialog or the frame is already gone.
+void MyApp::ConnectGuiPorts(MyFrame& frame)
+{
+    AntiLock::Get()->SetNotificationSink(&frame);
+    PrintScreenSaver::Get()->SetNotificationSink(&frame);
+    PathSeparator::Get()->SetNotificationSink(&frame);
+    PathSeparator::Get()->SetClipboard(&m_Clipboard);
+    TerminalHotkey::Get()->SetHotkeyRegistrar([&frame](int vkey) { frame.RegisterTerminalHotkey(vkey); });
+}
+
 bool MyApp::OnInit()
 {
     if(!wxApp::OnInit())
@@ -36,6 +136,9 @@ bool MyApp::OnInit()
         command_runner, file_system, script_command_resolver);
 
     DirectoryBackup::Get()->SetEventSink(this);
+
+    RegisterSettingsBindings();
+    RegisterHotkeyHandlers();
 
     Settings::Get()->Init();
     SerialPort::Get()->Init();
@@ -60,6 +163,7 @@ bool MyApp::OnInit()
         LOG(LogLevel::Warning, "There appears to be no system tray support in your current environment. This app may not behave as expected.");
     MyFrame* frame = new MyFrame(wxT("WindowsHelper"));
     SetTopWindow(frame);
+    ConnectGuiPorts(*frame);
     is_init_finished = true;
     modbus_handler->SetReady(true);
     modbus_handler->Start();

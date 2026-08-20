@@ -1,3 +1,5 @@
+#pragma once
+
 #include "utils/CSingleton.hpp"
 #include <atomic>
 #include <condition_variable>
@@ -14,6 +16,7 @@
 #include "SerialPortBase.hpp"
 #include "IModbusEntry.hpp"
 #include "IModbusRecorder.hpp"
+#include "ModbusProtocol.hpp"
 
 enum class ModbusError
 {

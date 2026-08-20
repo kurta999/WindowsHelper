@@ -10,6 +10,7 @@ MyFrame::~MyFrame()
 }
 #ifdef WINDOWSHELPER_CMAKE_BUILD
 #include "commitid.h"
+#include "MainFrameAccess.hpp"
 #else
 #include "../commitid.h"
 #endif
@@ -230,7 +231,7 @@ void MyFrame::OnSaveCmdExecutor(wxCommandEvent& event)
 #ifdef _WIN32
 		GetCurrentDirectoryA(sizeof(work_dir) - 1, work_dir);
 #endif
-		MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+		MyFrame* frame = TryGetMainFrame();
 		frame->PostNotification(FileSavedNotification{SavedFileKind::Commands, dif,
 			std::string(work_dir) + "\\Cmds.xml"});
 	}
@@ -262,7 +263,7 @@ void MyFrame::OnSaveEverything(wxCommandEvent& event)
 	if(cmd_executor)
 		cmd_executor->Save();
 
-	MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+	MyFrame* frame = TryGetMainFrame();
 	frame->PostNotification(SimpleNotification{SimpleNotificationKind::EverythingSaved});
 }
 
@@ -498,7 +499,7 @@ MyFrame::MyFrame(const wxString& title)
 	SetStatusText("WindowsHelper " + platform + " v" + COMMIT_TAG);
 #endif
 
-	SetClientSize(Settings::Get()->window_size);
+	SetClientSize(wxSize(Settings::Get()->window_size.width, Settings::Get()->window_size.height));
 
 	UsedPages used_pages = Settings::Get()->used_pages;
 	if(used_pages.main)

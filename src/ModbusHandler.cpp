@@ -1,6 +1,11 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "ModbusHandler.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 #include "ModbusJsonPersistence.hpp"
 #include "ModbusRegisterValueCodec.hpp"
+#include "SettingsReader.hpp"
+#include <ostream>
 
 constexpr int NUM_EVENTLOG_ENTRIES = 8;
 constexpr int EVENTLOG_ENTRY_SIZE = 9;
@@ -37,7 +42,7 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
             if(v.first == "InputStatusOffset")  { num_entries.inputStatusOffset = v.second.get_value<uint16_t>(0); continue; }
             if(v.first == "InputOffset")        { num_entries.inputOffset     = v.second.get_value<uint16_t>(0); continue; }
             if(v.first == "HoldingOffset")      { num_entries.holdingOffset   = v.second.get_value<uint16_t>(0); continue; }
-            if(v.first == "SlaveAddress")       { slave_id = v.second.get_value<size_t>(0); continue; }
+            if(v.first == "SlaveAddress")       { slave_id = v.second.get_value<uint8_t>(0); continue; }
 
             ModbusItemType* item = nullptr;
             size_t* offset = nullptr;
@@ -143,7 +148,7 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
                         continue;
                     }
 
-                    uint32_t color_val    = wxBLACK->GetRGB();
+                    uint32_t color_val    = DEFAULT_TXTCTRL_FOREGROUND;
                     uint32_t bg_color_val = DEFAULT_TXTCTRL_BACKGROUND;
                     bool is_bold_val      = false;
                     float scale_val       = 1.0f;
@@ -421,8 +426,11 @@ void ModbusEntryHandler::ImportValues(const std::filesystem::path& path)
             {
                 if (i->m_Name == name)
                 {
+                    /* A float register needs the float write queue. Routing it
+                       through EditHolding truncated the imported value to an
+                       integer before it ever reached the wire. */
                     if (i->m_Type == ModbusBitfieldType::MBT_FLOAT && i->m_fValue != fValue)
-                        { i->m_fValue = fValue; EditHolding(id, fValue); }
+                        { i->m_fValue = fValue; EditHoldingFloat(id, fValue); }
                     else if (i->m_Value != value)
                         { i->m_Value = value; EditHolding(id, value); }
                     break;
@@ -442,23 +450,6 @@ void ModbusEntryHandler::ImportValues(const std::filesystem::path& path)
     }
 }
 
-ModbusBitfieldType XmlModbusEntryLoader::GetTypeFromString(const std::string_view& input)
-{
-    auto ret = std::find_if(m_ModbusBitfieldTypeMap.cbegin(), m_ModbusBitfieldTypeMap.cend(),
-        [&input](const auto& item) { return item.second == input; });
-    if (ret == m_ModbusBitfieldTypeMap.cend())
-        return ModbusBitfieldType::MBT_INVALID;
-    return ret->first;
-}
-
-const std::string_view XmlModbusEntryLoader::GetStringFromType(ModbusBitfieldType type)
-{
-    auto it = m_ModbusBitfieldTypeMap.find(type);
-    if (it != m_ModbusBitfieldTypeMap.end())
-        return it->second;
-    return m_ModbusBitfieldTypeMap[MBT_INVALID];
-}
-
 ModbusEntryHandler::ModbusEntryHandler(IModbusEntryLoader& loader, IModbusEventSink* event_sink)
     : m_ModbusEntryLoader(loader), m_EventSink(event_sink)
 {
@@ -476,7 +467,7 @@ ModbusEntryHandler::~ModbusEntryHandler()
 void ModbusEntryHandler::Init()
 {
     m_ModbusEntryLoader.Load(m_DefaultConfigName, m_slaveId, m_coils, m_inputStatus, m_Holding, m_Input, m_numEntries, m_used_branch);
-    is_recording = auto_recording;
+    m_Log.SetRecording(auto_recording);
 }
 
 void ModbusEntryHandler::Start()
@@ -522,19 +513,30 @@ void ModbusEntryHandler::Save()
 
 std::vector<std::string> ModbusEntryHandler::GetAvailableDevices() const
 {
-    return m_ModbusEntryLoader.GetAvailableDevices(m_DefaultConfigName);
+    /* A single-device layout has no catalog at all, which is a different thing
+       from a catalog that happens to be empty. */
+    const IModbusDeviceCatalog* catalog = m_ModbusEntryLoader.DeviceCatalog();
+    return catalog ? catalog->GetAvailableDevices(m_DefaultConfigName) : std::vector<std::string>{};
 }
 
 std::string ModbusEntryHandler::GetSelectedDevice() const
 {
-    return m_ModbusEntryLoader.GetSelectedDevice();
+    const IModbusDeviceCatalog* catalog = m_ModbusEntryLoader.DeviceCatalog();
+    return catalog ? catalog->GetSelectedDevice() : std::string{};
 }
 
 bool ModbusEntryHandler::ChangeDevice(const std::string& device)
 {
+    IModbusDeviceCatalog* catalog = m_ModbusEntryLoader.DeviceCatalog();
+    if(!catalog)
+    {
+        LOG(LogLevel::Warning, "The configured Modbus layout holds a single device; cannot switch to {}", device);
+        return false;
+    }
+
     const bool was_running = !m_isMainThreadPaused.load(std::memory_order_acquire);
     StopWorker();
-    if(!m_ModbusEntryLoader.SelectDevice(device))
+    if(!catalog->SelectDevice(device))
     {
         if(was_running)
             Start();
@@ -558,17 +560,15 @@ bool ModbusEntryHandler::ChangeDevice(const std::string& device)
         m_Holding = std::move(holding);
         m_Input = std::move(input);
         m_numEntries = entries;
-        m_pendingCoilWrites.clear();
-        m_pendingHoldingWrites.clear();
-        m_pendingHoldingWritesFloat.clear();
-        m_pendingHoldingWritesDouble.clear();
+        /* The queued ids point into the model that is being replaced. */
+        m_WriteQueue.Clear();
     }
     if(was_running)
         Start();
     return loaded;
 }
 
-void ModbusEntryHandler::SetModbusHelper(IModbusHelper* helper)
+void ModbusEntryHandler::SetValueObserver(IModbusValueObserver* helper)
 {
     std::scoped_lock lock(m_helperMutex);
     m_helper = helper;
@@ -609,20 +609,18 @@ void ModbusEntryHandler::ToggleAutoSend(bool toggle)
 
 void ModbusEntryHandler::ToggleRecording(bool toggle, bool is_pause)
 {
-    std::scoped_lock lock{ m };
-    is_recording = toggle;
+    m_Log.SetRecording(toggle);
     if(!is_pause && !toggle)
     {
         tx_frame_cnt = rx_frame_cnt = err_frame_cnt = 0;
-        m_LogEntries.clear();
+        m_Log.Clear();
     }
 }
 
 void ModbusEntryHandler::ClearRecording()
 {
-    std::scoped_lock lock{ m };
     tx_frame_cnt = rx_frame_cnt = err_frame_cnt = 0;
-    m_LogEntries.clear();
+    m_Log.Clear();
 }
 
 void ModbusEntryHandler::NotifySaved(const std::filesystem::path& path, int64_t duration_ns)
@@ -633,59 +631,23 @@ void ModbusEntryHandler::NotifySaved(const std::filesystem::path& path, int64_t 
 
 bool ModbusEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
 {
-    auto t1 = std::chrono::steady_clock::now();
-    std::scoped_lock lock{ m };
-    if(m_LogEntries.empty()) return false;
-
-    std::ofstream out(path, std::ofstream::binary);
-    if(!out.is_open())
-    {
-        LOG(LogLevel::Error, "Failed to open file for saving Modbus recording: {}", path.generic_string());
+    const auto t1 = std::chrono::steady_clock::now();
+    if(!m_Log.ExportFrames(path, start_time))
         return false;
-    }
 
-    out << "Time,Direction,FunctionCode,DataSize,Data\n";
-    for(auto& i : m_LogEntries)
-    {
-        std::string hex;
-        utils::ConvertHexBufferToString(i->data, hex);
-        double elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(i->last_execution - start_time).count() / 1000.0;
-        out << std::format("{:.3f},{},{},{},{}\n", elapsed,
-            i->direction == MODBUS_LOG_DIR_TX ? "TX" : "RX",
-            static_cast<uint32_t>(i->fcode), i->data.size(), hex);
-    }
-    out.flush();
-
-    int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t1).count();
-    NotifySaved(path, dif);
+    NotifySaved(path, std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now() - t1).count());
     return true;
 }
 
 bool ModbusEntryHandler::SaveSpecialRecordingToFile(std::filesystem::path& path)
 {
-    auto t1 = std::chrono::steady_clock::now();
-    std::scoped_lock lock{ m };
-    if(m_EventLogEntries.empty()) return false;
-
-    std::ofstream out(path, std::ofstream::binary);
-    if(!out.is_open())
-    {
-        LOG(LogLevel::Error, "Failed to open file for saving Modbus recording: {}", path.generic_string());
+    const auto t1 = std::chrono::steady_clock::now();
+    if(!m_Log.ExportEvents(path, start_time))
         return false;
-    }
 
-    out << "Time,DataSize,Data\n";
-    for(auto& i : m_EventLogEntries)
-    {
-        std::string hex;
-        utils::ConvertHexBufferToString(i->data, hex);
-        double elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(i->last_execution - start_time).count() / 1000.0;
-        out << std::format("{:.3f},{}\n", elapsed, hex);
-    }
-    out.flush();
-
-    int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t1).count();
-    NotifySaved(path, dif);
+    NotifySaved(path, std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now() - t1).count());
     return true;
 }
 
@@ -697,22 +659,19 @@ bool ModbusEntryHandler::IsReady() const
 
 void ModbusEntryHandler::RecordFrame(uint8_t direction, uint8_t fc, ModbusErrorType error, const uint8_t* data, size_t len)
 {
-    auto now = std::chrono::steady_clock::now();
-    std::scoped_lock lock{ m };
-    m_LogEntries.emplace_back(std::make_unique<ModbusLogEntry>(direction, fc, error, const_cast<uint8_t*>(data), len, now));
+    m_Log.Append(direction, fc, error, data, len);
 }
 
 void ModbusEntryHandler::CheckMaxEntries()
 {
-    std::scoped_lock lock{ m };
-    if (m_LogEntries.size() >= max_recorded_entries)
-        m_LogEntries.clear();
+    m_Log.TrimIfFull();
 }
 
 template <typename T> void ModbusEntryHandler::HandleBitReading(size_t id, bool is_holding, std::unique_ptr<ModbusMap>& m, size_t offset, ModbusBitfieldInfo& info)
 {
     uint8_t* register_pointer = is_holding ? (uint8_t*)&m_Holding[id]->m_Value : (uint8_t*)&m_Input[id]->m_Value;
-    uint64_t value = get_bitfield(register_pointer, 8, offset, m->m_Size);
+    uint64_t value = get_bitfield(register_pointer, sizeof(uint64_t),
+        static_cast<uint16_t>(offset), m->m_Size);
     T extracted_data = static_cast<T>(value);
     info.push_back({std::format("{}         (offset: {}, size: {}, range: {} - {})", m->m_Name, offset, m->m_Size, m->m_MinVal, m->m_MaxVal), std::to_string(extracted_data), m.get() });
 }
@@ -722,7 +681,7 @@ template <typename T> void ModbusEntryHandler::HandleBitWriting(size_t id, uint8
     try
     {
         T raw_data = static_cast<T>(std::stoi(new_data[pos]));
-        set_bitfield(raw_data, offset, size, byte_array, sizeof(byte_array));
+        set_bitfield(static_cast<uint64_t>(raw_data), offset, size, byte_array, sizeof(byte_array));
     }
     catch (const std::exception& e)
     {
@@ -796,7 +755,7 @@ void ModbusEntryHandler::HandleBoolReading(std::vector<uint8_t>& reg, ModbusItem
 }
 
 void ModbusEntryHandler::HandleBoolReadingByOffset(const std::map<size_t, uint8_t>& reg,
-    ModbusItemType& items, IModbusHelper::Table table)
+    ModbusItemType& items, IModbusValueObserver::Table table)
 {
     std::vector<uint8_t> changed_rows;
     {
@@ -866,7 +825,7 @@ void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, Modbu
 }
 
 void ModbusEntryHandler::HandleRegisterReadingByOffset(const std::map<size_t, uint16_t>& reg,
-    ModbusItemType& items, IModbusHelper::Table table)
+    ModbusItemType& items, IModbusValueObserver::Table table)
 {
     std::vector<uint8_t> changed_rows;
     auto word = [&](size_t offset) -> std::optional<uint16_t>
@@ -1005,7 +964,7 @@ void ModbusEntryHandler::HandlePolling()
             tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
             rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
             err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleBoolReadingByOffset(result->values, m_coils, IModbusHelper::Table::Coils);
+            HandleBoolReadingByOffset(result->values, m_coils, IModbusValueObserver::Table::Coils);
         }
     }
 
@@ -1017,7 +976,7 @@ void ModbusEntryHandler::HandlePolling()
             tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
             rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
             err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleBoolReadingByOffset(result->values, m_inputStatus, IModbusHelper::Table::InputStatus);
+            HandleBoolReadingByOffset(result->values, m_inputStatus, IModbusValueObserver::Table::InputStatus);
         }
     }
 
@@ -1029,7 +988,7 @@ void ModbusEntryHandler::HandlePolling()
             tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
             rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
             err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleRegisterReadingByOffset(result->values, m_Holding, IModbusHelper::Table::Holding);
+            HandleRegisterReadingByOffset(result->values, m_Holding, IModbusValueObserver::Table::Holding);
         }
     }
 
@@ -1041,94 +1000,83 @@ void ModbusEntryHandler::HandlePolling()
             tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
             rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
             err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleRegisterReadingByOffset(result->values, m_Input, IModbusHelper::Table::Input);
+            HandleRegisterReadingByOffset(result->values, m_Input, IModbusValueObserver::Table::Input);
         }
     }
 }
 
-void ModbusEntryHandler::HandleWrites()
+std::optional<uint16_t> ModbusEntryHandler::ResolveAddress(const ModbusItem& item, uint16_t table_offset) const
 {
-    decltype(m_pendingCoilWrites) coil_writes;
-    decltype(m_pendingHoldingWrites) holding_writes;
-    decltype(m_pendingHoldingWritesFloat) float_writes;
-    decltype(m_pendingHoldingWritesDouble) double_writes;
+    const size_t offset = item.m_ManualAddress >= 0
+        ? static_cast<size_t>(item.m_ManualAddress) : item.m_Offset;
+    if(offset > static_cast<size_t>(std::numeric_limits<uint16_t>::max()) - table_offset)
+        return std::nullopt;
+    return static_cast<uint16_t>(table_offset + offset);
+}
+
+void ModbusEntryHandler::SendHoldingRegisters(const ModbusItem& item, const std::vector<uint16_t>& values)
+{
+    const auto address = ResolveAddress(item, m_numEntries.holdingOffset);
+    if(!address)
     {
-        std::scoped_lock lock(m);
-        coil_writes.swap(m_pendingCoilWrites);
-        holding_writes.swap(m_pendingHoldingWrites);
-        float_writes.swap(m_pendingHoldingWritesFloat);
-        double_writes.swap(m_pendingHoldingWritesDouble);
+        err_frame_cnt++;
+        return;
     }
 
-    for(auto& c : coil_writes)
+    const auto reg = m_Serial->WriteHoldingRegister(GetSlaveId(), *address,
+        static_cast<uint16_t>(values.size()), values);
+    if(reg.has_value() && !reg->empty()) { tx_frame_cnt++; rx_frame_cnt++; }
+    else err_frame_cnt++;
+}
+
+void ModbusEntryHandler::ApplyWrite(const ModbusCoilWrite& write)
+{
+    if(write.id >= m_coils.size())
+        return;
+
+    const auto address = ResolveAddress(*m_coils[write.id], m_numEntries.coilsOffset);
+    if(!address)
     {
-        if(c.first >= m_coils.size())
-            continue;
-        const auto& item = *m_coils[c.first];
-        const size_t offset = item.m_ManualAddress >= 0
-            ? static_cast<size_t>(item.m_ManualAddress) : item.m_Offset;
-        if(offset > std::numeric_limits<uint16_t>::max() - m_numEntries.coilsOffset)
-        {
-            err_frame_cnt++;
-            continue;
-        }
-        auto reg = m_Serial->ForceSingleCoil(GetSlaveId(),
-            static_cast<uint16_t>(m_numEntries.coilsOffset + offset), c.second);
-        if(reg.has_value() && !reg->empty()) { tx_frame_cnt++; rx_frame_cnt++; }
-        else err_frame_cnt++;
+        err_frame_cnt++;
+        return;
     }
-    for(auto& c : holding_writes)
-    {
-        if(c.first >= m_Holding.size())
-            continue;
-        const auto& item = *m_Holding[c.first];
-        const std::vector<uint16_t> vec = EncodeModbusRegisterValue(item, c.second);
-        const size_t reg_offset = item.m_ManualAddress >= 0
-            ? static_cast<size_t>(item.m_ManualAddress) : item.m_Offset;
-        if(reg_offset > std::numeric_limits<uint16_t>::max() - m_numEntries.holdingOffset)
-        {
-            err_frame_cnt++;
-            continue;
-        }
-        auto reg = m_Serial->WriteHoldingRegister(GetSlaveId(),
-            static_cast<uint16_t>(m_numEntries.holdingOffset + reg_offset), vec.size(), vec);
-        if(reg.has_value() && !reg->empty()) { tx_frame_cnt++; rx_frame_cnt++; }
-        else err_frame_cnt++;
-    }
-    for(auto& c : float_writes)
-    {
-        if(c.first >= m_Holding.size())
-            continue;
-        const auto& item = *m_Holding[c.first];
-        const auto vec = EncodeModbusRegisterFloatValue(item, c.second);
-        const size_t offset = item.m_ManualAddress >= 0 ? static_cast<size_t>(item.m_ManualAddress) : item.m_Offset;
-        if(offset > std::numeric_limits<uint16_t>::max() - m_numEntries.holdingOffset)
-        {
-            err_frame_cnt++;
-            continue;
-        }
-        auto reg = m_Serial->WriteHoldingRegister(GetSlaveId(),
-            static_cast<uint16_t>(m_numEntries.holdingOffset + offset), vec.size(), vec);
-        if(reg.has_value() && !reg->empty()) { tx_frame_cnt++; rx_frame_cnt++; }
-        else err_frame_cnt++;
-    }
-    for(auto& c : double_writes)
-    {
-        if(c.first >= m_Holding.size())
-            continue;
-        const auto& item = *m_Holding[c.first];
-        const auto vec = EncodeModbusRegisterDoubleValue(item, c.second);
-        const size_t offset = item.m_ManualAddress >= 0 ? static_cast<size_t>(item.m_ManualAddress) : item.m_Offset;
-        if(offset > std::numeric_limits<uint16_t>::max() - m_numEntries.holdingOffset)
-        {
-            err_frame_cnt++;
-            continue;
-        }
-        auto reg = m_Serial->WriteHoldingRegister(GetSlaveId(),
-            static_cast<uint16_t>(m_numEntries.holdingOffset + offset), vec.size(), vec);
-        if(reg.has_value() && !reg->empty()) { tx_frame_cnt++; rx_frame_cnt++; }
-        else err_frame_cnt++;
-    }
+
+    const auto reg = m_Serial->ForceSingleCoil(GetSlaveId(), *address, write.value);
+    if(reg.has_value() && !reg->empty()) { tx_frame_cnt++; rx_frame_cnt++; }
+    else err_frame_cnt++;
+}
+
+void ModbusEntryHandler::ApplyWrite(const ModbusHoldingWrite& write)
+{
+    if(write.id >= m_Holding.size())
+        return;
+    const auto& item = *m_Holding[write.id];
+    SendHoldingRegisters(item, EncodeModbusRegisterValue(item, write.value));
+}
+
+void ModbusEntryHandler::ApplyWrite(const ModbusFloatWrite& write)
+{
+    if(write.id >= m_Holding.size())
+        return;
+    const auto& item = *m_Holding[write.id];
+    SendHoldingRegisters(item, EncodeModbusRegisterFloatValue(item, write.value));
+}
+
+void ModbusEntryHandler::ApplyWrite(const ModbusDoubleWrite& write)
+{
+    if(write.id >= m_Holding.size())
+        return;
+    const auto& item = *m_Holding[write.id];
+    SendHoldingRegisters(item, EncodeModbusRegisterDoubleValue(item, write.value));
+}
+
+void ModbusEntryHandler::HandleWrites()
+{
+    /* One queue, drained in the order the edits were made. It used to be four
+       vectors drained by type, so a coil edit always went out before a holding
+       edit made earlier. */
+    for(const ModbusWrite& write : m_WriteQueue.Drain())
+        std::visit([this](const auto& typed) { ApplyWrite(typed); }, write);
 }
 
 void ModbusEntryHandler::ModbusWorker(std::stop_token token)
@@ -1220,4 +1168,45 @@ uint32_t ModbusEntryHandler::getBranchIDByName(const std::string& name)
     for (const auto& pair : gModbusBranches)
         if (pair.second == name) return pair.first;
     return 0;
+}
+
+void ModbusEntryHandler::LoadSettings(SettingsReader& reader)
+{
+    SetEnabled(utils::stob(reader.Required("ModbusMaster", "Enable")));
+    GetSerial().SetTcp(reader.Required("ModbusMaster", "ConnectionType") == "TCP");
+    GetSerial().SetTcpIp(reader.Required("ModbusMaster", "TcpIp"));
+    GetSerial().SetTcpPort(utils::stoi<uint16_t>(reader.Required("ModbusMaster", "TcpPort")));
+    GetSerial().SetComPort(utils::stoi<uint16_t>(reader.Required("ModbusMaster", "COM")));
+    SetPollingRate(utils::stoi<uint16_t>(reader.Required("ModbusMaster", "PollingRate")));
+    GetSerial().m_ResponseTimeout = utils::stoi<uint16_t>(reader.Required("ModbusMaster", "ResponseTimeout"));
+    SetDefaultConfigName(reader.Required("ModbusMaster", "DefaultModbusConfig"));
+    ToggleAutoSend(utils::stob(reader.Required("ModbusMaster", "AutoSend")));
+    ToggleAutoRecord(utils::stob(reader.Required("ModbusMaster", "AutoRecord")));
+    SetMaxRecordedEntries(utils::stoi<size_t>(reader.Required("ModbusMaster", "MaxRecordedEntries")));
+    SetDefaultBranch(reader.Required("ModbusMaster", "Branch"));
+
+    /* Optional: a single-device layout has no Device key. */
+    if(const auto section = reader.OptionalSection("ModbusMaster"))
+        if(const auto device = section->get_optional<std::string>("Device"))
+            (void)ChangeDevice(*device);
+}
+
+void ModbusEntryHandler::SaveSettings(std::ostream& out, bool) const
+{
+    out << "[ModbusMaster]\n";
+    out << "Enable = " << IsEnabled() << "\n";
+    out << "ConnectionType = " << (m_Serial->IsTcp() ? "TCP" : "RTU") << "\n";
+    out << "TcpIp = " << m_Serial->GetTcpIp() << "\n";
+    out << "TcpPort = " << m_Serial->GetTcpPort() << "\n";
+    out << "COM = " << m_Serial->GetComPort() << " # Com port for Modbus Master UART where data is received/sent from/to Modbus\n";
+    out << "PollingRate = " << GetPollingRate() << "\n";
+    out << "ResponseTimeout = " << m_Serial->m_ResponseTimeout << "\n";
+    out << "DefaultModbusConfig = " << GetDefaultConfigName() << "\n";
+    out << "AutoSend = " << IsAutoSend() << "\n";
+    out << "AutoRecord = " << IsAutoRecord() << "\n";
+    out << "MaxRecordedEntries = " << GetMaxRecordedEntries() << "\n";
+    out << "Branch = " << GetDefaultBranch() << "\n";
+    if(!GetSelectedDevice().empty())
+        out << "Device = " << GetSelectedDevice() << "\n";
+    out << "\n";
 }

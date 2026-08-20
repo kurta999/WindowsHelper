@@ -1,5 +1,14 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "CustomMacro.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 #include "MacroKeyFrame.hpp"
+#include "SettingsReader.hpp"
+#include <ostream>
+#include "ScriptLauncher.hpp"
+#include "interface/ICmdExecutor.hpp"
+#include "ImageRecognition.hpp"
+#include "Sensors.hpp"
 
 // --- MouseButtonAction base ---
 
@@ -78,7 +87,7 @@ std::string StringCommand::GenerateText(TextFormat fmt) const
 
 // --- KeyText ---
 
-void KeyText::Execute()
+void KeyText::Execute(const MacroContext& context)
 {
 #ifdef _WIN32
     for(char c : seq)
@@ -128,7 +137,7 @@ KeyCombination::KeyCombination(std::string&& str)
     }
 }
 
-void KeyCombination::Execute()
+void KeyCombination::Execute(const MacroContext& context)
 {
     for(uint16_t key : seq)
         PressReleaseKey(key);
@@ -183,7 +192,7 @@ KeyDelay::KeyDelay(std::string&& str)
     }
 }
 
-void KeyDelay::Execute()
+void KeyDelay::Execute(const MacroContext& context)
 {
     std::visit([](auto&& arg)
         {
@@ -217,7 +226,7 @@ std::string KeyDelay::GenerateText(TextFormat fmt) const
 
 // --- MouseMovement ---
 
-void MouseMovement::Execute()
+void MouseMovement::Execute(const MacroContext& context)
 {
 #ifdef _WIN32
     POINT to_screen = m_pos;
@@ -233,7 +242,7 @@ void MouseMovement::Execute()
 
 // --- MouseInterpolate ---
 
-void MouseInterpolate::Execute()
+void MouseInterpolate::Execute(const MacroContext& context)
 {
 #ifdef _WIN32
     POINT to_screen = m_pos;
@@ -261,7 +270,7 @@ void MouseInterpolate::Execute()
 
 // --- MousePress ---
 
-void MousePress::Execute()
+void MousePress::Execute(const MacroContext& context)
 {
     PressMouse(key);
 }
@@ -280,7 +289,7 @@ void MousePress::PressMouse(uint16_t mouse_button)
 
 // --- MouseRelease ---
 
-void MouseRelease::Execute()
+void MouseRelease::Execute(const MacroContext& context)
 {
     ReleaseMouse(key);
 }
@@ -299,7 +308,7 @@ void MouseRelease::ReleaseMouse(uint16_t mouse_button)
 
 // --- MouseClick ---
 
-void MouseClick::Execute()
+void MouseClick::Execute(const MacroContext& context)
 {
     PressReleaseMouse(key);
 }
@@ -320,7 +329,7 @@ void MouseClick::PressReleaseMouse(uint16_t mouse_button)
 
 // --- BashCommand ---
 
-void BashCommand::Execute()
+void BashCommand::Execute(const MacroContext& context)
 {
 #ifdef _WIN32
     std::wstring param(cmd.begin(), cmd.end());
@@ -333,7 +342,7 @@ void BashCommand::Execute()
 
 // --- CommandExecute ---
 
-void CommandExecute::Execute()
+void CommandExecute::Execute(const MacroContext& context)
 {
 #ifdef _WIN32
     std::wstring param(cmd.begin(), cmd.end());
@@ -346,16 +355,22 @@ void CommandExecute::Execute()
 
 // --- CommandXml ---
 
-void CommandXml::Execute()
+void CommandXml::Execute(const MacroContext& context)
 {
     std::vector<std::string> params;
     boost::split(params, cmd, boost::is_any_of("+"));
 
-    std::unique_ptr<CmdExecutor>& cmd_executor = wxGetApp().cmd_executor;
-    if(params.size() == 2)
-        cmd_executor->ExecuteByName(params[0], params[1]);
-    else
+    if(params.size() != 2)
+    {
         LOG(LogLevel::Warning, "Invalid input: {}", cmd);
+        return;
+    }
+    if(!context.command_executor)
+    {
+        LOG(LogLevel::Warning, "No command executor is wired up; cannot run {}", cmd);
+        return;
+    }
+    context.command_executor->ExecuteByName(params[0], params[1]);
 }
 
 // --- KeyBringAppToForeground ---
@@ -373,7 +388,7 @@ KeyBringAppToForeground::KeyBringAppToForeground(std::string&& str)
         LOG(LogLevel::Warning, "Invalid input: {}", str);
 }
 
-void KeyBringAppToForeground::Execute()
+void KeyBringAppToForeground::Execute(const MacroContext& context)
 {
     ImageRecognition::BringWindowToForegroundByName(app, title);
 }
@@ -406,7 +421,7 @@ KeyFindImageOnScreen::KeyFindImageOnScreen(std::string&& str)
         LOG(LogLevel::Warning, "Invalid input: {}", str);
 }
 
-void KeyFindImageOnScreen::Execute()
+void KeyFindImageOnScreen::Execute(const MacroContext& context)
 {
     int x = 0, y = 0;
     bool ret = ImageRecognition::FindImageOnScreen(image_path.generic_string(), x, y);
@@ -432,106 +447,119 @@ std::string KeyFindImageOnScreen::GenerateText(TextFormat fmt) const
 
 bool CustomMacro::IsKeyReserved(const std::string& key_code) const
 {
-    auto check = [&](const std::string& key, std::string_view owner) -> bool
+    if(key_code == bring_to_foreground_key)
     {
-        if(key != key_code) return false;
-        LOG(LogLevel::Warning, "Key \"{}\" is already assigned to {}!", key_code, owner);
+        LOG(LogLevel::Warning, "Key \"{}\" is already assigned to BringToForeground!", key_code);
         return true;
-    };
-    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-    return check(PrintScreenSaver::Get()->screenshot_key, "PrintScreenSaver") ||
-           check(PathSeparator::Get()->replace_key, "PathSeparator") ||
-           check(bring_to_foreground_key, "BringToForeground") ||
-           check(time_tracker->GetToggleKey(), "TimeTracker") ||
-           check(AntiLock::Get()->toggle_key, "AntiLock") ||
-           check(wxGetApp().script_launcher->launcher_key, "ScriptLauncher");
+    }
+    if(!m_Hotkeys)
+        return false;
+
+    const std::string_view owner = m_Hotkeys->OwnerOfBinding(key_code);
+    if(owner.empty())
+        return false;
+
+    LOG(LogLevel::Warning, "Key \"{}\" is already assigned to {}!", key_code, owner);
+    return true;
+}
+
+namespace
+{
+/* One row per macro keyword: the token that introduces it and how to build it.
+   This used to be two arrays indexed by the same enum, kept in step by hand,
+   with a nullptr hole where BIND_NAME sat. A new keyword is now one row, and
+   the enum stopped being load-bearing. */
+struct MacroKeyword
+{
+    std::string_view token;
+    /* Null for BIND_NAME, which names the macro rather than adding an action. */
+    std::unique_ptr<IKey> (*create)(std::string&&);
+};
+
+template<class T>
+std::unique_ptr<IKey> MakeAction(std::string&& text)
+{
+    return std::make_unique<T>(std::move(text));
+}
+
+constexpr std::string_view kBindNameToken = "BIND_NAME[";
+
+const std::array kMacroKeywords{
+    MacroKeyword{ kBindNameToken,          nullptr },
+    MacroKeyword{ "KEY_SEQ[",              &MakeAction<KeyCombination> },
+    MacroKeyword{ "KEY_TYPE[",             &MakeAction<KeyText> },
+    MacroKeyword{ "DELAY[",                &MakeAction<KeyDelay> },
+    MacroKeyword{ "MOUSE_MOVE[",           &MakeAction<MouseMovement> },
+    MacroKeyword{ "MOUSE_INTERPOLATE[",    &MakeAction<MouseInterpolate> },
+    MacroKeyword{ "MOUSE_PRESS[",          &MakeAction<MousePress> },
+    MacroKeyword{ "MOUSE_RELEASE[",        &MakeAction<MouseRelease> },
+    MacroKeyword{ "MOUSE_CLICK[",          &MakeAction<MouseClick> },
+    MacroKeyword{ "BASH[",                 &MakeAction<BashCommand> },
+    MacroKeyword{ "CMD[",                  &MakeAction<CommandExecute> },
+    MacroKeyword{ "CMD_XML[",              &MakeAction<CommandXml> },
+    MacroKeyword{ "CMD_FG[",               &MakeAction<KeyBringAppToForeground> },
+    MacroKeyword{ "CMD_IMG[",              &MakeAction<KeyFindImageOnScreen> },
+};
 }
 
 void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::string& str, std::unique_ptr<MacroAppProfile>& c, MacroFlags flags)
 {
-    constexpr std::underlying_type_t<MacroTypes> MAX_ITEMS = MacroTypes::MAX;
-    using namespace std::string_view_literals;
-    constexpr std::string_view start_str_arr[MAX_ITEMS] = { "BIND_NAME["sv, "KEY_SEQ["sv, "KEY_TYPE["sv, "DELAY["sv, "MOUSE_MOVE["sv, "MOUSE_INTERPOLATE["sv,
-        "MOUSE_PRESS["sv, "MOUSE_RELEASE["sv, "MOUSE_CLICK["sv, "BASH["sv, "CMD["sv, "CMD_XML["sv, "CMD_FG["sv, "CMD_IMG["sv };
-
     if(IsKeyReserved(key_code))
         return;
-
-    using KeyFactory = std::unique_ptr<IKey>(*)(std::string&&);
-    static const KeyFactory factories[MAX_ITEMS] = {
-        nullptr,  /* BIND_NAME handled separately */
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<KeyCombination>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<KeyText>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<KeyDelay>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<MouseMovement>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<MouseInterpolate>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<MousePress>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<MouseRelease>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<MouseClick>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<BashCommand>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<CommandExecute>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<CommandXml>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<KeyBringAppToForeground>(std::move(s)); },
-        [](std::string&& s) -> std::unique_ptr<IKey> { return std::make_unique<KeyFindImageOnScreen>(std::move(s)); },
-    };
 
     size_t pos = 1;
     while(pos < str.length() - 1)
     {
-        size_t first_end = str.find("]", pos + 1);
-        std::array<size_t, MAX_ITEMS> first_pos;
-        for(std::underlying_type_t<MacroTypes> i = 0; i != MAX_ITEMS; ++i)
-            first_pos[i] = str.substr(0, first_end).find(start_str_arr[i], pos - 1);
+        const size_t first_end = str.find("]", pos + 1);
+        const std::string head = str.substr(0, first_end);
 
-        uint8_t input_type = 0xFF;
-        uint8_t not_empty_cnt = 0;
-        for(std::underlying_type_t<MacroTypes> i = 0; i != MAX_ITEMS; ++i)
+        /* Exactly one keyword may introduce this element; two means the line is
+           ambiguous and none means it is malformed. */
+        const MacroKeyword* matched = nullptr;
+        size_t matched_pos = std::string::npos;
+        size_t match_count = 0;
+        for(const MacroKeyword& keyword : kMacroKeywords)
         {
-            if(first_pos[i] != std::string::npos)
-            {
-                input_type = i;
-                not_empty_cnt++;
-            }
+            const size_t found = head.find(keyword.token, pos - 1);
+            if(found == std::string::npos)
+                continue;
+            matched = &keyword;
+            matched_pos = found;
+            ++match_count;
         }
 
-        if(not_empty_cnt > 1 || input_type == 0xFF)
+        if(match_count != 1)
         {
             LOG(LogLevel::Error, "Error with config file macro formatting: {}", str);
             return;
         }
 
         pos = first_end;
-        std::string sequence = utils::extract_string(str, first_pos[input_type], first_end, start_str_arr[input_type].size());
+        std::string sequence = utils::extract_string(str, matched_pos, first_end, matched->token.size());
 
-        if(input_type == MacroTypes::BIND_NAME)
+        if(matched->token == kBindNameToken)
         {
             c->bind_name[key_code] = std::move(sequence);
+            continue;
         }
-        else if(factories[input_type])
+
+        try
         {
-            try
-            {
-                c->key_vec[key_code].push_back(factories[input_type](std::move(sequence)));
-            }
-            catch(const std::exception& e)
-            {
-                LOG(LogLevel::Error, "Invalid argument for {}: {}", start_str_arr[input_type], e.what());
-            }
+            c->key_vec[key_code].push_back(matched->create(std::move(sequence)));
         }
-        else
+        catch(const std::exception& e)
         {
-            LOG(LogLevel::Error, "Invalid sequence/text format in line: {}", str);
+            LOG(LogLevel::Error, "Invalid argument for {}: {}", matched->token, e.what());
         }
     }
     c->flags[key_code] = flags;
 
     if(c->bind_name[key_code].empty())
     {
-        c->bind_name[key_code] = "Unknown macro"; /* wxTreeList won't show empty string as row */
-        LOG(LogLevel::Warning, "Macro name for key {} missing. Giving it 'Unknown macro', feel free to change it.", key_code);
+        c->bind_name[key_code] = "Unknown macro"; /* wxTreeList won\'t show empty string as row */
+        LOG(LogLevel::Warning, "Macro name for key {} missing. Giving it \'Unknown macro\', feel free to change it.", key_code);
     }
 }
-
 void CustomMacro::SimulateKeypress(const std::string& key, bool directly_execute_alarm)
 {
     pressed_keys = key;
@@ -630,7 +658,7 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
 uint16_t CustomMacro::GetKeyScanCode(const std::string& str)
 {
     auto it = scan_codes.find(str);
-    return it != scan_codes.end() ? it->second : 0xFFFF;
+    return it != scan_codes.end() ? static_cast<uint16_t>(it->second) : uint16_t{0xFFFF};
 }
 
 std::string CustomMacro::GetKeyStringFromScanCode(int scancode)
@@ -642,53 +670,15 @@ std::string CustomMacro::GetKeyStringFromScanCode(int scancode)
 void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
 {
     std::scoped_lock lock(executor_mtx);
-    if(PrintScreenSaver::Get()->screenshot_key == pressed_keys)
-    {
-        wxGetApp().CallAfter([]
-        {
-            if(auto* saver = PrintScreenSaver::TryGet())
-                saver->SaveScreenshot();
-        });
-        return;
-    }
-    if(PathSeparator::Get()->replace_key == pressed_keys)
-    {
-        wxGetApp().CallAfter([]
-        {
-            if(auto* separator = PathSeparator::TryGet())
-                separator->ReplaceClipboard(PathSeparator::ReplaceType::PATH_SEPARATOR);
-        });
-        return;
-    }
-    if(bring_to_foreground_key == pressed_keys)
-    {
-        wxGetApp().CallAfter([]
-        {
-            if(auto* macros = CustomMacro::TryGet())
-                macros->ExecuteForegroundKeypress();
-        });
-        return;
-    }
-    if(AntiLock::Get()->is_enabled && AntiLock::Get()->toggle_key == pressed_keys)
-    {
-        AntiLock::Get()->Toggle();
-        return;
-    }
-    if(wxGetApp().script_launcher->launcher_key == pressed_keys)
-    {
-        wxGetApp().script_launcher->Execute();
-        return;
-    }
 
-    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-    if(time_tracker->GetToggleKey() == pressed_keys)
+    /* Features get first refusal on the key. This used to be an if-chain naming
+       six services; the chain is now a registry the composition root fills. */
+    if(m_Hotkeys && m_Hotkeys->Dispatch(pressed_keys))
+        return;
+
+    if(pressed_keys == bring_to_foreground_key)
     {
-        wxGetApp().CallAfter([]
-        {
-            auto* frame = dynamic_cast<MyFrame*>(wxGetApp().GetTopWindow());
-            if(frame && frame->timesheet_panel)
-                frame->timesheet_panel->ToggleWorktime();
-        });
+        ExecuteForegroundKeypress();
         return;
     }
 
@@ -702,12 +692,12 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
         {
             if(macros[0]->flags[pressed_keys] == MacroFlags::Alarm && !directly_execute_alarm)
             {
-                std::unique_ptr<AlarmEntryHandler>& alarm_entry = wxGetApp().alarm_entry;
-                alarm_entry->HandleKeypress(pressed_keys);
+                if(m_AlarmHandler)
+                    m_AlarmHandler(pressed_keys);
                 return;
             }
             for(const auto& i : it->second)
-                i->Execute();
+                i->Execute(m_Context);
         }
     };
 
@@ -729,7 +719,7 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
                     if(it != m->key_vec.end())
                     {
                         for(const auto& i : it->second)
-                            i->Execute();
+                            i->Execute(m_Context);
                     }
                     app_found = true;
                     break;
@@ -754,9 +744,10 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
 
 void CustomMacro::ExecuteForegroundKeypress()
 {
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
-    if(frame)
-        frame->ToggleForegroundVisibility();
+    /* Showing or hiding the window is the application's business, not the macro
+       engine's; the composition root supplies the action. */
+    if(m_ForegroundToggle)
+        m_ForegroundToggle();
 }
 
 const std::unordered_map<std::string, int> CustomMacro::scan_codes =
@@ -931,3 +922,116 @@ const std::unordered_map<int, std::string> CustomMacro::hid_scan_codes =
         {0xF6, "RALT"},
         {0xF7, "RGUI"}
 };
+
+void MacroSettings::LoadSettings(SettingsReader& reader)
+{
+    if(auto section = reader.OptionalSection("Macro_Config"))
+    {
+        utils::ini::ReadValueIfexists(section, "UsePerApplicationMacros", m_Macros.use_per_app_macro);
+        utils::ini::ReadValueIfexists(section, "UseAdvancedKeyBinding", m_Macros.advanced_key_binding);
+        utils::ini::ReadValueIfexists(section, "BringToForegroundKey", m_Macros.bring_to_foreground_key);
+        utils::ini::ReadValueIfexists(section, "ScriptLauncherKey", m_Launcher.launcher_key);
+    }
+
+    m_Macros.ResetMacros();
+
+    auto global = std::make_unique<MacroAppProfile>();
+    auto& global_child = reader.RequiredSection("Keys_Global");
+    for(auto& key : global_child)
+    {
+        std::string& str = key.second.data();
+        reader.Track("Keys_Global", key.first, str);
+        m_Macros.ParseMacroKeys(0, key.first, str, global, MacroFlags::None);
+    }
+    global->app_name = "Global";
+    m_Macros.AddMacroProfile(std::move(global));
+
+    /* Per-application macros live in a numbered section family. */
+    for(std::size_t counter = 1; reader.CountSection("Keys_Macro" + std::to_string(counter)) == 1; ++counter)
+    {
+        auto profile = std::make_unique<MacroAppProfile>();
+        const std::string section = "Keys_Macro" + std::to_string(counter);
+        auto& child = reader.RequiredSection(section);
+        for(auto& key : child)
+        {
+            reader.Track(section, key.first, key.second.data());
+            if(key.first == "AppName")
+            {
+                profile->app_name = key.second.data();
+                continue;
+            }
+            std::string& str = key.second.data();
+            m_Macros.ParseMacroKeys(counter, key.first, str, profile, MacroFlags::None);
+        }
+        m_Macros.AddMacroProfile(std::move(profile));
+    }
+}
+
+void MacroSettings::SaveSettings(std::ostream& out, bool write_defaults) const
+{
+    out << "# Possible macro keywords: \n";
+    out << "# BIND_NAME[binding name] = Set the name if macro. Should be used as first\n";
+    out << "# KEY_TYPE[text] = Press & release given keys in sequence to type a text\n";
+    out << "# KEY_SEQ[CTRL+C] = Press all given keys after each other and release it when each was pressed - ideal for key shortcats\n";
+    out << "# DELAY[time in ms] = Waits for given milliseconds\n";
+    out << "# DELAY[min ms - max ms] = Waits randomly between min ms and max ms\n";
+    out << "# MOUSE_MOVE[x,y] = Move mouse to given coordinates\n";
+    out << "# MOUSE_INTERPOLATE[x,y] = Move mouse with interpolation to given coordinates\n";
+    out << "# MOUSE_PRESS[key] = Press given mouse key\n";
+    out << "# MOUSE_RELEASE[key] = Release given mouse key\n";
+    out << "# MOUSE_CLICK[key] = Click (press and release) with mouse\n";
+    out << "# BASH[key] = Execute specified command(s) with command line and keeps terminal shown\n";
+    out << "# CMD[key] = Execute specified command(s) with command line without terminal\n";
+    out << "# CMD_XML[PageName+CommandName] = Execute predefined command from Cmds.xml\n";
+    out << "# CMD_FG[app_name.exe,Window title name] = Bring specified app with given title to the foreground\n";
+    out << "# CMD_IMG[path_to_image,offset x,offset y] = Scan for given image on screen and clicks on it if found\n";
+    out << "\n";
+    out << "[Macro_Config]\n";
+    out << "# Use per-application macros. AppName is searched in active window title, so window name must contain AppName\n";
+    out << "UsePerApplicationMacros = " << m_Macros.use_per_app_macro << "\n";
+    out << "\n";
+    out << "# If enabled, you can bind multiple key combinations with special keys like RSHIFT + 1, but can't bind SHIFT, CTRL and other special keys alone\n";
+    out << "UseAdvancedKeyBinding = " << m_Macros.advanced_key_binding << "\n";
+    out << "\n";
+    out << "# If set to valid key, pressing this key will bring this application to foreground or minimize it to the tray\n";
+    out << "BringToForegroundKey = " << m_Macros.bring_to_foreground_key << "\n";
+    out << "# Key to launch (.py, .js) scripts from file explorer\n";
+    out << "ScriptLauncherKey = " << m_Launcher.launcher_key << "\n";
+    out << "\n";
+
+    if(write_defaults)
+    {
+        out << "[Keys_Global]\n";
+        out << "NUM_0 = BIND_NAME[global macro 1] KEY_SEQ[A+B+C]\n";
+        out << "NUM_1 = BIND_NAME[global macro 2] KEY_TYPE[global macro 1]\n";
+        out << "\n";
+        out << "[Keys_Macro1]\n";
+        out << "AppName = Notepad\n";
+        out << "NUM_1 = BIND_NAME[close notepad++] KEY_TYPE[test string from WindowsHelper.exe] DELAY[100] KEY_TYPE[Closing window...] DELAY[100-3000] KEY_SEQ[LALT+F4] DELAY[100] KEY_SEQ[RIGHT] KEY_SEQ[ENTER]\n";
+    }
+    else
+    {
+        int cnt = 0;
+        std::string key;
+        for(auto& profile : m_Macros.GetMacros())
+        {
+            if(!cnt)
+                out << "[Keys_Global]\n";
+            else
+            {
+                out << std::format("\n[Keys_Macro{}]\n", cnt);
+                out << std::format("AppName = {}\n", profile->app_name);
+            }
+            cnt++;
+            for(auto& entry : profile->key_vec)
+            {
+                key = std::format("{} = BIND_NAME[{}]", entry.first, profile->bind_name[entry.first]);
+                for(auto& action : entry.second)
+                    key += action->GenerateText(TextFormat::Ini);
+                out << key << '\n';
+                key.clear();
+            }
+        }
+    }
+    out << "\n";
+}

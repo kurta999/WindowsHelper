@@ -1,4 +1,10 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "CanEntryHandler.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
+#include "SettingsReader.hpp"
+#include <ostream>
+#include "CanSerialPort.hpp"
 
 CanEntryHandler::CanEntryHandler(ICanEntryLoader& loader, ICanRxEntryLoader& rx_loader, ICanMappingLoader& mapping_loader,
     ICanTransport& transport, IClock& clock, ICanEventSink* event_sink) :
@@ -353,7 +359,8 @@ template <typename T> void CanEntryHandler::HandleBitReading(uint32_t frame_id, 
         data_size = data_ptr->size();
     }
 
-    uint64_t value = get_bitfield(data_ptr->data(), data_size, offset, m->m_Size);
+    uint64_t value = get_bitfield(data_ptr->data(), static_cast<uint16_t>(data_size),
+        static_cast<uint16_t>(offset), m->m_Size);
     T extracted = static_cast<T>(value);
     info.push_back({
         std::format("{}         (offset: {}, size: {}, range: {} - {})", m->m_Name, offset, m->m_Size, m->m_MinVal, m->m_MaxVal),
@@ -367,7 +374,7 @@ template <typename T> void CanEntryHandler::HandleBitWriting(uint32_t frame_id, 
     try
     {
         T raw_data = static_cast<T>(std::stoi(new_data[pos]));
-        set_bitfield(raw_data, offset, size, byte_array, 8);
+        set_bitfield(static_cast<uint64_t>(raw_data), offset, size, byte_array, 8);
     }
     catch(const std::exception& e)
     {
@@ -466,4 +473,36 @@ extern "C" int isotp_user_send_can(const uint32_t arbitration_id, const uint8_t*
     (void)data;
     (void)size;
     return ISOTP_RET_ERROR;
+}
+
+void CanSenderSettings::LoadSettings(SettingsReader& reader)
+{
+    m_Port.SetEnabled(utils::stob(reader.Required("CANSender", "Enable")));
+    m_Port.SetComPort(utils::stoi<uint16_t>(reader.Required("CANSender", "COM")));
+    m_Port.SetDeviceType(static_cast<CanDeviceType>(utils::stoi<uint8_t>(reader.Required("CANSender", "DeviceType"))));
+    m_Entries.ToggleAutoSend(utils::stob(reader.Required("CANSender", "AutoSend")));
+    m_Entries.ToggleAutoRecord(utils::stob(reader.Required("CANSender", "AutoRecord")));
+    m_Entries.SetRecordingLogLevel(utils::stoi<uint8_t>(reader.Required("CANSender", "DefaultRecordingLogLevel")));
+    m_Entries.SetFavouriteLevel(utils::stoi<uint8_t>(reader.Required("CANSender", "DefaultFavouriteLevel")));
+    m_Entries.SetDefaultEcuId(static_cast<uint32_t>(std::strtol(reader.Required("CANSender", "DefaultEcuId").c_str(), nullptr, 16)));
+    m_Entries.default_tx_list = reader.Required("CANSender", "DefaultTxList");
+    m_Entries.default_rx_list = reader.Required("CANSender", "DefaultRxList");
+    m_Entries.default_mapping = reader.Required("CANSender", "DefaultMapping");
+}
+
+void CanSenderSettings::SaveSettings(std::ostream& out, bool) const
+{
+    out << "[CANSender]\n";
+    out << "Enable = " << m_Port.IsEnabled() << "\n";
+    out << "COM = " << m_Port.GetComPort() << " # Com port for CAN UART where data is received/sent from/to STM32\n";
+    out << "DeviceType = " << static_cast<int>(m_Port.GetDeviceType()) << " # 0 = STM32, 1 = LAWICEL\n";
+    out << "AutoSend = " << m_Entries.IsAutoSend() << "\n";
+    out << "AutoRecord = " << m_Entries.IsAutoRecord() << "\n";
+    out << "DefaultRecordingLogLevel = " << static_cast<int>(m_Entries.GetRecordingLogLevel()) << "\n";
+    out << "DefaultFavouriteLevel = " << static_cast<int>(m_Entries.GetFavouriteLevel()) << "\n";
+    out << "DefaultEcuId = " << std::format("{:X}", m_Entries.GetDefaultEcuId()) << "\n";
+    out << "DefaultTxList = " << m_Entries.default_tx_list.generic_string() << "\n";
+    out << "DefaultRxList = " << m_Entries.default_rx_list.generic_string() << "\n";
+    out << "DefaultMapping = " << m_Entries.default_mapping.generic_string() << "\n";
+    out << "\n";
 }

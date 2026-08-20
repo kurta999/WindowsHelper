@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "MainFrameAccess.hpp"
 
 wxBEGIN_EVENT_TABLE(TimeTrackerPanel, wxPanel)
 EVT_GRID_CELL_CHANGED(TimeTrackerPanel::OnCellValueChanged)
@@ -304,7 +305,7 @@ void TimeTrackerPanel::ToggleWorktime()
         SetWorktimeUi(false);
     }
 
-    MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+    MyFrame* frame = TryGetMainFrame();
     if(frame)
     {
         frame->PostNotification(WorktimeToggledNotification{is_working,
@@ -650,7 +651,7 @@ void TimeTrackerPanel::OnKeyDown(wxKeyEvent& evt)
                     {
                         wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
                         wxTheClipboard->Close();
-                        MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+                        MyFrame* frame = TryGetMainFrame();
                         frame->PostNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
                     }
                 }
@@ -748,7 +749,7 @@ void TimeTrackerPanel::HandleElapsedTime()
         is_working = false;
         lastTimeEntryId.reset();
         SetWorktimeUi(false);
-        MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+        MyFrame* frame = TryGetMainFrame();
         if(frame)
             frame->PostNotification(WorktimeToggledNotification{false, std::chrono::seconds{elapsed_seconds}});
         return;
@@ -782,7 +783,7 @@ void TimeTrackerPanel::HandleElapsedTime()
                 is_working = false;
                 lastTimeEntryId.reset();
                 SetWorktimeUi(false);
-                MyFrame* frame = ((MyFrame*)(wxGetApp().GetTopWindow()));
+                MyFrame* frame = TryGetMainFrame();
                 if(frame)
                     frame->PostNotification(WorktimeToggledNotification{false, std::chrono::seconds{elapsed_seconds}});
                 return;

@@ -1,4 +1,8 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "CryptoPrice.hpp"
+#include "Settings.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 #include "CryptoPriceParser.hpp"
 
 namespace

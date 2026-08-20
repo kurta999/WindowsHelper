@@ -1,5 +1,14 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "Sensors.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 #include <regex>
+#include "BsecHandler.hpp"
+#include "DatabaseLogic.hpp"
+#include "Server.hpp"
+#include "SensorDataParser.hpp"
+#include "SettingsReader.hpp"
+#include <ostream>
 
 // ---------------------------------------------------------------------------
 // Init
@@ -35,7 +44,7 @@ void Sensors::HandleAndForwardIncomingMeasurements(const char* data, size_t len,
     if(!ok) return;
 
     for(const auto& target : Server::Get()->GetForwardTargets())
-        utils::SendTcpBlocking(target.address, target.port, data, len, 300, true);
+        utils::SendTcpBlocking(target.address, static_cast<uint16_t>(target.port), data, len, 300, true);
 }
 
 bool Sensors::ProcessIncomingData(const char* data, size_t len, const char* from_ip)
@@ -94,7 +103,7 @@ void Sensors::HandleMeasurements(const std::vector<std::string>& f)
     BsecHandler::Get()->AddMeasurementsAndCalculate(
         utils::stoi<int>(f[IDX_BME680_TIMESTAMP]),
         temp, pressure, hum,
-        utils::stoi<int>(f[IDX_BME680_GAS_RESISTANCE]));
+        static_cast<float>(utils::stoi<int>(f[IDX_BME680_GAS_RESISTANCE])));
     float voc = BsecHandler::Get()->GetIaq();
 
     float r   = boost::lexical_cast<float>(f[IDX_R]);
@@ -301,3 +310,37 @@ void Sensors::WriteGraphs()
     WriteGraph("UV.html",          0,    10000, "UV",          &Measurement::uv);
 }
 
+void Sensors::LoadSettings(SettingsReader& reader)
+{
+    Server::Get()->SetEnabled(utils::stob(reader.Required("Sensors", "Enable")));
+    Server::Get()->SetPort(utils::stoi<uint16_t>(reader.Required("Sensors", "TCP_Port")));
+
+    /* Optional so existing settings.ini files keep working. When it is absent
+       the server stays on loopback, which is the safe default. */
+    std::string listening_ip = "127.0.0.1";
+    if(auto section = reader.OptionalSection("Sensors"))
+        utils::ini::ReadValueIfexists(section, "ListeningIp", listening_ip);
+    Server::Get()->SetBindAddress(listening_ip);
+
+    SetGraphGenerationInterval(utils::stoi<uint16_t>(reader.Required("Sensors", "GraphGenerationInterval")));
+    SetGraphResolution(utils::stoi<uint16_t>(reader.Required("Sensors", "GraphResolution")));
+    SetIntegrationTime(utils::stoi<uint16_t>(reader.Required("Sensors", "IntegrationTime")));
+    Server::Get()->SetForwardIpAddress(reader.Required("Sensors", "MeasurementForward"));
+    Server::Get()->SetForwardIpAddress2(reader.Required("Sensors", "MeasurementForward2"));
+}
+
+void Sensors::SaveSettings(std::ostream& out, bool) const
+{
+    out << "[Sensors]\n";
+    out << "Enable = " << Server::Get()->IsEnabled() << " # Toggle TCP server" << "\n";
+    out << "TCP_Port = " << Server::Get()->GetPort() << " # TCP Port for receiving measurements from sensors\n";
+    out << "# Interface to bind to. Keep 127.0.0.1 unless sensors live on other machines:\n";
+    out << "# the backend accepts commands that open Explorer windows and has no authentication.\n";
+    out << "ListeningIp = " << Server::Get()->GetBindAddress() << "\n";
+    out << "GraphGenerationInterval = " << GetGraphGenerationInterval() << " # Minutes\n";
+    out << "GraphResolution = " << GetGraphResolution() << " # Number of different measurement points in generated graph\n";
+    out << "IntegrationTime = " << GetIntegrationTime() << " # Seconds\n";
+    out << "MeasurementForward = " << Server::Get()->GetForwardIpAddress() << "\n";
+    out << "MeasurementForward2 = " << Server::Get()->GetForwardIpAddress2() << "\n";
+    out << "\n";
+}

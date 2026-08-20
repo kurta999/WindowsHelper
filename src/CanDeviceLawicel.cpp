@@ -1,4 +1,7 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "CanDeviceLawicel.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 
 constexpr size_t CAN_SERIAL_RESPONSE_BUFFER_SIZE = 64;
 
@@ -6,24 +9,14 @@ constexpr const char MESSAGE_TRANSMIT_STANDARD_FRAME = 't';
 constexpr const char MESSAGE_TRANSMIT_EXTENDED_FRAME = 'T';
 constexpr const char MESSAGE_TRANSMIT_VERSION_INFO = 'V';
 
-CanDeviceLawicel::CanDeviceLawicel(boost::circular_buffer<char>& CircBuff) :
-    m_CircBuff(CircBuff)
+CanDeviceLawicel::CanDeviceLawicel() = default;
+
+CanDeviceLawicel::~CanDeviceLawicel() = default;
+
+void CanDeviceLawicel::DecodeReceivedBytes(std::span<const std::uint8_t> received, const CanFrameReceiver& receiver)
 {
-
-}
-
-CanDeviceLawicel::~CanDeviceLawicel()
-{
-
-}
-
-void CanDeviceLawicel::ProcessReceivedFrames(std::mutex& rx_mutex, const CanFrameReceiver& receiver)
-{
-    std::unique_lock lock(rx_mutex);
-    std::string received(m_CircBuff.begin(), m_CircBuff.end());
-    m_CircBuff.clear();
-    lock.unlock();
-    for(auto& frame : m_Decoder.Feed(received))
+    const std::string bytes(received.begin(), received.end());
+    for(auto& frame : m_Decoder.Feed(bytes))
     {
         receiver(frame.id, static_cast<uint8_t>(frame.data.size()), frame.data.data());
     }

@@ -1,4 +1,7 @@
-#include "pch.hpp"
+#include "pch_core.hpp"
+#include "ModbusMasterSerialPort.hpp"
+#include "Logger.hpp"
+#include "Utils.hpp"
 #include "ModbusProtocol.hpp"
 
 constexpr uint32_t RX_QUEUE_MAX_SIZE = 1000;
@@ -155,9 +158,9 @@ void ModbusMasterSerialPort::SetupHeader(std::vector<uint8_t>& vec, uint8_t slav
     {
         WriteToByteBuffer<uint16_t>(vec, sequence_id);
         WriteToByteBuffer<uint16_t>(vec, 0x0);
-        WriteToByteBuffer<uint16_t>(vec, len + 2);
+        WriteToByteBuffer<uint16_t>(vec, static_cast<uint16_t>(len + 2));
         WriteToByteBuffer<uint8_t>(vec, slave_id);
-        WriteToByteBuffer<uint8_t>(vec, fcode);
+        WriteToByteBuffer<uint8_t>(vec, static_cast<uint8_t>(fcode));
         sequence_id++;
     }
     else
@@ -286,7 +289,7 @@ std::expected<std::vector<uint16_t>, ModbusError> ModbusMasterSerialPort::ReadHo
     uint16_t offset = read_offset;
     while (remaining > 0)
     {
-        size_t step = std::min<size_t>(remaining, MAX_HOLDING_REG_ONCE);
+        const uint16_t step = static_cast<uint16_t>(std::min<size_t>(remaining, MAX_HOLDING_REG_ONCE));
         auto tmp = ReadHoldingRegister(slave_id, offset, step);
         if(!tmp.has_value())
             return std::unexpected(tmp.error());
@@ -321,7 +324,7 @@ std::expected<std::vector<uint8_t>, ModbusError> ModbusMasterSerialPort::WriteHo
         SetupHeader(vec, slave_id, FC_WriteMultipleRegister, 5 + static_cast<uint16_t>(buffer_size));
         WriteToByteBuffer(vec, write_offset);
         WriteToByteBuffer(vec, write_count);
-        vec.push_back(buffer_size);
+        vec.push_back(static_cast<uint8_t>(buffer_size));
         for(auto& reg : buffer) { vec.push_back(reg >> 8 & 0xFF); vec.push_back(reg & 0xFF); }
     }
     AddCrcToFrame(vec);
@@ -378,7 +381,7 @@ std::expected<std::vector<uint16_t>, ModbusError> ModbusMasterSerialPort::ReadIn
     uint16_t offset = read_offset;
     while(remaining > 0)
     {
-        size_t step = std::min<size_t>(remaining, MAX_HOLDING_REG_ONCE);
+        const uint16_t step = static_cast<uint16_t>(std::min<size_t>(remaining, MAX_HOLDING_REG_ONCE));
         auto tmp = ReadInputRegister(slave_id, offset, step);
         if(!tmp.has_value())
             return std::unexpected(tmp.error());
@@ -412,7 +415,8 @@ void ModbusMasterSerialPort::Init()
 {
     if(is_enabled)
     {
-        auto recv_f = [this](const char* data, unsigned int len) { OnUartDataReceived(data, len); };
+        /* The transport hands out a size_t length; narrowing it is the caller's job. */
+        auto recv_f = [this](const char* data, std::size_t len) { OnUartDataReceived(data, static_cast<unsigned int>(len)); };
         auto send_f = [this](CallbackAsyncSerial& serial_port) { OnDataSent(serial_port); };
         InitInternal("ModbusMasterSerialPort", SERIAL_PORT_TIMEOUT, SERIAL_PORT_EXCEPTION_TIMEOUT, recv_f, send_f, 0, false);
     }

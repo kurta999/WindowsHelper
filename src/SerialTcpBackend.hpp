@@ -10,6 +10,9 @@
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/signal_set.hpp>
 #include <boost/asio/write.hpp>
+#include "interface/ISettingsBinding.hpp"
+#include <iosfwd>
+#include <string_view>
 using boost::asio::ip::tcp;
 using boost::asio::use_awaitable_t;
 using tcp_acceptor = use_awaitable_t<>::as_default_on_t<tcp::acceptor>;
@@ -17,11 +20,16 @@ using tcp_socket = use_awaitable_t<>::as_default_on_t<tcp::socket>;
 namespace this_coro = boost::asio::this_coro;
 #endif
 
-class SerialTcpBackend : public CSingleton < SerialTcpBackend >
+class SerialTcpBackend : public CSingleton < SerialTcpBackend >, public ISettingsBinding
 {
     friend class CSingleton < SerialTcpBackend >;
 
 public:
+    // ISettingsBinding - this subsystem owns its own block of settings.ini.
+    [[nodiscard]] std::string_view SettingsSection() const override { return "COM_TcpBackend"; }
+    void LoadSettings(SettingsReader& reader) override;
+    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+
     SerialTcpBackend();
     ~SerialTcpBackend();
 

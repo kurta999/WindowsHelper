@@ -1,3 +1,5 @@
+#pragma once
+
 #include "utils/CSingleton.hpp"
 
 #include <boost/date_time/gregorian/gregorian.hpp>

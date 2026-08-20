@@ -2,16 +2,24 @@
 
 #include "utils/CSingleton.hpp"
 #include <inttypes.h>
+#include "interface/ISettingsBinding.hpp"
+#include <iosfwd>
+#include <string_view>
 
 constexpr int64_t MAX_CPU_POWER_SAVER_QUEUE_SIZE = 50;
 
 static_assert((MAX_CPU_POWER_SAVER_QUEUE_SIZE & 1) == 0, "MAX_QUEUE_SIZE has to be even");
 
-class IdlePowerSaver : public CSingleton < IdlePowerSaver >
+class IdlePowerSaver : public CSingleton < IdlePowerSaver >, public ISettingsBinding
 {
     friend class CSingleton < IdlePowerSaver >;
 
 public:
+    // ISettingsBinding - this subsystem owns its own block of settings.ini.
+    [[nodiscard]] std::string_view SettingsSection() const override { return "IdlePowerSaver"; }
+    void LoadSettings(SettingsReader& reader) override;
+    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+
     IdlePowerSaver();
     ~IdlePowerSaver();
 

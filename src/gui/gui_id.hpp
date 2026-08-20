@@ -1,7 +1,6 @@
 #pragma once
 
-constexpr int WINDOW_SIZE_X = 1024;
-constexpr int WINDOW_SIZE_Y = 768;
+#include "Settings.hpp"
 
 enum
 {
