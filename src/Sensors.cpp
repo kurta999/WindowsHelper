@@ -9,6 +9,7 @@
 #include "SensorDataParser.hpp"
 #include "SettingsReader.hpp"
 #include <ostream>
+#include "utils/XmlDocument.hpp"
 
 // ---------------------------------------------------------------------------
 // Init

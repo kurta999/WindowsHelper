@@ -1,5 +1,7 @@
 #pragma once
 
+#include "utils/AsyncSerial.hpp"
+
 #include <string>
 #include <chrono>
 #include <functional>

@@ -9,6 +9,10 @@
 #include "SettingsReader.hpp"
 #include <ostream>
 
+#include <bitfield/bitfield.h>
+
+using namespace std::chrono_literals;
+
 constexpr int NUM_EVENTLOG_ENTRIES = 8;
 constexpr int EVENTLOG_ENTRY_SIZE = 9;
 constexpr int EVENTLOG_BUFFER_SIZE = NUM_EVENTLOG_ENTRIES * EVENTLOG_ENTRY_SIZE;
@@ -32,7 +36,6 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
     if(!document)
         return false;
 
-    bool ret = true;
     boost::property_tree::ptree& pt = *document;
     try
     {
@@ -193,17 +196,15 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
         if (num_entries.holdingRegisters == 0xFFFF) num_entries.holdingRegisters = register_offset_holding;
         if (num_entries.inputRegisters  == 0xFFFF) num_entries.inputRegisters  = register_offset_input;
     }
-    catch(const boost::property_tree::xml_parser_error& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}, {}", e.filename(), e.what());
-        ret = false;
-    }
     catch(const std::exception& e)
     {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
+        /* utils::xml::Load already reported anything that was not well-formed,
+           so what reaches here is a document that parsed but does not contain
+           what this loader expects - a missing element or an unreadable value. */
+        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
+        return false;
     }
-    return ret;
+    return true;
 }
 
 bool HybridModbusEntryLoader::IsJson(const std::filesystem::path& path)
@@ -275,7 +276,6 @@ bool HybridModbusEntryLoader::SelectDevice(const std::string& device)
 bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
     ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) const
 {
-    bool ret = true;
     boost::property_tree::ptree pt;
     auto& root_node = pt.add_child("Modbus", boost::property_tree::ptree{});
     root_node.add("SlaveAddress", slave_id);

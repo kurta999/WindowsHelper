@@ -5,13 +5,14 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 
+#include <bitfield/bitfield.h>
+
 bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std::unique_ptr<CanTxEntry>>& e)
 {
     auto document = utils::xml::Load(path);
     if(!document)
         return false;
 
-    bool ret = true;
     boost::property_tree::ptree& pt = *document;
     try
     {
@@ -58,22 +59,19 @@ bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std:
                 style.color, style.bg_color, style.is_bold, style.scale, style.font_face));
         }
     }
-    catch(const boost::property_tree::xml_parser_error& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}, {}", e.filename(), e.what());
-        ret = false;
-    }
     catch(const std::exception& e)
     {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
+        /* utils::xml::Load already reported anything that was not well-formed,
+           so what reaches here is a document that parsed but does not contain
+           what this loader expects - a missing element or an unreadable value. */
+        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
+        return false;
     }
-    return ret;
+    return true;
 }
 
 bool XmlCanEntryLoader::Save(const std::filesystem::path& path, std::vector<std::unique_ptr<CanTxEntry>>& e) const
 {
-    bool ret = true;
     boost::property_tree::ptree pt;
     auto& root_node = pt.add_child("CanUsbXml", boost::property_tree::ptree{});
     for(auto& i : e)
@@ -102,7 +100,6 @@ bool XmlCanRxEntryLoader::Load(const std::filesystem::path& path, std::unordered
     if(!document)
         return false;
 
-    bool ret = true;
     boost::property_tree::ptree& pt = *document;
     try
     {
@@ -130,22 +127,19 @@ bool XmlCanRxEntryLoader::Load(const std::filesystem::path& path, std::unordered
             loglevels[frame_id] = v.second.get_child("LogLevel").get_value<uint8_t>();
         }
     }
-    catch(const boost::property_tree::xml_parser_error& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}, {}", e.filename(), e.what());
-        ret = false;
-    }
     catch(const std::exception& e)
     {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
+        /* utils::xml::Load already reported anything that was not well-formed,
+           so what reaches here is a document that parsed but does not contain
+           what this loader expects - a missing element or an unreadable value. */
+        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
+        return false;
     }
-    return ret;
+    return true;
 }
 
 bool XmlCanRxEntryLoader::Save(const std::filesystem::path& path, std::unordered_map<uint32_t, std::string>& e, std::unordered_map<uint32_t, uint8_t>& loglevels) const
 {
-    bool ret = true;
     boost::property_tree::ptree pt;
     auto& root_node = pt.add_child("CanUsbRxXml", boost::property_tree::ptree{});
     for(auto& [id, comment] : e)
@@ -165,7 +159,6 @@ bool XmlCanMappingLoader::Load(const std::filesystem::path& path, CanMapping& ma
     if(!document)
         return false;
 
-    bool ret = true;
     boost::property_tree::ptree& pt = *document;
     try
     {
@@ -256,22 +249,19 @@ bool XmlCanMappingLoader::Load(const std::filesystem::path& path, CanMapping& ma
                 LOG(LogLevel::Warning, "Calculated size for frame {} ({}) is bigger than predefined {}!", meta.name, calculated_size, meta.size);
         }
     }
-    catch(const boost::property_tree::xml_parser_error& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}, {}", e.filename(), e.what());
-        ret = false;
-    }
     catch(const std::exception& e)
     {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
+        /* utils::xml::Load already reported anything that was not well-formed,
+           so what reaches here is a document that parsed but does not contain
+           what this loader expects - a missing element or an unreadable value. */
+        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
+        return false;
     }
-    return ret;
+    return true;
 }
 
 bool XmlCanMappingLoader::Save(const std::filesystem::path& path, CanMapping& mapping, const CanFrameMetadataMap& metadata) const
 {
-    bool ret = true;
     boost::property_tree::ptree pt;
     auto& root_node = pt.add_child("CanFrameMapping", boost::property_tree::ptree{});
     for(auto& [frame_id, fields] : mapping)

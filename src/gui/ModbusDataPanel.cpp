@@ -8,6 +8,8 @@
 #include <cmath>
 #include "MainFrameAccess.hpp"
 
+using namespace std::chrono_literals;
+
 wxBEGIN_EVENT_TABLE(ModbusDataPanel, wxPanel)
 EVT_GRID_CELL_CHANGED(ModbusDataPanel::OnCellValueChanged)
 EVT_SIZE(ModbusDataPanel::OnSize)

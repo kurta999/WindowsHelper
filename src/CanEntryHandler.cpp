@@ -5,6 +5,9 @@
 #include "SettingsReader.hpp"
 #include <ostream>
 #include "CanSerialPort.hpp"
+#include <bitfield/bitfield.h>
+
+using namespace std::chrono_literals;
 
 CanEntryHandler::CanEntryHandler(ICanEntryLoader& loader, ICanRxEntryLoader& rx_loader, ICanMappingLoader& mapping_loader,
     ICanTransport& transport, IClock& clock, ICanEventSink* event_sink) :

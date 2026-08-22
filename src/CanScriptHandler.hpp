@@ -1,5 +1,7 @@
 #pragma once
 
+#include <isotp/isotp.h>
+
 #include "ICanResultPanel.hpp"
 #include "ICanObserver.hpp"
 #include "Logger.hpp"

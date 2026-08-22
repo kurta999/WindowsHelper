@@ -49,6 +49,8 @@ typedef struct tagPOINT
 enum class TextFormat { Plain, Ini };
 
 class ICmdExecutor;
+class IScreenAutomation;
+class IMeasurementSink;
 
 // !\brief What a macro action needs from the rest of the application.
 //
@@ -59,6 +61,12 @@ class ICmdExecutor;
 struct MacroContext
 {
     ICmdExecutor* command_executor = nullptr;
+
+    /* The screen and the sensor pipeline, for the two actions that need them.
+       Reaching ImageRecognition and Sensors directly was the only dependency
+       pointing from the macro engine up towards a feature. */
+    IScreenAutomation* screen = nullptr;
+    IMeasurementSink* measurements = nullptr;
 };
 
 class IKey

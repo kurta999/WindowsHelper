@@ -1,5 +1,7 @@
 #include "pch_core.hpp"
 #include "CustomMacro.hpp"
+#include "interface/IScreenAutomation.hpp"
+#include "interface/IMeasurementSink.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "MacroKeyFrame.hpp"
@@ -7,8 +9,8 @@
 #include <ostream>
 #include "ScriptLauncher.hpp"
 #include "interface/ICmdExecutor.hpp"
-#include "ImageRecognition.hpp"
-#include "Sensors.hpp"
+#include "utils/XmlDocument.hpp"
+#include "utils/WindowsCommand.hpp"
 
 // --- MouseButtonAction base ---
 
@@ -390,7 +392,8 @@ KeyBringAppToForeground::KeyBringAppToForeground(std::string&& str)
 
 void KeyBringAppToForeground::Execute(const MacroContext& context)
 {
-    ImageRecognition::BringWindowToForegroundByName(app, title);
+    if(context.screen)
+        context.screen->BringWindowToForeground(app, title);
 }
 
 std::string KeyBringAppToForeground::GenerateText(TextFormat fmt) const
@@ -423,15 +426,12 @@ KeyFindImageOnScreen::KeyFindImageOnScreen(std::string&& str)
 
 void KeyFindImageOnScreen::Execute(const MacroContext& context)
 {
+    if(!context.screen)
+        return;
+
     int x = 0, y = 0;
-    bool ret = ImageRecognition::FindImageOnScreen(image_path.generic_string(), x, y);
-    if(ret)
-    {
-        POINT pos;
-        pos.x = x;
-        pos.y = y;
-        ImageRecognition::MoveCursorAndClick(pos);
-    }
+    if(context.screen->FindImageOnScreen(image_path.generic_string(), x, y))
+        context.screen->MoveCursorAndClick(x, y);
     else
         LOG(LogLevel::Verbose, "Image isn't found on screen");
 }
@@ -581,7 +581,8 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
 
     if(macro_key_frame::IsMeasurementFrame(data))
     {
-        Sensors::Get()->HandleAndForwardIncomingMeasurements(data.data(), data.size(), "SERIAL");
+        if(m_Context.measurements)
+            m_Context.measurements->HandleIncomingMeasurements(data.data(), data.size(), "SERIAL");
         return;
     }
 

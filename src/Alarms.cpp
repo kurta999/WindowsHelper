@@ -4,6 +4,8 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 
+using namespace std::chrono_literals;
+
 AlarmTrigger AlarmStringToTrigger(const std::string& in)
 {
     AlarmTrigger ret = AlarmTrigger::Invalid;
@@ -87,7 +89,6 @@ bool XmlAlarmEntryLoader::Load(const std::filesystem::path& path, std::vector<st
     if(!document)
         return false;
 
-    bool ret = true;
     boost::property_tree::ptree& pt = *document;
     try
     {
@@ -111,22 +112,19 @@ bool XmlAlarmEntryLoader::Load(const std::filesystem::path& path, std::vector<st
             e.push_back(std::make_unique<AlarmEntry>(name, trigger, key, execute, show_dialog));
         }
     }
-    catch (const boost::property_tree::xml_parser_error& e)
+    catch(const std::exception& e)
     {
-        LOG(LogLevel::Error, "Exception thrown: {}, {}", e.filename(), e.what());
-        ret = false;
+        /* utils::xml::Load already reported anything that was not well-formed,
+           so what reaches here is a document that parsed but does not contain
+           what this loader expects - a missing element or an unreadable value. */
+        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
+        return false;
     }
-    catch (const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
-    }
-    return ret;
+    return true;
 }
 
 bool XmlAlarmEntryLoader::Save(const std::filesystem::path& path, std::vector<std::unique_ptr<AlarmEntry>>& e) const
 {
-    bool ret = true;
     boost::property_tree::ptree pt;
     auto& root_node = pt.add_child("AlarmsXml", boost::property_tree::ptree{});
     for (auto& i : e)

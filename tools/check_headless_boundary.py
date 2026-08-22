@@ -34,8 +34,13 @@ HEADLESS_TARGETS = (
     "windowshelper_protocols",
     "windowshelper_automation",
     "windowshelper_platform",
-    "windowshelper_services",
     "windowshelper_persistence",
+    # The five layers that used to be one windowshelper_services target.
+    "windowshelper_core",
+    "windowshelper_desktop",
+    "windowshelper_io",
+    "windowshelper_can",
+    "windowshelper_modbus",
 )
 
 # The composition root and the GUI half of the precompiled header are allowed to
@@ -197,6 +202,57 @@ def check_file(rel: Path) -> list[str]:
     return findings
 
 
+# --- service-lookup ratchet ------------------------------------------------
+#
+# docs/architecture.md calls the remaining CSingleton and wxGetApp() calls "a
+# legacy compatibility seam ... not the pattern for new business logic". A seam
+# that nothing measures only ever widens, so the counts are pinned here.
+#
+# The rule is one-directional. Lowering a budget after removing call sites is
+# the point. Raising one is not: if a change needs a new lookup, inject the
+# collaborator instead - CmdExecutorPanel shows what that looks like.
+LOOKUP_BUDGETS = {
+    "::Get()": 195,
+    "wxGetApp()": 125,
+}
+
+LOOKUP_PATTERNS = {
+    "::Get()": re.compile(r"::Get\(\)"),
+    "wxGetApp()": re.compile(r"\bwxGetApp\(\)"),
+}
+
+
+def count_lookups():
+    """Count service lookups across src/, comments excluded."""
+    counts = {name: 0 for name in LOOKUP_BUDGETS}
+    for path in sorted(SRC_ROOT.rglob("*")):
+        if path.suffix not in (".cpp", ".hpp", ".h"):
+            continue
+        try:
+            text = strip_comments(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+        for name, pattern in LOOKUP_PATTERNS.items():
+            counts[name] += len(pattern.findall(text))
+    return counts
+
+
+def check_lookup_budgets():
+    findings = []
+    for name, actual in sorted(count_lookups().items()):
+        budget = LOOKUP_BUDGETS[name]
+        if actual > budget:
+            findings.append(
+                "%s: %d call sites, budget %d. Inject the collaborator rather than "
+                "looking it up; see docs/architecture.md." % (name, actual, budget))
+        elif actual < budget:
+            findings.append(
+                "%s: down to %d from %d - lower LOOKUP_BUDGETS in "
+                "tools/check_headless_boundary.py to %d so the gain is held."
+                % (name, actual, budget, actual))
+    return findings
+
+
 def main() -> int:
     candidates = (headless_sources() | headless_headers()) - EXEMPT_PATHS
 
@@ -210,6 +266,8 @@ def main() -> int:
     for rel in sorted(candidates):
         findings.extend(check_file(rel))
 
+    budget_findings = check_lookup_budgets()
+
     if findings:
         print("Headless boundary violations:\n")
         for finding in findings:
@@ -220,9 +278,18 @@ def main() -> int:
             "and inject the narrowest interface it needs, or keep the code in "
             "windowshelper_gui."
         )
+
+    if budget_findings:
+        print("\nService-lookup budget:\n")
+        for finding in budget_findings:
+            print(f"  {finding}")
+
+    if findings or budget_findings:
         return 1
 
     print(f"Headless boundary OK - {len(candidates)} files checked.")
+    print("Service-lookup budget OK - " + ", ".join(
+        f"{name} {value}" for name, value in sorted(LOOKUP_BUDGETS.items())))
     return 0
 
 

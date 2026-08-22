@@ -169,7 +169,6 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
     if(!document)
         return false;
 
-    bool ret = true;
     boost::property_tree::ptree& pt = *document;
     try
     {
@@ -315,22 +314,19 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
                 m_Mediator->OnPostReload(p, m_Cols, names, icons);
         }
     }
-    catch(const boost::property_tree::xml_parser_error& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}, {}", e.filename(), e.what());
-        ret = false;
-    }
     catch(const std::exception& e)
     {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
+        /* utils::xml::Load already reported anything that was not well-formed,
+           so what reaches here is a document that parsed but does not contain
+           what this loader expects - a missing element or an unreadable value. */
+        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
+        return false;
     }
-    return ret;
+    return true;
 }
 
 bool XmlCommandLoader::Save(const std::filesystem::path& path, CommandStorage& storage, CommandPageNames& names, CommandPageIcons& icons) const
 {
-    bool ret = true;
     boost::property_tree::ptree pt;
     auto& root_node = pt.add_child("Commands", boost::property_tree::ptree{});
     root_node.put("Pages", std::to_string(storage.size()));

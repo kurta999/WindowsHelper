@@ -69,6 +69,37 @@ Rename the members of a class when you are already restructuring that class,
 and rename the whole class's members together so it ends up internally
 consistent rather than half-converted.
 
+## Service lookup
+
+A class gets its collaborators through its constructor. It does not fetch them.
+
+```cpp
+// no
+void CanSenderPanel::RefreshTx()
+{
+    std::unique_ptr<CanEntryHandler>& handler = wxGetApp().can_entry;
+    ...
+}
+
+// yes
+CmdExecutorPanelBase::CmdExecutorPanelBase(wxWindow* parent, ICmdExecutor& executor);
+```
+
+`CSingleton::Get()` and `wxGetApp()` are a legacy seam, not the pattern for new
+code. `tools/check_headless_boundary.py` pins how many call sites exist and
+fails the build if the number goes **up**. If a change needs a new lookup, the
+answer is to inject the collaborator instead.
+
+The check also fails when the count goes **down**, telling you the new number to
+write into `LOOKUP_BUDGETS`. That is deliberate: a reduction that nobody records
+is a reduction somebody can silently undo.
+
+Do not schedule a bulk conversion. Converting every call site at once is a
+rewrite with no test net under it. Convert a class when you are already changing
+it for another reason, and lower the budget in the same commit.
+`MainPanel` and `MainFrame` hold the largest clusters and gate testability for
+the rest of the GUI, so they are the ones worth taking first.
+
 ## Comments
 
 The prevailing style in this codebase is to explain *why*, especially where the

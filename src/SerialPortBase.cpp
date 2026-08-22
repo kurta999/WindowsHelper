@@ -3,6 +3,8 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 
+using namespace std::chrono_literals;
+
 constexpr auto SERIAL_EXCEPTION_DELAY = 1000ms;
 
 SerialPortBase::~SerialPortBase()

@@ -2,9 +2,6 @@
 
 #include <charconv>
 #include <string>
-#ifdef _WIN32
-#include <atlstr.h>
-#endif
 
 #include <limits>
 #include <optional>
@@ -13,8 +10,6 @@
 #include <type_traits>
 #include <thread>
 #include <boost/algorithm/hex.hpp>
-#include <boost/property_tree/ptree.hpp>
-#include <boost/property_tree/xml_parser.hpp>
 
 #include "Logger.hpp"
 
@@ -69,11 +64,6 @@ namespace utils
     // !\return Current directory path from file explorer
     std::wstring GetDestinationPathFromFileExplorer();
 
-#ifdef _WIN32
-    CStringA ExecuteCmdWithoutWindow(const wchar_t* cmd, uint32_t timeout = std::numeric_limits<uint32_t>::min());
-#else
-    
-#endif
     std::string exec(const char* cmd);
     void ConvertHexBufferToString(const std::vector<uint8_t>& in, std::string& out);
     void ConvertHexBufferToString(const std::vector<uint16_t>& in, std::string& out);
@@ -216,46 +206,3 @@ namespace utils
     
     const std::string GetCurrentWifiSSID();
 }
-
-namespace utils
-{
-    namespace xml
-    {
-        template <typename T, typename U> void ReadChildIfexists(const boost::property_tree::ptree::value_type& v, const std::string& child_name, U& out)
-        {
-            auto child_val = v.second.get_child_optional(child_name);
-            if(child_val)
-                out = child_val->get_value<T>();
-        }
-
-        template <typename A, typename U> void ReadValueIfexists(A v, const std::string& child_name, U& out)
-        {
-            auto child_val = v->template get_optional<U>(child_name);
-            if(child_val)
-                out = *child_val;
-        }
-    }
-
-    namespace ini = xml;
-    namespace ptree = xml;
-}
-
-namespace utils
-{
-    template <std::size_t N>
-    struct type_of_size
-    {
-        typedef char type[N];
-    };
-    struct type_of_size_nonarray
-    {
-        typedef char type;
-    };
-
-    template <typename T, std::size_t Size>
-    typename type_of_size<Size>::type& sizeof_array_helper(T(&)[Size]);
-    template <typename T>
-    typename type_of_size_nonarray::type& sizeof_array_helper(T&);
-}
-
-#define pp_sizeof_array(pArray) sizeof(utils::sizeof_array_helper(pArray))

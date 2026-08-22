@@ -1,5 +1,7 @@
 #pragma once
 
+#include <isotp/isotp.h>
+
 #include "ICanObserver.hpp"
 
 #include <algorithm>

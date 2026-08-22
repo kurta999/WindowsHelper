@@ -1,5 +1,7 @@
 #pragma once
 
+#include <isotp/isotp.h>
+
 #include "IDidLoader.hpp"
 #include <boost/date_time/posix_time/posix_time.hpp>
 #include <atomic>

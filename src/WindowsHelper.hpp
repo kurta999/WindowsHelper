@@ -1,5 +1,7 @@
 #pragma once
 
+#include "platform/ScreenAutomation.hpp"
+
 #ifdef _WIN32
 #include "resource.h"
 #endif
@@ -93,6 +95,10 @@ private:
 
     // !\brief Hand the services that talk to the user their GUI ports.
     void ConnectGuiPorts(MyFrame& frame);
+
+    /* The screen, as the macro engine's IScreenAutomation port. */
+
+    platform::ScreenAutomation m_ScreenAutomation;
 
     WxClipboard m_Clipboard;
 

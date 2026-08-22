@@ -5,6 +5,8 @@
 
 #include "CanDeviceFactory.hpp"
 
+using namespace std::chrono_literals;
+
 constexpr size_t TX_QUEUE_MAX_SIZE = 100;
 constexpr size_t RX_CIRCBUFF_SIZE = 1024;  /* Bytes */
 constexpr size_t CAN_SERIAL_TX_BUFFER_SIZE = 64;

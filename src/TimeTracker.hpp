@@ -1,5 +1,7 @@
 #pragma once
 
+#include <boost/date_time/gregorian/gregorian.hpp>
+
 #include <cstdint>
 #include <functional>
 #include <map>

@@ -3,6 +3,8 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 
+using namespace std::chrono_literals;
+
 constexpr size_t CAN_SERIAL_RESPONSE_BUFFER_SIZE = 64;
 
 constexpr const char MESSAGE_TRANSMIT_STANDARD_FRAME = 't';

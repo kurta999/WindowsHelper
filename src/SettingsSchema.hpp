@@ -19,8 +19,9 @@ namespace settings_schema
 {
 // !\brief One panel of the main frame, as [App] UsedPages names it.
 //
-// The bit positions match the declaration order of the UsedPages bitfield in
-// Settings.hpp; UsedPagesBitsMatchTheSchema in the application tests pins that.
+// This is the one place the panel bit order is declared. UsedPages in
+// Settings.hpp reads these bits through named accessors rather than
+// restating the order as a bitfield.
 enum PageBit : std::uint16_t
 {
     Page_Main = 1u << 0,

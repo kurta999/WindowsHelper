@@ -4,6 +4,8 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 
+using namespace std::chrono_literals;
+
 constexpr const char* DID_LIST_FILENAME = "DidList.xml";
 
 constexpr uint8_t MAX_EXTENDED_SESSION_RETRIES = 5;
@@ -155,7 +157,6 @@ bool XmlDidLoader::Load(const std::filesystem::path& path, DidMap& m)
     if(!document)
         return false;
 
-    bool ret = true;
     boost::property_tree::ptree& pt = *document;
     try
     {
@@ -207,22 +208,19 @@ bool XmlDidLoader::Load(const std::filesystem::path& path, DidMap& m)
             m[did] = std::move(entry);
         }
     }
-    catch(const boost::property_tree::xml_parser_error& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}, {}", e.filename(), e.what());
-        ret = false;
-    }
     catch(const std::exception& e)
     {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
+        /* utils::xml::Load already reported anything that was not well-formed,
+           so what reaches here is a document that parsed but does not contain
+           what this loader expects - a missing element or an unreadable value. */
+        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
+        return false;
     }
-    return ret;
+    return true;
 }
 
 bool XmlDidLoader::Save(const std::filesystem::path& path, const DidMap& m) const
 {
-    bool ret = true;
     boost::property_tree::ptree pt;
     auto& root_node = pt.add_child("DidListXml", boost::property_tree::ptree{});
     for(auto& i : m)
@@ -254,7 +252,6 @@ bool XmlDidCacheLoader::Load(const std::filesystem::path& path, DidMap& m)
     if(!document)
         return false;
 
-    bool ret = true;
     boost::property_tree::ptree& pt = *document;
     try
     {
@@ -297,22 +294,19 @@ bool XmlDidCacheLoader::Load(const std::filesystem::path& path, DidMap& m)
                 did_it->second->last_update = boost::posix_time::from_iso_extended_string(last_update_str);
         }
     }
-    catch(const boost::property_tree::xml_parser_error& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}, {}", e.filename(), e.what());
-        ret = false;
-    }
     catch(const std::exception& e)
     {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
+        /* utils::xml::Load already reported anything that was not well-formed,
+           so what reaches here is a document that parsed but does not contain
+           what this loader expects - a missing element or an unreadable value. */
+        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
+        return false;
     }
-    return ret;
+    return true;
 }
 
 bool XmlDidCacheLoader::Save(const std::filesystem::path& path, const DidMap& m) const
 {
-    bool ret = true;
     boost::property_tree::ptree pt;
     auto& root_node = pt.add_child("DidCacheXml", boost::property_tree::ptree{});
     for(auto& i : m)

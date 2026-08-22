@@ -2,6 +2,7 @@
 #include "CanScriptHandler.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
+#include <bitfield/bitfield.h>
 
 CanScriptHandler::CanScriptHandler(ICanResultPanel& result_panel, CanEntryHandler& handler) :
     m_Result(result_panel), m_Handler(handler)

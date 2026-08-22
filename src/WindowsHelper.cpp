@@ -75,7 +75,7 @@ void MyApp::RegisterHotkeyHandlers()
 
     CustomMacro* macros = CustomMacro::Get();
     macros->SetHotkeyRegistry(&m_Hotkeys);
-    macros->SetMacroContext(MacroContext{ cmd_executor.get() });
+    macros->SetMacroContext(MacroContext{ cmd_executor.get(), &m_ScreenAutomation, Sensors::Get() });
     macros->SetAlarmHandler([this](const std::string& key)
     {
         if(alarm_entry)

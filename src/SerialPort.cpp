@@ -6,6 +6,8 @@
 #include <ostream>
 #include "CustomMacro.hpp"
 
+using namespace std::chrono_literals;
+
 constexpr auto SERIAL_PORT_TIMEOUT = 1000ms;
 constexpr auto SERIAL_PORT_EXCEPTION_TIMEOUT = 1000ms;
 

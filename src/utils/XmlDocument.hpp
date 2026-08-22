@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <optional>
 
-#include <boost/property_tree/ptree_fwd.hpp>
+#include <boost/property_tree/ptree.hpp>
 
 // !\brief Reading and writing this project's XML configuration files.
 //
@@ -29,4 +29,34 @@ using Tree = boost::property_tree::ptree;
 //         per depth, so the configuration files stay readable in a diff.
 // !\return false, having logged, when the file could not be written.
 [[nodiscard]] bool Save(const std::filesystem::path& path, const Tree& tree);
+
+// !\brief Read one optional child element into `out`, leaving it alone when the
+// element is absent.
+//
+// These two lived in Utils.hpp, which meant every file that wanted
+// utils::stoi compiled boost/property_tree as well. Five files use them.
+template <typename T, typename U>
+void ReadChildIfexists(const boost::property_tree::ptree::value_type& v, const std::string& child_name, U& out)
+{
+    auto child_val = v.second.get_child_optional(child_name);
+    if(child_val)
+        out = child_val->get_value<T>();
+}
+
+// !\brief Read one optional value into `out`, leaving it alone when absent.
+template <typename A, typename U>
+void ReadValueIfexists(A v, const std::string& child_name, U& out)
+{
+    auto child_val = v->template get_optional<U>(child_name);
+    if(child_val)
+        out = *child_val;
+}
+}
+
+namespace utils
+{
+/* The settings reader spells the same helpers `utils::ini::` and some XML code
+   spells them `utils::ptree::`; both have always meant utils::xml. */
+namespace ini = xml;
+namespace ptree = xml;
 }

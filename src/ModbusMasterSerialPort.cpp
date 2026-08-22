@@ -4,6 +4,8 @@
 #include "Utils.hpp"
 #include "ModbusProtocol.hpp"
 
+using namespace std::chrono_literals;
+
 constexpr uint32_t RX_QUEUE_MAX_SIZE = 1000;
 
 constexpr auto SERIAL_PORT_TIMEOUT           = 100ms;

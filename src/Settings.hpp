@@ -18,30 +18,42 @@ constexpr int WINDOW_SIZE_Y = 768;
 
 // !\brief Which panels the main frame shows.
 //
-// The bit order has to match settings_schema::PageBit; UsedPagesBitsMatchTheSchema
-// in the application tests pins that. The nameless struct is a Microsoft
-// extension, which is why the schema next door works on a plain mask instead.
+// This was a union over a nameless bitfield struct, which duplicated
+// settings_schema::PageBit's bit order and relied on a test to keep the two
+// in step. The nameless struct is also a Microsoft extension that /W4
+// rejects; it only compiled because a boost header in the precompiled header
+// happened to disable the warning. One mask, named accessors, one bit order.
 class UsedPages
 {
 public:
-    union
+    UsedPages() = default;
+    explicit UsedPages(std::uint16_t mask) : pages(mask) {}
+
+    [[nodiscard]] bool Has(settings_schema::PageBit bit) const
     {
-        uint16_t pages;
-        struct
-        {
-            uint8_t main : 1;
-            uint8_t escaper : 1;
-            uint8_t debug : 1;
-            uint8_t file_browser : 1;
-            uint8_t cmd_executor : 1;
-            uint8_t can : 1;
-            uint8_t did : 1;
-            uint8_t modbus_master : 1;
-            uint8_t alarm_panel : 1;
-            uint8_t time_tracker : 1;
-            uint8_t log : 1;
-        };
-    };
+        return (pages & static_cast<std::uint16_t>(bit)) != 0;
+    }
+
+    void Enable(settings_schema::PageBit bit)
+    {
+        pages |= static_cast<std::uint16_t>(bit);
+    }
+
+    /* Named for the panel each bit turns on. Every one is defined from the
+       schema, so there is no second bit order to keep in step. */
+    [[nodiscard]] bool main() const          { return Has(settings_schema::Page_Main); }
+    [[nodiscard]] bool escaper() const       { return Has(settings_schema::Page_StringEscaper); }
+    [[nodiscard]] bool debug() const         { return Has(settings_schema::Page_Debug); }
+    [[nodiscard]] bool file_browser() const  { return Has(settings_schema::Page_FileBrowser); }
+    [[nodiscard]] bool cmd_executor() const  { return Has(settings_schema::Page_CmdExecutor); }
+    [[nodiscard]] bool can() const           { return Has(settings_schema::Page_CanSender); }
+    [[nodiscard]] bool did() const           { return Has(settings_schema::Page_Did); }
+    [[nodiscard]] bool modbus_master() const { return Has(settings_schema::Page_ModbusMaster); }
+    [[nodiscard]] bool alarm_panel() const   { return Has(settings_schema::Page_AlarmPanel); }
+    [[nodiscard]] bool time_tracker() const  { return Has(settings_schema::Page_TimeTracker); }
+    [[nodiscard]] bool log() const           { return Has(settings_schema::Page_Log); }
+
+    std::uint16_t pages = 0;
 };
 
 class Settings : public CSingleton < Settings >, public ISettingsBinding

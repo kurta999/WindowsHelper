@@ -85,7 +85,7 @@ void Settings::LoadFile()
     {
         LOG(LogLevel::Critical, "Failed to inspect settings file '{}': {}. No settings were loaded.",
             settings_path.generic_string(), file_error.message());
-        used_pages.log = 1;
+        used_pages.Enable(settings_schema::Page_Log);
         return;
     }
 
@@ -98,7 +98,7 @@ void Settings::LoadFile()
             LOG(LogLevel::Critical,
                 "Settings file '{}' was missing and automatic creation failed: {}. No settings were loaded.",
                 settings_path.generic_string(), file_error ? file_error.message() : "file was not created");
-            used_pages.log = 1;
+            used_pages.Enable(settings_schema::Page_Log);
             return;
         }
         LOG(LogLevel::Normal, "Settings file was missing; created defaults at '{}'", settings_path.generic_string());
@@ -115,14 +115,14 @@ void Settings::LoadFile()
         LOG(LogLevel::Critical,
             "Failed to parse settings file '{}'{}: {}. No settings were loaded.",
             settings_path.generic_string(), line, e.message());
-        used_pages.log = 1;
+        used_pages.Enable(settings_schema::Page_Log);
         return;
     }
     catch(const std::exception& e)
     {
         LOG(LogLevel::Critical, "Failed to read settings file '{}': {}. No settings were loaded.",
             settings_path.generic_string(), e.what());
-        used_pages.log = 1;
+        used_pages.Enable(settings_schema::Page_Log);
         return;
     }
 
@@ -144,20 +144,20 @@ void Settings::LoadFile()
             LOG(LogLevel::Critical,
                 "Failed to load {} from settings file '{}': {}. [{}] keeps its defaults; the rest of the file is still read.",
                 reader.Context(), settings_path.generic_string(), e.what(), binding->SettingsSection());
-            used_pages.log = 1;
+            used_pages.Enable(settings_schema::Page_Log);
         }
         catch(...)
         {
             LOG(LogLevel::Critical,
                 "Failed to load {} from settings file '{}': unknown exception. [{}] keeps its defaults.",
                 reader.Context(), settings_path.generic_string(), binding->SettingsSection());
-            used_pages.log = 1;
+            used_pages.Enable(settings_schema::Page_Log);
         }
     }
 
     if(used_pages.pages == 0)  /* Enable at least the Log panel if everything is disabled */
     {
-        used_pages.log = 1;
+        used_pages.Enable(settings_schema::Page_Log);
         LOG(LogLevel::Error, "Enabling log panel, because every panel is disabled");
     }
 }
@@ -217,7 +217,7 @@ void Settings::SaveSettings(std::ostream& out, bool) const
 void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini writer but it doesn't support comments... sticking to plain file functions */
 {
     if(write_default_macros)
-        used_pages.pages = 0xFFFF;
+        used_pages.pages = settings_schema::Page_All;
 
     /* The remembered size is read back from the window here, not on exit - that
        is deliberate, so "Save" stores what the user currently sees. */

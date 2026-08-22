@@ -1,6 +1,7 @@
 #include "pch_core.hpp"
 
 #include "utils/TextStyleXml.hpp"
+#include "utils/XmlDocument.hpp"
 
 #include "Utils.hpp"
 

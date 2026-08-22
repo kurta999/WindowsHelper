@@ -9,7 +9,12 @@ testable libraries. The CMake build currently exposes these production targets:
 | `windowshelper_persistence` | SQLite-backed repositories and storage | Yes |
 | `windowshelper_automation` | Backup core, script launch policy, string/macro logic | Yes |
 | `windowshelper_platform` | Standard filesystem, process, and clock adapters | Yes |
-| `windowshelper_services` | Application services: settings, logging, macros, backup, CAN/Modbus/serial handlers, sensors | Yes |
+| `windowshelper_core` | Settings, logging, macros, backup, database, commands | Yes |
+| `windowshelper_desktop` | Screen capture, idle/anti-lock, image recognition, alarms | Yes |
+| `windowshelper_io` | Serial, TCP, HID transports and the sensor pipeline | Yes |
+| `windowshelper_can` | CAN devices, entry handling, DID/UDS | Yes |
+| `windowshelper_modbus` | Modbus polling, frame log, serial master | Yes |
+| `WindowsHelper::Services` | Umbrella over the five above, for consumers that want all of them | Yes |
 | `windowshelper_gui` | wxWidgets panels, dialogs, frames, and tray UI | No |
 
 The `WindowsHelper` executable is the composition root, and now contains only
@@ -134,7 +139,10 @@ sequenceDiagram
 - New behavior belongs in a headless target first; the GUI remains an adapter.
 
 The remaining `CSingleton`/`wxGetApp()` calls are a legacy compatibility seam
-at the GUI and hardware edge, not the pattern for new business logic.
+at the GUI and hardware edge, not the pattern for new business logic. How many
+of them exist is pinned in `tools/check_headless_boundary.py`, which fails the
+build when the count rises and tells you the new number when it falls, so the
+seam can only narrow. See [code-style.md](code-style.md#service-lookup).
 `wxGetApp()` no longer appears outside `src/gui`, `WindowsHelper.cpp` and
 `ExceptionHandler.cpp`, and the boundary check keeps it that way. Their
 lifecycle is centralized in `MyApp::OnExit()`; `TryGet()` must be used during
@@ -229,6 +237,14 @@ copies of their implementation.
 | Context menus were built by hand and dispatched through a `switch` whose cases held their handlers inline - 203 lines in one, 167 in the other | `gui::MenuEntry` describes an item next to what it does; building and dispatch are one loop each, and the case bodies are named methods. |
 | 24 menu ids and two id-to-enum mapping functions existed only to carry a choice from the build to the switch | Deleted; the table carries the action directly. |
 | 20 `dynamic_cast<wxObject*>` calls were used to compare an event's source against a widget | They were upcasts, so `static_cast` says what is meant without the RTTI lookup. |
+| `pch_core.hpp` put boost::asio, OpenCV, lodepng, isotp, sha256, AsyncSerial, gregorian dates and a `using namespace std::chrono_literals;` into all 43 headless translation units | Each is included by the files that use it; the twelve files that write `100ms` say so themselves. |
+| The shell headers in `pch_core.hpp` compiled only because `<boost/asio.hpp>` above them included `<Windows.h>` as a side effect | `<Windows.h>` comes first, deliberately. |
+| `libs/isotp/isotp_defines.h` did `#define snprintf _snprintf`, which leaked into every header included after it and broke `boost/system` | Removed: nothing in that library calls snprintf. |
+| `Utils.hpp` pulled `<atlstr.h>` and boost property_tree into all 41 files that included it | `utils/WindowsCommand.hpp` and `utils/XmlDocument.hpp` carry them for the handful of callers that need them. |
+| `UsedPages` was a union over a nameless bitfield struct, restating `settings_schema::PageBit`'s order and relying on a test to keep them in step | One mask with accessors defined from the schema. The nameless struct was also a Microsoft extension that only compiled because a boost header disabled the warning. |
+| Sixteen `bool ret = true; ... ret = false; ... return ret;` shells, eight of them left with no reader at all | Direct `return`s. The XML loaders' dead `xml_parser_error` catch went with them, and the surviving message names the file. |
+| `windowshelper_services` was one 43-file target, so a change to the HID driver relinked the Modbus tests | Five layered targets - core, desktop, io, can, modbus - whose dependencies run one way. |
+| `CustomMacro` called `ImageRecognition` and `Sensors::Get()` directly, the only two edges pointing from the core up towards a feature | `IScreenAutomation` and `IMeasurementSink`, handed in through the `MacroContext` that already existed for exactly this. |
 | `ModbusMasterPanel.cpp` held five classes in 1,800 lines and `CanSenderPanel.cpp` four in 1,600 | Split along the natural seam: the data grid and the two CAN grid classes moved to `ModbusDataPanel.cpp` and `CanGrids.cpp`. |
 
 These rules are covered by headless regression tests and by a full application

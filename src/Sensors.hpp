@@ -1,5 +1,7 @@
 #pragma once
 
+#include "interface/IMeasurementSink.hpp"
+
 #include "utils/CSingleton.hpp"
 #include "interface/ISensorObserver.hpp"
 #include "Measurement.hpp"
@@ -13,7 +15,7 @@
 #include <iosfwd>
 #include <string_view>
 
-class Sensors : public CSingleton<Sensors>, public ISettingsBinding
+class Sensors : public CSingleton<Sensors>, public ISettingsBinding, public IMeasurementSink
 {
     friend class CSingleton<Sensors>;
 
@@ -30,6 +32,13 @@ public:
 
     // Entry point for raw incoming TCP data; parses, accumulates, and forwards.
     void HandleAndForwardIncomingMeasurements(const char* data, size_t len, const char* from_ip);
+
+    // IMeasurementSink - the same operation, named for the port so a caller
+    // can forward a broadcast without knowing this class exists.
+    void HandleIncomingMeasurements(const char* data, std::size_t len, const char* source) override
+    {
+        HandleAndForwardIncomingMeasurements(data, len, source);
+    }
 
     // Parse a raw sensor broadcast string and drive the accumulation pipeline.
     bool ProcessIncomingData(const char* data, size_t len, const char* from_ip);

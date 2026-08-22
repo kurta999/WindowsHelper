@@ -6,6 +6,9 @@
 #include <ostream>
 #include "Logger.hpp"
 
+#include <lodepng.h>
+#include <bitfield/bitfield.h>
+
 //#define SAVE_BMP_TOO
 
 namespace {

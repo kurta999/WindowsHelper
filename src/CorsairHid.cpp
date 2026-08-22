@@ -6,6 +6,8 @@
 #include <ostream>
 #include "CustomMacro.hpp"
 
+using namespace std::chrono_literals;
+
 namespace {
     constexpr int HID_READ_TIMEOUT      = 100;
     constexpr int READ_DATA_BUFFER_SIZE = 64;

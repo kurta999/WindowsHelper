@@ -4,6 +4,7 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "CryptoPriceParser.hpp"
+#include "utils/WindowsCommand.hpp"
 
 namespace
 {

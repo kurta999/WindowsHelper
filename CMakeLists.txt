@@ -166,11 +166,119 @@ endif()
 # failed at generate time. The guard is the same one windowshelper_persistence
 # uses, for the same reason.
 if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS))
-    add_library(windowshelper_services STATIC
-        src/Alarms.cpp
-        src/AntiLock.cpp
+    # The headless application services, split into the layers their includes
+    # already describe. This was one 43-file target called
+    # windowshelper_services: "headless" is a boundary, not a responsibility, so
+    # everything linked everything and a change to the HID driver relinked the
+    # Modbus tests.
+    #
+    # The dependencies run one way: modbus and can sit on io, io and desktop sit
+    # on core, and core sits on nothing. The only edges that used to point the
+    # wrong way were CustomMacro reaching ImageRecognition and Sensors; those are
+    # now the IScreenAutomation and IMeasurementSink ports.
+    add_library(windowshelper_core STATIC
         src/BackupSettings.cpp
         src/BsecHandler.cpp
+        src/CmdExecutor.cpp
+        src/CryptoPrice.cpp
+        src/CustomMacro.cpp
+        src/DatabaseImpl.cpp
+        src/DatabaseLogic.cpp
+        src/DirectoryBackup.cpp
+        src/GraphGenerator.cpp
+        src/HotkeyRegistry.cpp
+        src/Logger.cpp
+        src/MeasurementRepository.cpp
+        src/PathSeparator.cpp
+        src/ScriptLauncher.cpp
+        src/Settings.cpp
+        src/Utils.cpp
+        src/WorkingDays.cpp
+        src/WorkingDaysCalendar.cpp
+        src/utils/TextStyleXml.cpp
+        src/utils/XmlDocument.cpp
+    )
+    target_include_directories(windowshelper_core PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
+        "${CMAKE_CURRENT_SOURCE_DIR}/libs"
+    )
+    target_link_libraries(windowshelper_core PUBLIC
+        windowshelper_automation
+        windowshelper_protocols
+        Boost::headers
+        ${WINDOWSHELPER_SQLITE_TARGET}
+    )
+    target_precompile_headers(windowshelper_core PRIVATE src/pch_core.hpp)
+    target_compile_definitions(windowshelper_core PRIVATE
+        # UNICODE keeps the wide Win32 entry points selected. The application
+        # target inherits these from wxWidgets; a headless target has to say so.
+        $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
+    )
+    windowshelper_configure_own_target(windowshelper_core)
+    # Observer and device callbacks here have fixed signatures for the same
+    # reason the GUI ones do, so they carry the same narrow suppression set.
+    windowshelper_allow_legacy_gui_warnings(windowshelper_core)
+
+    add_library(windowshelper_desktop STATIC
+        src/Alarms.cpp
+        src/AntiLock.cpp
+        src/IdlePowerSaver.cpp
+        src/ImageRecognition.cpp
+        src/PrintScreenSaver.cpp
+        src/TerminalHotkey.cpp
+        src/platform/ScreenAutomation.cpp
+    )
+    target_include_directories(windowshelper_desktop PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
+        "${CMAKE_CURRENT_SOURCE_DIR}/libs"
+    )
+    target_link_libraries(windowshelper_desktop PUBLIC
+        windowshelper_core
+    )
+    target_precompile_headers(windowshelper_desktop PRIVATE src/pch_core.hpp)
+    target_compile_definitions(windowshelper_desktop PRIVATE
+        # UNICODE keeps the wide Win32 entry points selected. The application
+        # target inherits these from wxWidgets; a headless target has to say so.
+        $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
+    )
+    windowshelper_configure_own_target(windowshelper_desktop)
+    # Observer and device callbacks here have fixed signatures for the same
+    # reason the GUI ones do, so they carry the same narrow suppression set.
+    windowshelper_allow_legacy_gui_warnings(windowshelper_desktop)
+
+    add_library(windowshelper_io STATIC
+        src/CorsairHid.cpp
+        src/Sensors.cpp
+        src/SerialPort.cpp
+        src/SerialPortBase.cpp
+        src/SerialTcpBackend.cpp
+        src/Server.cpp
+        src/Session.cpp
+        src/TcpMessageExecutor.cpp
+        src/utils/AsyncSerial.cpp
+    )
+    target_include_directories(windowshelper_io PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
+        "${CMAKE_CURRENT_SOURCE_DIR}/libs"
+    )
+    target_link_libraries(windowshelper_io PUBLIC
+        windowshelper_core
+    )
+    target_precompile_headers(windowshelper_io PRIVATE src/pch_core.hpp)
+    target_compile_definitions(windowshelper_io PRIVATE
+        # UNICODE keeps the wide Win32 entry points selected. The application
+        # target inherits these from wxWidgets; a headless target has to say so.
+        $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
+    )
+    windowshelper_configure_own_target(windowshelper_io)
+    # Observer and device callbacks here have fixed signatures for the same
+    # reason the GUI ones do, so they carry the same narrow suppression set.
+    windowshelper_allow_legacy_gui_warnings(windowshelper_io)
+
+    add_library(windowshelper_can STATIC
         src/CanDeviceFactory.cpp
         src/CanDeviceLawicel.cpp
         src/CanDeviceStm32.cpp
@@ -178,63 +286,63 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         src/CanScriptHandler.cpp
         src/CanSerialPort.cpp
         src/CanXmlLoaders.cpp
-        src/CmdExecutor.cpp
-        src/CorsairHid.cpp
-        src/CryptoPrice.cpp
-        src/CustomMacro.cpp
-        src/DatabaseImpl.cpp
-        src/DatabaseLogic.cpp
         src/DidHandler.cpp
-        src/DirectoryBackup.cpp
-        src/GraphGenerator.cpp
-        src/HotkeyRegistry.cpp
-        src/IdlePowerSaver.cpp
-        src/ImageRecognition.cpp
-        src/Logger.cpp
-        src/MeasurementRepository.cpp
-        src/ModbusFrameLog.cpp
-        src/ModbusHandler.cpp
-        src/ModbusMasterSerialPort.cpp
-        src/PathSeparator.cpp
-        src/PrintScreenSaver.cpp
-        src/ScriptLauncher.cpp
-        src/Sensors.cpp
-        src/SerialPort.cpp
-        src/SerialPortBase.cpp
-        src/SerialTcpBackend.cpp
-        src/Server.cpp
-        src/Session.cpp
-        src/Settings.cpp
-        src/TcpMessageExecutor.cpp
-        src/TerminalHotkey.cpp
-        src/Utils.cpp
-        src/utils/TextStyleXml.cpp
-        src/utils/XmlDocument.cpp
-        src/WorkingDays.cpp
-        src/WorkingDaysCalendar.cpp
-        src/utils/AsyncSerial.cpp
     )
-    target_include_directories(windowshelper_services PUBLIC
+    target_include_directories(windowshelper_can PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
         "${CMAKE_CURRENT_SOURCE_DIR}/libs"
     )
-    target_link_libraries(windowshelper_services PUBLIC
-        windowshelper_automation
-        windowshelper_protocols
-        Boost::headers
-        ${WINDOWSHELPER_SQLITE_TARGET}
+    target_link_libraries(windowshelper_can PUBLIC
+        windowshelper_core
+        windowshelper_io
     )
-    target_precompile_headers(windowshelper_services PRIVATE src/pch_core.hpp)
-    target_compile_definitions(windowshelper_services PRIVATE
+    target_precompile_headers(windowshelper_can PRIVATE src/pch_core.hpp)
+    target_compile_definitions(windowshelper_can PRIVATE
         # UNICODE keeps the wide Win32 entry points selected. The application
         # target inherits these from wxWidgets; a headless target has to say so.
         $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
     )
-    windowshelper_configure_own_target(windowshelper_services)
+    windowshelper_configure_own_target(windowshelper_can)
     # Observer and device callbacks here have fixed signatures for the same
     # reason the GUI ones do, so they carry the same narrow suppression set.
-    windowshelper_allow_legacy_gui_warnings(windowshelper_services)
+    windowshelper_allow_legacy_gui_warnings(windowshelper_can)
+
+    add_library(windowshelper_modbus STATIC
+        src/ModbusFrameLog.cpp
+        src/ModbusHandler.cpp
+        src/ModbusMasterSerialPort.cpp
+    )
+    target_include_directories(windowshelper_modbus PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
+        "${CMAKE_CURRENT_SOURCE_DIR}/libs"
+    )
+    target_link_libraries(windowshelper_modbus PUBLIC
+        windowshelper_core
+        windowshelper_io
+    )
+    target_precompile_headers(windowshelper_modbus PRIVATE src/pch_core.hpp)
+    target_compile_definitions(windowshelper_modbus PRIVATE
+        # UNICODE keeps the wide Win32 entry points selected. The application
+        # target inherits these from wxWidgets; a headless target has to say so.
+        $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
+    )
+    windowshelper_configure_own_target(windowshelper_modbus)
+    # Observer and device callbacks here have fixed signatures for the same
+    # reason the GUI ones do, so they carry the same narrow suppression set.
+    windowshelper_allow_legacy_gui_warnings(windowshelper_modbus)
+
+    # WindowsHelper::Services is now an umbrella over the five layers, so the
+    # application and the test targets link the same name they always did.
+    add_library(windowshelper_services INTERFACE)
+    target_link_libraries(windowshelper_services INTERFACE
+        windowshelper_core
+        windowshelper_desktop
+        windowshelper_io
+        windowshelper_can
+        windowshelper_modbus
+    )
     add_library(WindowsHelper::Services ALIAS windowshelper_services)
 endif()
 
@@ -417,8 +525,8 @@ if(NOT TARGET lodepng)
     message(FATAL_ERROR "The lodepng package was found, but its 'lodepng' target is missing")
 endif()
 
-if(TARGET windowshelper_services)
-    target_link_libraries(windowshelper_services PUBLIC ${WINDOWSHELPER_FMT_LIBRARY} lodepng Threads::Threads)
+if(TARGET windowshelper_core)
+    target_link_libraries(windowshelper_core PUBLIC ${WINDOWSHELPER_FMT_LIBRARY} lodepng Threads::Threads)
 endif()
 
 if(WINDOWSHELPER_USE_HIDAPI)

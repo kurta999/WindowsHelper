@@ -1,5 +1,7 @@
 #pragma once
 
+#include <boost/asio.hpp>
+
 #include "utils/CSingleton.hpp"
 #include <string>
 

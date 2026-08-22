@@ -1,6 +1,10 @@
 #include "pch_core.hpp"
 #include "Utils.hpp"
 
+#include <boost/asio.hpp>
+#include <boost/crc.hpp>
+#include "utils/WindowsCommand.hpp"
+
 namespace utils
 {
 
@@ -57,6 +61,8 @@ namespace utils
 #elif defined(__linux__)
 #include <pthread.h>
 #include <sys/prctl.h>
+
+using namespace std::chrono_literals;
 	void SetThreadName(const char* threadName)
 	{
 		prctl(PR_SET_NAME, threadName, 0, 0, 0);

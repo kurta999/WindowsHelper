@@ -1,5 +1,7 @@
 #pragma once
 
+#include "utils/AsyncSerial.hpp"
+
 #include "utils/CSingleton.hpp"
 #include <atomic>
 #include <condition_variable>

@@ -12,7 +12,7 @@ struct PageName
     std::uint16_t bit;
 };
 
-// Bit positions match the UsedPages bitfield declaration order.
+// The panel bit order; UsedPages reads these through named accessors.
 constexpr std::array PAGE_NAMES{
     PageName{ "Main", settings_schema::Page_Main },
     PageName{ "StringEscaper", settings_schema::Page_StringEscaper },
