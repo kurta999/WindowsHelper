@@ -152,7 +152,7 @@ void ModbusItemPanel::AddItem(std::unique_ptr<ModbusItem>& e)
     grid_to_entry[num_row] = e.get();
 
     m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Name), e->m_Name);
-    m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%lld", e->m_Value));
+    m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%lld", e->m_Value.Integer()));
 
     if (e->m_color)
     {
@@ -268,32 +268,32 @@ void ModbusItemPanel::UpdateItem(int has_value, int num_row, ModbusItem* item)
         }
         else if (item->m_Type == ModbusBitfieldType::MBT_FLOAT)
         {
-            display = wxString::Format("%.*f", static_cast<int>(item->m_FloatPrecision), item->m_fValue);
+            display = wxString::Format("%.*f", static_cast<int>(item->m_FloatPrecision), item->m_Value.Float());
         }
         else if(item->m_Type == ModbusBitfieldType::MBT_DOUBLE)
         {
-            display = wxString::Format("%.*f", static_cast<int>(item->m_FloatPrecision), item->m_dValue);
+            display = wxString::Format("%.*f", static_cast<int>(item->m_FloatPrecision), item->m_Value.Double());
         }
         else
         {
             if (item->m_Format == ModbusValueFormat::MVF_DEC)
             {
                 if(item->m_Type == MBT_I16)
-                    display = wxString::Format("%d", static_cast<int>(static_cast<int16_t>(item->m_Value)));
+                    display = wxString::Format("%d", static_cast<int>(static_cast<int16_t>(item->m_Value.Integer())));
                 else if(item->m_Type == MBT_I32)
-                    display = wxString::Format("%d", static_cast<int32_t>(item->m_Value));
+                    display = wxString::Format("%d", static_cast<int32_t>(item->m_Value.Integer()));
                 else if(item->m_Type == MBT_I64)
-                    display = wxString::Format("%lld", static_cast<int64_t>(item->m_Value));
+                    display = wxString::Format("%lld", static_cast<int64_t>(item->m_Value.Integer()));
                 else
-                    display = wxString::Format("%llu", item->m_Value);
+                    display = wxString::Format("%llu", item->m_Value.Integer());
             }
             else if (item->m_Format == ModbusValueFormat::MVF_HEX)
             {
-                display = wxString::Format("%llX", item->m_Value);
+                display = wxString::Format("%llX", item->m_Value.Integer());
             }
             else if (item->m_Format == ModbusValueFormat::MVF_BIN)
             {
-                std::string binary = std::bitset<64>(item->m_Value).to_string();
+                std::string binary = std::bitset<64>(item->m_Value.Integer()).to_string();
                 const auto first = binary.find('1');
                 display = first == std::string::npos ? "0" : binary.substr(first);
             }

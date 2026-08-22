@@ -327,7 +327,7 @@ inline void AppendRegisterArray(boost::property_tree::ptree& device, const char*
         if(item->m_Format != MVF_DEC) node.put("format", item->m_Format == MVF_HEX ? "hex" : "bin");
         if(item->m_FavLevel) node.put("fav_level", static_cast<unsigned>(item->m_FavLevel));
         if(!item->m_Desc.empty()) { auto desc = item->m_Desc; boost::algorithm::replace_all(desc, "\n", "\\n"); node.put("desc", desc); }
-        if(item->m_Value) node.put("last_val", item->m_Value);
+        if(item->m_Value.Integer()) node.put("last_val", item->m_Value.Integer());
         if(item->m_color) node.put("color", ColorIntToString(*item->m_color));
         if(item->m_bg_color) node.put("background_color", ColorIntToString(*item->m_bg_color));
         if(item->m_is_bold) node.put("bold", true);

@@ -322,7 +322,7 @@ bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slav
                 boost::algorithm::replace_all(desc_str, "\n", "\\n");
                 sub_node.add("Desc", desc_str);
             }
-            sub_node.add("LastVal", m->m_Value);
+            sub_node.add("LastVal", m->m_Value.Integer());
             if(m->m_color)   sub_node.add("Color", utils::ColorIntToString(*m->m_color));
             if(m->m_bg_color) sub_node.add("BackgroundColor", utils::ColorIntToString(*m->m_bg_color));
             if(m->m_is_bold) sub_node.add("Bold", "1");
@@ -347,24 +347,33 @@ bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slav
 void ModbusEntryHandler::ClearValues()
 {
     for (auto* items : { &m_coils, &m_inputStatus, &m_Holding, &m_Input })
-        for (auto& i : *items) { i->m_Value = 0; i->m_fValue = 0.0f; i->m_dValue = 0.0; }
+        for (auto& i : *items) { i->m_Value.Reset(); }
 }
 
 void ModbusEntryHandler::ExportValues(std::filesystem::path& path)
 {
     std::string out;
+
+    /* The held alternative formats itself. The ternary this replaced made both
+       arms float, so a 64-bit integer register was exported through a float and
+       lost its low digits. */
+    const auto value_text = [](const ModbusItem& item)
+    {
+        return item.m_Value.Visit([](auto value) { return std::format("{}", value); });
+    };
+
     out += "Coils\n";
     for (auto& i : m_coils)
-        out += std::format("{}: {}\n", i->m_Name, i->m_Value != 0);
+        out += std::format("{}: {}\n", i->m_Name, i->m_Value.Integer() != 0);
     out += "Input Status\n";
     for (auto& i : m_inputStatus)
-        out += std::format("{}: {}\n", i->m_Name, i->m_Value != 0);
+        out += std::format("{}: {}\n", i->m_Name, i->m_Value.Integer() != 0);
     out += "Holding Registers\n";
     for (auto& i : m_Holding)
-        out += std::format("{}: {}\n", i->m_Name, i->m_Type == MBT_FLOAT ? i->m_fValue : i->m_Value);
+        out += std::format("{}: {}\n", i->m_Name, value_text(*i));
     out += "Input Registers\n";
     for (auto& i : m_Input)
-        out += std::format("{}: {}\n", i->m_Name, i->m_Type == MBT_FLOAT ? i->m_fValue : i->m_Value);
+        out += std::format("{}: {}\n", i->m_Name, value_text(*i));
 
     std::ofstream file(path);
     if (file)
@@ -414,7 +423,7 @@ void ModbusEntryHandler::ImportValues(const std::filesystem::path& path)
             int id = 0;
             for (auto& i : m_coils)
             {
-                if (i->m_Name == name && i->m_Value != value) { i->m_Value = value; EditCoil(id, value); break; }
+                if (i->m_Name == name && i->m_Value.SetInteger(value)) { EditCoil(id, value); break; }
                 id++;
             }
         };
@@ -428,11 +437,12 @@ void ModbusEntryHandler::ImportValues(const std::filesystem::path& path)
                 {
                     /* A float register needs the float write queue. Routing it
                        through EditHolding truncated the imported value to an
-                       integer before it ever reached the wire. */
-                    if (i->m_Type == ModbusBitfieldType::MBT_FLOAT && i->m_fValue != fValue)
-                        { i->m_fValue = fValue; EditHoldingFloat(id, fValue); }
-                    else if (i->m_Value != value)
-                        { i->m_Value = value; EditHolding(id, value); }
+                       integer before it ever reached the wire - and now it would
+                       also replace the stored float with an integer. */
+                    if (i->m_Type == ModbusBitfieldType::MBT_FLOAT)
+                        { if (i->m_Value.SetFloat(fValue)) EditHoldingFloat(id, fValue); }
+                    else if (i->m_Value.SetInteger(value))
+                        { EditHolding(id, value); }
                     break;
                 }
                 id++;
@@ -669,8 +679,11 @@ void ModbusEntryHandler::CheckMaxEntries()
 
 template <typename T> void ModbusEntryHandler::HandleBitReading(size_t id, bool is_holding, std::unique_ptr<ModbusMap>& m, size_t offset, ModbusBitfieldInfo& info)
 {
-    uint8_t* register_pointer = is_holding ? (uint8_t*)&m_Holding[id]->m_Value : (uint8_t*)&m_Input[id]->m_Value;
-    uint64_t value = get_bitfield(register_pointer, sizeof(uint64_t),
+    /* A copy, not a pointer into the item: get_bitfield wants raw bytes, and
+       aliasing the live register as uint8_t only ever worked because the value
+       happened to be stored as a bare uint64_t. */
+    uint64_t raw = (is_holding ? m_Holding[id] : m_Input[id])->m_Value.Integer();
+    uint64_t value = get_bitfield(reinterpret_cast<uint8_t*>(&raw), sizeof(raw),
         static_cast<uint16_t>(offset), m->m_Size);
     T extracted_data = static_cast<T>(value);
     info.push_back({std::format("{}         (offset: {}, size: {}, range: {} - {})", m->m_Name, offset, m->m_Size, m->m_MinVal, m->m_MaxVal), std::to_string(extracted_data), m.get() });
@@ -681,7 +694,9 @@ template <typename T> void ModbusEntryHandler::HandleBitWriting(size_t id, uint8
     try
     {
         T raw_data = static_cast<T>(std::stoi(new_data[pos]));
-        set_bitfield(static_cast<uint64_t>(raw_data), offset, size, byte_array, sizeof(byte_array));
+        /* byte_array decays to a pointer here, so sizeof(byte_array) measured the
+           pointer and matched the real length only by coincidence. */
+        set_bitfield(static_cast<uint64_t>(raw_data), offset, size, byte_array, 8);
     }
     catch (const std::exception& e)
     {
@@ -712,8 +727,7 @@ void ModbusEntryHandler::ApplyEditingOnHolding(size_t id, std::vector<std::strin
 
     uint8_t cnt = 0;
     std::array<uint8_t, 8> byte_array{};
-    static_assert(sizeof(m_Holding.at(0)->m_Value) == 8, "holding value must be 8 bytes wide");
-    byte_array = std::bit_cast<std::array<uint8_t, 8>>(m_Holding.at(id)->m_Value);
+    byte_array = std::bit_cast<std::array<uint8_t, 8>>(m_Holding.at(id)->m_Value.Integer());
 
     for (auto& [offset, m] : m_Holding.at(id)->m_Mapping)
     {
@@ -727,7 +741,7 @@ void ModbusEntryHandler::ApplyEditingOnHolding(size_t id, std::vector<std::strin
     /* bit_cast instead of a reinterpreting pointer cast: the old form aliased a
        uint8_t array as a uint64_t, which the optimiser is free to break. */
     const uint64_t value = std::bit_cast<uint64_t>(byte_array);
-    m_Holding.at(id)->m_Value = value;
+    m_Holding.at(id)->m_Value.SetInteger(value);
     EditHolding(id, value);
 }
 
@@ -744,10 +758,7 @@ void ModbusEntryHandler::HandleBoolReading(std::vector<uint8_t>& reg, ModbusItem
             if(coil_pos < items.size())
             {
                 bool bit_val = reg[cnt] & (1 << x);
-                if(items[coil_pos]->m_Value != (uint64_t)bit_val)
-                {
-                    items[coil_pos]->m_Value = bit_val;
-                }
+                items[coil_pos]->m_Value.SetInteger(static_cast<uint64_t>(bit_val));
             }
         }
     }
@@ -766,9 +777,8 @@ void ModbusEntryHandler::HandleBoolReadingByOffset(const std::map<size_t, uint8_
             if(!item || !(item->branches & m_used_branch))
                 continue;
             const auto value = reg.find(item->m_Offset);
-            if(value == reg.end() || item->m_Value == value->second)
+            if(value == reg.end() || !item->m_Value.SetInteger(value->second))
                 continue;
-            item->m_Value = value->second;
             if(index <= std::numeric_limits<uint8_t>::max())
                 changed_rows.push_back(static_cast<uint8_t>(index));
         }
@@ -801,13 +811,12 @@ void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, Modbu
         const auto type = items[pos]->m_Type;
         if (type == ModbusBitfieldType::MBT_UI16 || type == ModbusBitfieldType::MBT_I16)
         {
-            if(items[pos]->m_Value != *i)
-                items[pos]->m_Value = *i;
+            items[pos]->m_Value.SetInteger(*i);
         }
         else if (type == ModbusBitfieldType::MBT_UI32 || type == ModbusBitfieldType::MBT_I32)
         {
             if (i + 1 == reg.end()) { LOG(LogLevel::Warning, "End reached!"); break; }
-            items[pos]->m_Value = (*(i + 1) << 16 | *i) & 0xFFFFFFFF;
+            items[pos]->m_Value.SetInteger((*(i + 1) << 16 | *i) & 0xFFFFFFFF);
             ++i;
         }
         else if (type == ModbusBitfieldType::MBT_FLOAT)
@@ -816,7 +825,7 @@ void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, Modbu
             FloatUnion un;
             un.asShorts[0] = *i;
             un.asShorts[1] = *(i + 1);
-            items[pos]->m_fValue = un.asFloat;
+            items[pos]->m_Value.SetFloat(un.asFloat);
             ++i;
         }
     }
@@ -855,8 +864,7 @@ void ModbusEntryHandler::HandleRegisterReadingByOffset(const std::map<size_t, ui
                 case MBT_BOOL:
                 {
                     const uint64_t value = DecodeModbusRegister16(*w0, item->m_NetworkByteOrder);
-                    changed = item->m_Value != value;
-                    item->m_Value = value;
+                    changed = item->m_Value.SetInteger(value);
                     break;
                 }
                 case MBT_UI32:
@@ -869,14 +877,12 @@ void ModbusEntryHandler::HandleRegisterReadingByOffset(const std::map<size_t, ui
                     if(item->m_Type == MBT_FLOAT)
                     {
                         const float value = DecodeModbusRegisterFloat(*w0, *w1, item->m_NetworkByteOrder);
-                        changed = item->m_fValue != value;
-                        item->m_fValue = value;
+                        changed = item->m_Value.SetFloat(value);
                     }
                     else
                     {
                         const uint64_t value = DecodeModbusRegister32(*w0, *w1, item->m_NetworkByteOrder);
-                        changed = item->m_Value != value;
-                        item->m_Value = value;
+                        changed = item->m_Value.SetInteger(value);
                     }
                     break;
                 }
@@ -893,15 +899,13 @@ void ModbusEntryHandler::HandleRegisterReadingByOffset(const std::map<size_t, ui
                     {
                         const double value = DecodeModbusRegisterDouble(*w0, *w1, *w2, *w3,
                             item->m_NetworkByteOrder);
-                        changed = item->m_dValue != value;
-                        item->m_dValue = value;
+                        changed = item->m_Value.SetDouble(value);
                     }
                     else
                     {
                         const uint64_t value = DecodeModbusRegister64(*w0, *w1, *w2, *w3,
                             item->m_NetworkByteOrder);
-                        changed = item->m_Value != value;
-                        item->m_Value = value;
+                        changed = item->m_Value.SetInteger(value);
                     }
                     break;
                 }

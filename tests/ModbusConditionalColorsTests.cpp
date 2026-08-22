@@ -42,7 +42,7 @@ TEST(ModbusConditionalColors, UsesSignedRegisterValueForComparisons)
 TEST(ModbusConditionalColors, UsesFloatValueForComparisons)
 {
     auto item = Item(ModbusBitfieldType::MBT_FLOAT, 0);
-    item->m_fValue = 12.5f;
+    item->m_Value.SetFloat(12.5f);
     item->m_ConditionalColors[0].comparison = ModbusConditionalColorComparison::GreaterThan;
     item->m_ConditionalColors[0].value = 12.0;
 

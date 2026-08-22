@@ -707,7 +707,9 @@
     <ClCompile Include="src\SensorDataParser.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\TimeTracker.cpp" />
+    <ClCompile Include="src\TimeTracker.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\WindowsHelper.cpp" />
     <ClCompile Include="src\CustomMacro.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -766,7 +768,9 @@
     <ClCompile Include="src\gui\ModbusDialogs.cpp" />
     <ClCompile Include="src\gui\ModbusGraphView.cpp" />
     <ClCompile Include="src\gui\WxClipboard.cpp" />
-    <ClCompile Include="src\platform\StandardBackupFileSystem.cpp" />
+    <ClCompile Include="src\platform\StandardBackupFileSystem.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\ModbusHandler.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -878,7 +882,8 @@
     <ClInclude Include="src\SensorDataParser.hpp" />
     <ClInclude Include="src\TimeTrackerLogic.hpp" />
     <ClInclude Include="src\TimeTrackerStorage.hpp" />
-    <ClInclude Include="src\XmlConfigurations.hpp" />
+    <ClInclude Include="src\CryptoPriceParser.hpp" />
+    <ClInclude Include="src\SettingsSchema.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\automation\ScriptCommandResolver.cpp">
@@ -914,7 +919,10 @@
     <ClCompile Include="src\TimeTrackerStorage.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\XmlConfigurations.cpp">
+    <ClCompile Include="src\CryptoPriceParser.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\SettingsSchema.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
   </ItemGroup>

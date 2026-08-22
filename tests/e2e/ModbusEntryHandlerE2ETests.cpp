@@ -197,25 +197,25 @@ protected:
     [[nodiscard]] std::uint64_t HoldingValue(std::size_t index)
     {
         std::scoped_lock lock(handler->m);
-        return handler->m_Holding.at(index)->m_Value;
+        return handler->m_Holding.at(index)->m_Value.Integer();
     }
 
     [[nodiscard]] float HoldingFloat(std::size_t index)
     {
         std::scoped_lock lock(handler->m);
-        return handler->m_Holding.at(index)->m_fValue;
+        return handler->m_Holding.at(index)->m_Value.Float();
     }
 
     [[nodiscard]] double HoldingDouble(std::size_t index)
     {
         std::scoped_lock lock(handler->m);
-        return handler->m_Holding.at(index)->m_dValue;
+        return handler->m_Holding.at(index)->m_Value.Double();
     }
 
     [[nodiscard]] std::uint64_t CoilValue(std::size_t index)
     {
         std::scoped_lock lock(handler->m);
-        return handler->m_coils.at(index)->m_Value;
+        return handler->m_coils.at(index)->m_Value.Integer();
     }
 
     std::unique_ptr<ModbusSlaveSimulator> slave;
@@ -251,7 +251,7 @@ TEST_F(ModbusEntryHandlerTest, PollingFillsEveryTableFromTheDevice)
     ASSERT_TRUE(WaitUntil([this]()
     {
         std::scoped_lock lock(handler->m);
-        return handler->m_Input.at(0)->m_Value == 0xBEEFu;
+        return handler->m_Input.at(0)->m_Value.Integer() == 0xBEEFu;
     }, POLL_TIMEOUT)) << "a full polling round never completed";
 
     EXPECT_EQ(HoldingValue(0), 0x1234u);
@@ -260,7 +260,7 @@ TEST_F(ModbusEntryHandlerTest, PollingFillsEveryTableFromTheDevice)
     EXPECT_EQ(CoilValue(1), 0u);
     {
         std::scoped_lock lock(handler->m);
-        EXPECT_EQ(handler->m_inputStatus.at(0)->m_Value, 1u);
+        EXPECT_EQ(handler->m_inputStatus.at(0)->m_Value.Integer(), 1u);
     }
 }
 
@@ -342,7 +342,7 @@ TEST_F(ModbusEntryHandlerTest, TheConfiguredTableOffsetIsAddedToEveryPolledAddre
     ASSERT_TRUE(WaitUntil([this]()
     {
         std::scoped_lock lock(handler->m);
-        return handler->m_Input.at(0)->m_Value == 0x0077u;
+        return handler->m_Input.at(0)->m_Value.Integer() == 0x0077u;
     }, POLL_TIMEOUT)) << "a full polling round never completed";
     EXPECT_EQ(HoldingValue(0), 0x0055u) << "the holding base offset was not applied";
 

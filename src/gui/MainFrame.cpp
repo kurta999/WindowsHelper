@@ -8,12 +8,16 @@ MyFrame::~MyFrame()
 		sensors->RemoveObserver(main_panel);
 	m_mgr.UnInit();  /* deinitialize the frame manager */
 }
+/* commitid.h is generated into src/, which only the CMake include path
+   carries; MainFrameAccess.hpp sits next to this file and belongs outside the
+   switch - leaving it inside broke the MSBuild build with C3861. */
 #ifdef WINDOWSHELPER_CMAKE_BUILD
 #include "commitid.h"
-#include "MainFrameAccess.hpp"
 #else
 #include "../commitid.h"
 #endif
+
+#include "MainFrameAccess.hpp"
 
 #define HOTKEY_ID_TERMINAL 0x3000		/* any value between 0 and 0xBFFF */
 //#define HOTKEY_ID_NUM_LOCK 0x3001		/* any value between 0 and 0xBFFF */

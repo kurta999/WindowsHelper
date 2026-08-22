@@ -303,7 +303,7 @@ TEST(ModbusJsonPersistence, SavesAndReloadsScaling)
     EXPECT_DOUBLE_EQ(loaded_holding[0]->m_ValueScaling.y2, 6553.5);
     EXPECT_EQ(loaded_holding[0]->m_ValueScaling.precision, 1);
 
-    loaded_holding[0]->m_Value = 32767;
+    loaded_holding[0]->m_Value.SetInteger(32767);
     EXPECT_NEAR(GetModbusItemDisplayNumericValue(*loaded_holding[0]), 3276.7, 0.1);
 
     std::filesystem::remove_all(dir);

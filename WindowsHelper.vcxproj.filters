@@ -647,7 +647,8 @@
     <ClInclude Include="src\SensorDataParser.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\TimeTrackerLogic.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\TimeTrackerStorage.hpp"><Filter>Header Files</Filter></ClInclude>
-    <ClInclude Include="src\XmlConfigurations.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\CryptoPriceParser.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\SettingsSchema.hpp"><Filter>Header Files</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\automation\ScriptCommandResolver.cpp"><Filter>Source Files</Filter></ClCompile>
@@ -662,7 +663,8 @@
     <ClCompile Include="src\platform\SystemCommandRunner.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\TimeTrackerLogic.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\TimeTrackerStorage.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClCompile Include="src\XmlConfigurations.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\CryptoPriceParser.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\SettingsSchema.cpp"><Filter>Source Files</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="WindowsHelper.rc">

@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "IBasicGuiCustomization.hpp"
@@ -153,6 +154,73 @@ struct ModbusItemPresentation
     ModbusValueScaling m_ValueScaling;
 };
 
+// !\brief The value a Modbus register currently holds.
+//
+// ModbusItem used to carry three parallel members for this - m_Value, m_fValue
+// and m_dValue - of which exactly one was live and the other two kept whatever
+// an earlier type had left behind. Every reader had to consult m_Type to learn
+// which, and a decoder that filled the wrong one left the grid showing a number
+// the device never sent. One variant makes the stale pair impossible: storing a
+// float replaces whatever was held before it.
+//
+// Reading through an accessor that does not match the alternative currently
+// held yields zero rather than throwing. That is what the three fields did
+// while only one of them had ever been written, and it is what the display
+// paths still expect right after ClearValues().
+class ModbusRegisterValue
+{
+public:
+    using Storage = std::variant<uint64_t, float, double>;
+
+    constexpr ModbusRegisterValue() noexcept = default;
+    constexpr explicit ModbusRegisterValue(uint64_t value) noexcept : m_storage(value) {}
+
+    [[nodiscard]] constexpr uint64_t Integer() const noexcept
+    {
+        const auto* value = std::get_if<uint64_t>(&m_storage);
+        return value ? *value : 0;
+    }
+
+    [[nodiscard]] constexpr float Float() const noexcept
+    {
+        const auto* value = std::get_if<float>(&m_storage);
+        return value ? *value : 0.0f;
+    }
+
+    [[nodiscard]] constexpr double Double() const noexcept
+    {
+        const auto* value = std::get_if<double>(&m_storage);
+        return value ? *value : 0.0;
+    }
+
+    // !\brief Stores a value and reports whether it differs from the old one.
+    //
+    // Every decoder wants both answers. Spelling the comparison out at each
+    // call site is what allowed one of them to test m_fValue and then assign
+    // m_Value.
+    bool SetInteger(uint64_t value) noexcept { return Replace(Storage{ value }); }
+    bool SetFloat(float value) noexcept { return Replace(Storage{ value }); }
+    bool SetDouble(double value) noexcept { return Replace(Storage{ value }); }
+
+    // !\brief Back to "nothing has been read from the device yet".
+    void Reset() noexcept { m_storage = uint64_t{ 0 }; }
+
+    // !\brief Hands the held alternative to fn, for type-agnostic formatting.
+    template <typename F>
+    decltype(auto) Visit(F&& fn) const { return std::visit(std::forward<F>(fn), m_storage); }
+
+private:
+    bool Replace(const Storage& next) noexcept
+    {
+        if(m_storage == next)
+            return false;
+        m_storage = next;
+        return true;
+    }
+
+    Storage m_storage{ uint64_t{ 0 } };
+};
+
 class ModbusItem : public ModbusItemPresentation
 {
 public:
@@ -208,9 +276,8 @@ public:
     // the scalar type displayed for its first register.
     std::optional<size_t> m_RegisterSize;
 
-    uint64_t m_Value;
-    float m_fValue = 0.0f;
-    double m_dValue = 0.0;
+    // !\brief What the device last reported for this register.
+    ModbusRegisterValue m_Value;
 
     ModbusMapping m_Mapping;
 
@@ -248,19 +315,19 @@ inline double GetModbusItemRawNumericValue(const ModbusItem& item)
     switch(item.m_Type)
     {
         case ModbusBitfieldType::MBT_FLOAT:
-            return item.m_fValue;
+            return item.m_Value.Float();
         case ModbusBitfieldType::MBT_DOUBLE:
-            return item.m_dValue;
+            return item.m_Value.Double();
         case ModbusBitfieldType::MBT_BOOL:
-            return item.m_Value != 0 ? 1.0 : 0.0;
+            return item.m_Value.Integer() != 0 ? 1.0 : 0.0;
         case ModbusBitfieldType::MBT_I16:
-            return static_cast<double>(static_cast<int16_t>(item.m_Value & 0xFFFF));
+            return static_cast<double>(static_cast<int16_t>(item.m_Value.Integer() & 0xFFFF));
         case ModbusBitfieldType::MBT_I32:
-            return static_cast<double>(static_cast<int32_t>(item.m_Value & 0xFFFFFFFF));
+            return static_cast<double>(static_cast<int32_t>(item.m_Value.Integer() & 0xFFFFFFFF));
         case ModbusBitfieldType::MBT_I64:
-            return static_cast<double>(static_cast<int64_t>(item.m_Value));
+            return static_cast<double>(static_cast<int64_t>(item.m_Value.Integer()));
         default:
-            return static_cast<double>(item.m_Value);
+            return static_cast<double>(item.m_Value.Integer());
     }
 }
 

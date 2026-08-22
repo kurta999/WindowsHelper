@@ -190,6 +190,7 @@ copies of their implementation.
 | The recording buffer, its cap and its CSV export were loose members of the polling handler | `ModbusFrameLog` owns them and can be exercised without a serial port. |
 | The `MBT_*` type set was enumerated separately in seven places | One `modbus_types::kTraits` table. |
 | `ModbusItem` mixed protocol data with colours, fonts and scaling | `ModbusItemPresentation` names the presentation half. |
+| `ModbusItem` carried three parallel value fields, only one of them live | One `ModbusRegisterValue` variant; its setters also report whether the value changed. |
 | wxWidgets headers silently disabled MSVC conversion warnings project-wide | The headless targets see `/W4 /WX` for real; the narrowings it exposed are fixed. |
 | A command name branch modified execution inside `Command` | Command preparation is an injected, extensible resolver strategy. |
 | Measurement copies corrupted the integration sample count | `Measurement` is a regular value object whose aggregation uses the actual accumulated count. |

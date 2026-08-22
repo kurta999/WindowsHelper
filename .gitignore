@@ -85,8 +85,14 @@ UnitTests/x64
 
 
 #Special
-tools/
+# Visual Studio external tool builders. The boundary checker this project
+# owns lives here too, so it is exempted rather than silently dropped.
+tools/*
+!tools/check_headless_boundary.py
 
 # Local configuration - ship settings.example.ini instead. The app writes a
 # settings.ini with defaults on first run when none exists.
 settings.ini
+
+# Written by the end-to-end suite (tests/e2e/support/HeadlessLogger.cpp).
+headless-tests.log
