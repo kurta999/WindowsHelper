@@ -9,6 +9,7 @@
 
 #include "IModbusEntry.hpp"
 #include "ModbusConditionalColors.hpp"
+#include "TextStylePanel.hpp"
 #include <wx/wx.h>
 #include <wx/grid.h>
 #include <wx/clrpicker.h>
@@ -44,93 +45,32 @@ inline ModbusConditionalColorComparison ChoiceToComparison(int choice)
 }
 
 
-class ModbusBitEditorDialog : public wxDialog
-{
-public:
-	ModbusBitEditorDialog(wxWindow* parent);
-
-	// [label] = value
-	void ShowDialog(ModbusBitfieldInfo& values);
-	std::vector<std::string> GetOutput();
-
-	enum class BitSelection
-	{
-		Decimal,
-		Hex,
-		Binary,
-	};
-
-	enum class ClickType
-	{
-		None,
-		Ok,
-		Close,
-		Apply,
-	};
-
-	ClickType GetClickType() { return m_ClickType; }
-
-protected:
-	void OnApply(wxCommandEvent& event);
-	void OnOk(wxCommandEvent& event);
-	void OnCancel(wxCommandEvent& event);
-	void OnClose(wxCloseEvent& event);
-	void OnRadioButtonClicked(wxCommandEvent& event);
-private:
-	int m_Id = 0;
-	uint8_t m_DataFormat = 0;
-	wxRadioButton* m_IsDecimal = {};
-	wxRadioButton* m_IsHex = {};
-	wxRadioButton* m_IsBinary = {};
-	wxStaticText* m_InputLabel[MAX_BITEDITOR_FIELDS] = {};
-	wxTextCtrl* m_Input[MAX_BITEDITOR_FIELDS] = {};
-	wxRadioButton* m_InputBit[MAX_BITEDITOR_FIELDS] = {};
-	wxSizer* sizerTop = {};
-	wxSizer* sizerMsgs = {};
-
-	ClickType m_ClickType = ClickType::None;
-
-	ModbusBitfieldInfo m_BitfieldInfo;
-	BitSelection bit_sel = BitSelection::Decimal;
-
-	wxDECLARE_EVENT_TABLE();
-	wxDECLARE_NO_COPY_CLASS(ModbusBitEditorDialog);
-};
-
+// !\brief Restyles one register's row.
+//
+// The five appearance controls are gui::TextStylePanel, shared with the CAN
+// style editor this was copied from - along with its "&CAN style properties"
+// group label, which is why that box used to be mislabelled here.
 class ModbusDataEditDialog : public wxDialog
 {
 public:
 	ModbusDataEditDialog(wxWindow* parent);
 
-	void ShowDialog(std::optional<uint32_t> color, std::optional<uint32_t> bg_color, bool is_bold,
-		const wxString& font_face, float scale, ModbusBitfieldType type, uint8_t float_precision);
+	void ShowDialog(const gui::TextStyleEdit& style, ModbusBitfieldType type, uint8_t float_precision);
 
-	std::optional<uint32_t> GetTextColor();
-	std::optional<uint32_t> GetBgColor();
+	[[nodiscard]] gui::TextStyleEdit GetStyle() const { return m_style->GetValue(); }
+	[[nodiscard]] uint8_t GetFloatPrecision() const { return static_cast<uint8_t>(m_floatPrecision->GetValue()); }
 
-	bool IsBold() { return m_isBold->GetValue(); }
-	wxString GetFontFace() { return m_fontFace->GetSelectedFont().GetFaceName(); }
-	float GetScale() { return static_cast<float>(m_scale->GetValue()); }
-	uint8_t GetFloatPrecision() const { return static_cast<uint8_t>(m_floatPrecision->GetValue()); }
+	bool IsApplyClicked() const { return m_IsApplyClicked; }
 
-	bool IsApplyClicked() { return m_IsApplyClicked; }
 protected:
 	void OnApply(wxCommandEvent& event);
-	//void OnTimer(wxTimerEvent& event);
+
 private:
-	wxCheckBox* m_useCustomColor = nullptr;
-	wxColourPickerCtrl* m_color = nullptr;
-	wxCheckBox* m_useCustomBackgroundColor = nullptr;
-	wxColourPickerCtrl* m_backgroundColor = nullptr;
-	wxCheckBox* m_isBold = nullptr;
-	wxFontPickerCtrl* m_fontFace = nullptr;
-	wxSpinCtrlDouble* m_scale = nullptr;
+	gui::TextStylePanel* m_style = nullptr;
 	wxStaticText* m_floatPrecisionLabel = nullptr;
 	wxSpinCtrl* m_floatPrecision = nullptr;
 
-	wxStaticText* m_labelResult = nullptr;
 	bool m_IsApplyClicked = false;
-	wxTimer* m_timer = nullptr;
 
 	wxDECLARE_EVENT_TABLE();
 	wxDECLARE_NO_COPY_CLASS(ModbusDataEditDialog);

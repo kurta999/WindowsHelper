@@ -3,15 +3,19 @@
 #include <charconv>
 #include <string>
 
+#include <format>
 #include <limits>
 #include <optional>
 #include <random>
 #include <span>
+#include <stdexcept>
+#include <string_view>
 #include <type_traits>
 #include <thread>
 #include <boost/algorithm/hex.hpp>
 
 #include "Logger.hpp"
+#include "utils/NumberParsing.hpp"
 
 constexpr uint32_t DEFAULT_TXTCTRL_BACKGROUND = 0x00F0F0F0;
 
@@ -36,8 +40,6 @@ concept is_any = std::disjunction_v<std::is_same<T, Ts>...>;
 
 namespace utils
 {
-    template<class> inline constexpr bool always_false_v = false;
-
     void SetThreadName(std::thread& thread, const char* threadName);
     void SetThreadName(std::jthread& thread, const char* threadName);
 
@@ -100,78 +102,6 @@ namespace utils
 
     uint32_t ColorStringToInt(const std::string& in);
     const std::string ColorIntToString(uint32_t in);
-    // Parses `from_str` as R. Unlike the previous implementation this actually
-    // parses at R's width, so 64-bit values are not silently truncated and
-    // out-of-range input is reported instead of wrapping.
-    template <typename R, typename S> inline R stoi(const S& from_str)
-    {
-        static_assert(std::is_arithmetic_v<R>, "R is not arithmetic!");
-
-        using T = std::decay_t<decltype(from_str)>;
-
-        const char* begin = nullptr;
-        const char* end = nullptr;
-        if constexpr(std::is_same_v<T, std::string>)
-        {
-            begin = from_str.data();
-            end = from_str.data() + from_str.size();
-        }
-        else if constexpr(std::is_same_v<T, const char*> || std::is_same_v<T, char*>)
-        {
-            begin = from_str;
-            end = from_str + (from_str ? strlen(from_str) : 0);
-        }
-        else
-            static_assert(always_false_v<T>, "bad type - from_str!");
-
-        /* char and bool have no from_chars overload; parse them through a
-           wider integer and range-check the result. */
-        using ParseType = std::conditional_t<
-            std::is_same_v<R, bool> || std::is_same_v<R, char> ||
-            std::is_same_v<R, signed char> || std::is_same_v<R, unsigned char>,
-            std::conditional_t<std::is_signed_v<R>, int, unsigned int>, R>;
-
-        ParseType parsed{};
-        const auto ret = std::from_chars(begin, end, parsed);
-        if(ret.ec != std::errc())
-        {
-            const std::error_code ecode = std::make_error_code(ret.ec);
-            throw std::runtime_error(std::format("Bad stoi input ({}): {}",
-                std::string(begin, end), ecode.message()));
-        }
-
-        if constexpr(!std::is_same_v<ParseType, R>)
-        {
-            if(parsed < static_cast<ParseType>(std::numeric_limits<R>::lowest()) ||
-               parsed > static_cast<ParseType>(std::numeric_limits<R>::max()))
-            {
-                throw std::runtime_error(std::format("Value out of range for target type: {}",
-                    std::string(begin, end)));
-            }
-        }
-        return static_cast<R>(parsed);
-    }
-
-    /* Anything that is not "false", not starting with '0' and not blank counts
-       as true. A key that is present but has no value reads as false rather
-       than true - a setting the user cleared is a setting they turned off. */
-    template <typename S> inline bool stob(const S& from_str)
-    {
-        using T = std::decay_t<decltype(from_str)>;
-        if constexpr(std::is_same_v<T, std::string>)
-        {
-            return !(from_str.empty() || from_str == "false" || from_str[0] == '0');
-        }
-        else if constexpr(std::is_same_v<T, const char*>)
-        {
-            if(from_str == nullptr || from_str[0] == '\0')
-                return false;
-
-            return !(!strcmp(from_str, "false") || from_str[0] == '0');
-        }
-        else
-            static_assert(always_false_v<T>, "bad type - from_str!");
-    }
 
     template<const unsigned num, const char separator>
     void separate(std::string& input)

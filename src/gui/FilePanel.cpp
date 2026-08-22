@@ -99,14 +99,14 @@ FilePanel::FilePanel(wxFrame* parent)
 	m_Generate = new wxButton(this, wxID_ANY, "Generate", wxDefaultPosition, wxDefaultSize);
 	m_Generate->SetToolTip("Read dirs and get it's size");
 	bSizer2->Add(m_Generate, 0, wxALL, 5);
-	m_Generate->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_Generate->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			GenerateTree();
 		});
 	m_Clear = new wxButton(this, wxID_ANY, "Clear", wxDefaultPosition, wxDefaultSize);
 	m_Clear->SetToolTip("Clear generated tree to free up memory");
 	bSizer2->Add(m_Clear, 0, wxALL, 5);
-	m_Clear->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_Clear->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			m_IsAborted = true;
 			wxYield();

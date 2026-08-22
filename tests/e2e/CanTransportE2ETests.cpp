@@ -401,9 +401,11 @@ public:
     // !\brief Arms the periodic entries, which the GUI does with its send checkbox.
     void EnablePeriodicSending()
     {
-        std::scoped_lock lock(handler->m);
-        for(auto& entry : handler->entries)
-            entry->send = true;
+        handler->WithModel([](CanEntryHandler::Model& model)
+        {
+            for(auto& entry : model.tx_entries)
+                entry->send = true;
+        });
     }
 
     [[nodiscard]] bool WaitForLink()
@@ -455,11 +457,23 @@ TEST(CanEntryHandlerE2ETest, ReceivedFramesAreTrackedWithTheirPeriodAndCount)
     ASSERT_TRUE(WaitUntil([&]() { return fixture.handler->GetRxFrameCount() >= 3; }))
         << "only " << fixture.handler->GetRxFrameCount() << " frames were seen";
 
-    std::scoped_lock lock(fixture.handler->m);
-    const auto entry = fixture.handler->m_rxData.find(0x2AA);
-    ASSERT_NE(entry, fixture.handler->m_rxData.end());
-    EXPECT_EQ(entry->second->data, (std::vector<std::uint8_t>{ 0x02 }));
-    EXPECT_GE(entry->second->count, 1u);
+    /* Nothing here may keep a pointer past the visitor: the receive thread
+       owns these entries and rehashes the map. */
+    std::vector<std::uint8_t> data;
+    std::size_t count = 0;
+    const bool found = fixture.handler->WithModel([&](CanEntryHandler::Model& model)
+    {
+        const auto entry = model.rx_data.find(0x2AA);
+        if(entry == model.rx_data.end() || !entry->second)
+            return false;
+        data = entry->second->data;
+        count = entry->second->count;
+        return true;
+    });
+
+    ASSERT_TRUE(found);
+    EXPECT_EQ(data, (std::vector<std::uint8_t>{ 0x02 }));
+    EXPECT_GE(count, 1u);
 }
 
 TEST(CanEntryHandlerE2ETest, RecordingCapturesBothDirectionsOfTheTraffic)
@@ -475,18 +489,20 @@ TEST(CanEntryHandlerE2ETest, RecordingCapturesBothDirectionsOfTheTraffic)
 
     ASSERT_TRUE(WaitUntil([&]()
     {
-        std::scoped_lock lock(fixture.handler->m);
-        return fixture.handler->m_LogEntries.size() >= 2;
+        return fixture.handler->WithModel([](CanEntryHandler::Model& model)
+            { return model.log_entries.size() >= 2; });
     })) << "the recording did not capture both directions";
 
-    std::scoped_lock lock(fixture.handler->m);
     bool saw_tx = false;
     bool saw_rx = false;
-    for(const auto& entry : fixture.handler->m_LogEntries)
+    fixture.handler->WithModel([&](CanEntryHandler::Model& model)
     {
-        saw_tx = saw_tx || (entry->direction == CAN_LOG_DIR_TX && entry->frame_id == 0x111u);
-        saw_rx = saw_rx || (entry->direction == CAN_LOG_DIR_RX && entry->frame_id == 0x222u);
-    }
+        for(const auto& entry : model.log_entries)
+        {
+            saw_tx = saw_tx || (entry->direction == CAN_LOG_DIR_TX && entry->frame_id == 0x111u);
+            saw_rx = saw_rx || (entry->direction == CAN_LOG_DIR_RX && entry->frame_id == 0x222u);
+        }
+    });
     EXPECT_TRUE(saw_tx);
     EXPECT_TRUE(saw_rx);
 }

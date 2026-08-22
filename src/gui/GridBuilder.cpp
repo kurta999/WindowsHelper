@@ -44,4 +44,33 @@ wxGrid* BuildGrid(wxWindow* parent, const GridSpec& spec)
 
     return grid;
 }
+
+bool CopySelectedRowsToClipboard(wxGrid& grid, int column_count)
+{
+    const wxArrayInt rows = grid.GetSelectedRows();
+    if(rows.empty() || column_count <= 0)
+        return false;
+
+    wxString text;
+    for(const int row : rows)
+    {
+        for(int col = 0; col != column_count; col++)
+        {
+            text += grid.GetCellValue(row, col);
+            text += '\t';
+        }
+        text += '\n';
+    }
+
+    /* The rows are non-empty, so the string ends in the newline this drops.
+       wxString::Last() on an empty string would be undefined. */
+    text.RemoveLast();
+
+    if(!wxTheClipboard->Open())
+        return false;
+
+    wxTheClipboard->SetData(new wxTextDataObject(text));
+    wxTheClipboard->Close();
+    return true;
+}
 }

@@ -35,19 +35,10 @@ wxBEGIN_EVENT_TABLE(ModbusScalingDialog, wxDialog)
 EVT_BUTTON(wxID_APPLY, ModbusScalingDialog::OnApply)
 wxEND_EVENT_TABLE()
 
-wxBEGIN_EVENT_TABLE(ModbusBitEditorDialog, wxDialog)
-EVT_BUTTON(wxID_APPLY, ModbusBitEditorDialog::OnApply)
-EVT_BUTTON(wxID_OK, ModbusBitEditorDialog::OnOk)
-EVT_BUTTON(wxID_CLOSE, ModbusBitEditorDialog::OnCancel)
-EVT_CLOSE(ModbusBitEditorDialog::OnClose)
-wxEND_EVENT_TABLE()
-
-
-ModbusLogPanel::ModbusLogPanel(wxWindow* parent) :
-    wxPanel(parent, wxID_ANY)
+ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler) :
+    wxPanel(parent, wxID_ANY), m_handler(handler)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-    modbus_handler->SetValueObserver(this);
+    m_handler.SetValueObserver(this);
 
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
 
@@ -56,8 +47,7 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent) :
     m_RecordingStart->SetToolTip("Start recording for received & sent Modbus frames");
     m_RecordingStart->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ToggleRecording(true, false);
+            m_handler.ToggleRecording(true, false);
         });
     h_sizer->Add(m_RecordingStart);
 
@@ -65,8 +55,7 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent) :
     m_RecordingPause->SetToolTip("Suspend recording for received & sent Modbus frames");
     m_RecordingPause->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ToggleRecording(false, true);
+            m_handler.ToggleRecording(false, true);
         });
     h_sizer->Add(m_RecordingPause);
 
@@ -74,8 +63,7 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent) :
     m_RecordingStop->SetToolTip("Suspend recording for received & sent Modbus frames, clear everything");
     m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<ModbusEntryHandler>&modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ToggleRecording(false, false);
+            m_handler.ToggleRecording(false, false);
             inserted_until = 0;
         });
     h_sizer->Add(m_RecordingStop);
@@ -86,14 +74,13 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent) :
         {
             ClearRecordingsFromGrid();
 
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ClearRecording();
+            m_handler.ClearRecording();
         });
     h_sizer->Add(m_RecordingClear);
 
     m_AutoScrollBtn = new wxButton(this, wxID_ANY, wxT("Toggle auto-scroll"), wxDefaultPosition, wxDefaultSize, 0);
     m_AutoScrollBtn->SetToolTip("Toggle auto-scroll");
-    m_AutoScrollBtn->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+    m_AutoScrollBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             m_AutoScroll ^= 1;
             if(m_AutoScroll)
@@ -119,8 +106,7 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent) :
             std::string log_format = std::format("Modbus/ModbusLog_{:%Y.%m.%d_%H_%M_%OS}.csv", now);
             std::filesystem::path p(log_format);
 
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->SaveRecordingToFile(p);
+            m_handler.SaveRecordingToFile(p);
 #endif
         });
     h_sizer2->Add(m_RecordingSave);
@@ -160,15 +146,16 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent) :
 
 ModbusLogPanel::~ModbusLogPanel()
 {
-    if(wxGetApp().modbus_handler)
-        wxGetApp().modbus_handler->SetValueObserver(nullptr);
+    /* The handler outlives every panel: MyApp::OnExit destroys the frame before
+       it releases the services, which is what the null check here stood in for
+       while the panel fetched the handler instead of holding it. */
+    m_handler.SetValueObserver(nullptr);
 }
 
-ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent) :
-    wxPanel(parent, wxID_ANY)
+ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent, ModbusEntryHandler& handler) :
+    wxPanel(parent, wxID_ANY), m_handler(handler)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-    //modbus_handler->SetValueObserver(this);
+    //m_handler.SetValueObserver(this);
 
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
     wxBoxSizer* h_sizer = new wxBoxSizer(wxHORIZONTAL);
@@ -176,8 +163,7 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent) :
     m_RecordingStart->SetToolTip("Start recording for received & sent Modbus frames");
     m_RecordingStart->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ToggleRecording(true, false);
+            m_handler.ToggleRecording(true, false);
         });
     h_sizer->Add(m_RecordingStart);
 
@@ -185,8 +171,7 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent) :
     m_RecordingPause->SetToolTip("Suspend recording for received & sent Modbus frames");
     m_RecordingPause->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ToggleRecording(false, true);
+            m_handler.ToggleRecording(false, true);
         });
     h_sizer->Add(m_RecordingPause);
 
@@ -194,8 +179,7 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent) :
     m_RecordingStop->SetToolTip("Suspend recording for received & sent Modbus frames, clear everything");
     m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ToggleRecording(false, false);
+            m_handler.ToggleRecording(false, false);
             inserted_until = 0;
         });
     h_sizer->Add(m_RecordingStop);
@@ -206,14 +190,13 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent) :
         {
             ClearRecordingsFromGrid();
 
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ClearRecording();
+            m_handler.ClearRecording();
         });
     h_sizer->Add(m_RecordingClear);
 
     m_AutoScrollBtn = new wxButton(this, wxID_ANY, wxT("Toggle auto-scroll"), wxDefaultPosition, wxDefaultSize, 0);
     m_AutoScrollBtn->SetToolTip("Toggle auto-scroll");
-    m_AutoScrollBtn->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+    m_AutoScrollBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             m_AutoScroll ^= 1;
             if(m_AutoScroll)
@@ -239,8 +222,7 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent) :
             std::string log_format = std::format("Modbus/ModbusSpecialLog_{:%Y.%m.%d_%H_%M_%OS}.csv", now);
             std::filesystem::path p(log_format);
 
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->SaveSpecialRecordingToFile(p);
+            m_handler.SaveSpecialRecordingToFile(p);
 #endif
         });
     h_sizer2->Add(m_RecordingSave);
@@ -278,10 +260,9 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent) :
 
 void ModbusSpecialRegisterPanel::On10MsTimer()
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-    if(!modbus_handler->FrameLog().Events().empty())
+    if(!m_handler.FrameLog().Events().empty())
     {
-        if(m_grid->GetNumberRows() > modbus_handler->FrameLog().Events().size())
+        if(m_grid->GetNumberRows() > m_handler.FrameLog().Events().size())
         {
             ClearRecordingsFromGrid();
         }
@@ -289,22 +270,22 @@ void ModbusSpecialRegisterPanel::On10MsTimer()
         if(!is_something_inserted)
             inserted_until = 0;
 
-        auto it = modbus_handler->FrameLog().Events().begin();
+        auto it = m_handler.FrameLog().Events().begin();
         std::advance(it, inserted_until);
-        if(it == modbus_handler->FrameLog().Events().end())
+        if(it == m_handler.FrameLog().Events().end())
         {
             //DBG("shit happend");
             return;
         }
 
-        if(it != modbus_handler->FrameLog().Events().end())
+        if(it != m_handler.FrameLog().Events().end())
         {
-            for(; it != modbus_handler->FrameLog().Events().end(); ++it)
+            for(; it != m_handler.FrameLog().Events().end(); ++it)
             {
                 AppendLog((*it)->last_execution, (*it)->data);
                 inserted_until++;
             }
-            //inserted_until = std::distance(can_handler->m_LogEntries.begin(), it);
+            //inserted_until = std::distance(can_m_handler.m_LogEntries.begin(), it);
             is_something_inserted = true;
         }
     }
@@ -322,8 +303,7 @@ void ModbusSpecialRegisterPanel::AppendLog(std::chrono::steady_clock::time_point
     if(num_rows <= cnt)
         m_grid->AppendRows(1);
 
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-    uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - modbus_handler->GetStartTime()).count();
+    uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - m_handler.GetStartTime()).count();
     m_grid->SetCellValue(wxGridCellCoords(cnt, ModbusSpecialRegisterCol::ModbusSpec_Time), wxString::Format("%.3lf", static_cast<double>(elapsed) / 1000.0));
 
     std::string hex;
@@ -394,8 +374,7 @@ void ModbusLogPanel::AppendLog(std::chrono::steady_clock::time_point& t1, uint8_
     if(num_rows <= cnt)
         m_grid->AppendRows(1);
 
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-    uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - modbus_handler->GetStartTime()).count();
+    uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - m_handler.GetStartTime()).count();
     m_grid->SetCellValue(wxGridCellCoords(cnt, ModbusLogGridCol::ModbusLog_Time), wxString::Format("%.3lf", static_cast<double>(elapsed) / 1000.0));
 
     std::string hex;
@@ -501,9 +480,6 @@ void ModbusLogPanel::RefreshItems()
         return;
     }
 
-    auto& handler = wxGetApp().modbus_handler;
-    if (!handler) return;
-
     ModbusMasterPanel* parent = dynamic_cast<ModbusMasterPanel*>(GetParent());
     if (!parent || !parent->data_panel) return;
 
@@ -537,7 +513,6 @@ void ModbusLogPanel::ClearRecordingsFromGrid()
 
 void ModbusLogPanel::On10MsTimer()
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
 
     if(auto* parent = dynamic_cast<ModbusMasterPanel*>(GetParent()); parent && parent->data_panel)
     {
@@ -551,19 +526,19 @@ void ModbusLogPanel::On10MsTimer()
     }
 
     static uint64_t last_tx_cnt = 0, last_rx_cnt = 0, last_err_cnt = 0;
-    if(last_tx_cnt != modbus_handler->GetTxFrameCount() || last_rx_cnt != modbus_handler->GetRxFrameCount() || last_err_cnt != modbus_handler->GetErrFrameCount())
+    if(last_tx_cnt != m_handler.GetTxFrameCount() || last_rx_cnt != m_handler.GetRxFrameCount() || last_err_cnt != m_handler.GetErrFrameCount())
     {
-        static_box->GetStaticBox()->SetLabelText(wxString::Format("Log :: TX: %lld, RX: %lld, ERR: %lld, Total: %lld", modbus_handler->GetTxFrameCount(), modbus_handler->GetRxFrameCount(),
-            modbus_handler->GetErrFrameCount(), modbus_handler->GetTxFrameCount() + modbus_handler->GetRxFrameCount()));
+        static_box->GetStaticBox()->SetLabelText(wxString::Format("Log :: TX: %lld, RX: %lld, ERR: %lld, Total: %lld", m_handler.GetTxFrameCount(), m_handler.GetRxFrameCount(),
+            m_handler.GetErrFrameCount(), m_handler.GetTxFrameCount() + m_handler.GetRxFrameCount()));
     }
 
-    last_tx_cnt = modbus_handler->GetTxFrameCount();
-    last_rx_cnt = modbus_handler->GetRxFrameCount();
-    last_err_cnt = modbus_handler->GetErrFrameCount();
+    last_tx_cnt = m_handler.GetTxFrameCount();
+    last_rx_cnt = m_handler.GetRxFrameCount();
+    last_err_cnt = m_handler.GetErrFrameCount();
 
-    if(!modbus_handler->FrameLog().Frames().empty())
+    if(!m_handler.FrameLog().Frames().empty())
     {
-        if (m_grid->GetNumberRows() > modbus_handler->FrameLog().Frames().size())
+        if (m_grid->GetNumberRows() > m_handler.FrameLog().Frames().size())
         {
             ClearRecordingsFromGrid();
         }
@@ -571,23 +546,23 @@ void ModbusLogPanel::On10MsTimer()
         if(!is_something_inserted)
             inserted_until = 0;
 
-        auto it = modbus_handler->FrameLog().Frames().begin();
+        auto it = m_handler.FrameLog().Frames().begin();
         std::advance(it, inserted_until);
-        if(it == modbus_handler->FrameLog().Frames().end())
+        if(it == m_handler.FrameLog().Frames().end())
         {
             //DBG("shit happend");
             return;
         }
 
 
-        if(it != modbus_handler->FrameLog().Frames().end())
+        if(it != m_handler.FrameLog().Frames().end())
         {
-            for(; it != modbus_handler->FrameLog().Frames().end(); ++it)
+            for(; it != m_handler.FrameLog().Frames().end(); ++it)
             {
                 AppendLog((*it)->last_execution, (*it)->direction, (*it)->fcode, static_cast<uint8_t>((*it)->error_type), (*it)->data);
                 inserted_until++;
             }
-            //inserted_until = std::distance(can_handler->m_LogEntries.begin(), it);
+            //inserted_until = std::distance(can_m_handler.m_LogEntries.begin(), it);
             is_something_inserted = true;
         }
     }
@@ -606,31 +581,10 @@ void ModbusLogPanel::OnKeyDown(wxKeyEvent& evt)
         {
             case 'C':
             {
-                wxWindow* focus = wxWindow::FindFocus();
-                if (focus == m_grid)
+                if (wxWindow::FindFocus() == m_grid &&
+                    gui::CopySelectedRowsToClipboard(*m_grid, ModbusLogGridCol::ModbusLog_Max))
                 {
-                    wxArrayInt rows = m_grid->GetSelectedRows();
-                    if (rows.empty()) return;
-
-                    wxString str_to_copy;
-                    for (auto& row : rows)
-                    {
-                        for (uint8_t col = 0; col < ModbusLogGridCol::ModbusLog_Max; col++)
-                        {
-                            str_to_copy += m_grid->GetCellValue(row, col);
-                            str_to_copy += '\t';
-                        }
-                        str_to_copy += '\n';
-                    }
-                    if (str_to_copy.Last() == '\n')
-                        str_to_copy.RemoveLast();
-
-                    if (wxTheClipboard->Open())
-                    {
-                        wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
-                        wxTheClipboard->Close();
-                        PostAppNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
-                    }
+                    PostAppNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
                 }
                 break;
             }
@@ -638,17 +592,17 @@ void ModbusLogPanel::OnKeyDown(wxKeyEvent& evt)
     }
 }
 
-ModbusMasterPanel::ModbusMasterPanel(wxWindow* parent)
-	: wxPanel(parent, wxID_ANY)
+ModbusMasterPanel::ModbusMasterPanel(wxWindow* parent, ModbusEntryHandler& handler)
+	: wxPanel(parent, wxID_ANY), m_handler(handler)
 {
     wxSize client_size = GetClientSize();
 
     m_mgr.SetManagedWindow(this);
 	m_notebook = new wxAuiNotebook(this, wxID_ANY, wxPoint(0, 0), wxSize(Settings::Get()->window_size.width - 50, Settings::Get()->window_size.height - 50), wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
 
-    data_panel = new ModbusDataPanel(this);
-    log_panel = new ModbusLogPanel(this);
-    special_panel = new ModbusSpecialRegisterPanel(this);
+    data_panel = new ModbusDataPanel(this, m_handler);
+    log_panel = new ModbusLogPanel(this, m_handler);
+    special_panel = new ModbusSpecialRegisterPanel(this, m_handler);
 
     m_notebook->Freeze();
     m_notebook->AddPage(data_panel, "Data", false, wxArtProvider::GetBitmap(wxART_HELP_BOOK, wxART_OTHER, FromDIP(wxSize(16, 16))));

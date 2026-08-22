@@ -50,35 +50,10 @@ CmdExecutorEditDialog::CmdExecutorEditDialog(wxWindow* parent)
         sizerMsgs->Add(m_isHidden);
     }
 
-    {
-        sizerMsgs->Add(new wxStaticText(this, wxID_ANY, "&Color:"));
-        m_color = new wxColourPickerCtrl(this, wxID_ANY);
-        sizerMsgs->Add(m_color);
-    }
-
-    {
-        sizerMsgs->Add(new wxStaticText(this, wxID_ANY, "&Background color:"));
-        m_backgroundColor = new wxColourPickerCtrl(this, wxID_ANY);
-        sizerMsgs->Add(m_backgroundColor);
-    }
-
-    {
-        sizerMsgs->Add(new wxStaticText(this, wxID_ANY, "&Bold?"));
-        m_isBold = new wxCheckBox(this, wxID_ANY, "");
-        sizerMsgs->Add(m_isBold);
-    }
-
-    {
-        sizerMsgs->Add(new wxStaticText(this, wxID_ANY, "&Font Type:"));
-        m_fontFace = new wxFontPickerCtrl(this, wxID_ANY);
-        sizerMsgs->Add(m_fontFace);
-    }
-
-    {
-        sizerMsgs->Add(new wxStaticText(this, wxID_ANY, "&Scale:"));
-        m_scale = new wxSpinCtrlDouble(this, wxID_ANY, "0.0", wxDefaultPosition, wxDefaultSize, 16384, 0.0, 10.0, 1.0, 0.2);
-        sizerMsgs->Add(m_scale);
-    }
+    /* A command's colours have no "unset" state, so the panel is built without
+       its per-colour checkboxes and always reports a value. */
+    m_style = new gui::TextStylePanel(this, { .optional_colors = false });
+    sizerMsgs->Add(m_style, wxSizerFlags(1).Expand());
 
     {
         sizerMsgs->Add(new wxStaticText(this, wxID_ANY, "&Min Size:"));
@@ -113,20 +88,10 @@ void CmdExecutorEditDialog::ShowDialog(const wxString& cmd_name, const wxString&
     m_commandName->SetLabel(cmd_name);
     m_cmdToExecute->SetLabel(cmd_to_execute);
     m_isHidden->SetValue(hide_console);
-    m_color->SetColour(RGB_TO_WXCOLOR(color));
-    m_backgroundColor->SetColour(RGB_TO_WXCOLOR(bg_color));
-    m_isBold->SetValue(is_bold);
+    m_style->SetValue({ color, bg_color, is_bold, font_face.ToStdString(), scale });
     m_minSize->SetLabelText(wxString::Format("%d,%d", size.x, size.y));
     m_isSizerBase->SetValue(is_sizer_base);
     m_isAddToPrevSizer->SetValue(add_to_prev_sizer);
-
-    if(!font_face.empty())
-    {
-        wxFont f;
-        f.SetFaceName(font_face);
-        m_fontFace->SetSelectedFont(f);
-    }
-    m_scale->SetValue(static_cast<double>(scale));
 
     m_IsApplyClicked = false;
     ShowModal();
@@ -310,7 +275,12 @@ CmdExecutorPanelPage::CmdExecutorPanelPage(wxWindow* parent, uint8_t id, uint8_t
     : wxPanel(parent, wxID_ANY), m_Id(id), m_executor(executor)
 {
     edit_dlg = new CmdExecutorEditDialog(this);
-    param_dlg = new CmdExecutorParamDialog(this);
+
+    /* Parameters are free text: re-reading them as hex or binary would destroy
+       them, which is why this dialog's base radio buttons had been commented
+       out rather than removed. */
+    param_dlg = new gui::BitFieldEditorDialog(this,
+        { .title = "Param editor", .group_label = "&Params", .allow_base_change = false });
 
     //DBG("CmdExecutorPanelPage constructor %d, %d\n", id, cols);
     Bind(wxEVT_RIGHT_DOWN, &CmdExecutorPanelPage::OnPanelRightClick, this);
@@ -397,16 +367,10 @@ void CmdExecutorPanelPage::OnPanelRightClick(wxMouseEvent& event)
             int ret = d.ShowModal();
             if(ret == wxID_OK)
             {
-                try
-                {
-                    uint8_t separator_width = static_cast<uint8_t>(std::stoi(d.GetValue().ToStdString()));
-
-                    m_executor.AddSeparator(m_Id, col, Separator(separator_width));
-                }
-                catch(const std::exception& e)
-                {
-                    LOG(LogLevel::Error, "stoi exception: {}", e.what());
-                }
+                if(const auto separator_width = utils::TryParse<uint8_t>(d.GetValue().ToStdString()))
+                    m_executor.AddSeparator(m_Id, col, Separator(*separator_width));
+                else
+                    LOG(LogLevel::Error, "Ignoring separator width '{}': not a number in 0-255", d.GetValue().ToStdString());
             }
 
             OnPostReloadUpdate();
@@ -508,17 +472,18 @@ void CmdExecutorPanelPage::OnRightClick(wxMouseEvent& event)
             const std::string cmd_name = edit_dlg->GetCmdName().ToStdString();
             const std::string cmd = edit_dlg->GetCmd().ToStdString();
             bool is_hidden = edit_dlg->IsHidden();
-            wxColor color = edit_dlg->GetTextColor();
-            wxColor bg_color = edit_dlg->GetBgColor();
-            bool is_bold = edit_dlg->IsBold();
-            const std::string font_face = edit_dlg->GetFontFace().ToStdString();
-            float scale = edit_dlg->GetScale();
             wxSize min_size = edit_dlg->GetMinSize();
             bool is_base_sizer = edit_dlg->IsUsingSizer();
             bool is_add_to_prev_sizer = edit_dlg->IsAddToPrevSizer();
 
-            c->SetName(cmd_name).SetCmd(cmd).SetConsoleHidden(is_hidden).SetColor(WXCOLOR_TO_RGB(color.GetRGB())).SetBackgroundColor(WXCOLOR_TO_RGB(bg_color.GetRGB())).
-                SetBold(is_bold).SetFontFace(font_face).SetScale(scale).SetMinSize(ToLogicalSize(min_size)).SetUseSizer(is_base_sizer).SetAddToPrevSizer(is_add_to_prev_sizer);
+            /* The panel was built with optional_colors off, so both colours are
+               always present; a command has no "unset colour" state. */
+            const gui::TextStyleEdit style = edit_dlg->GetStyle();
+
+            c->SetName(cmd_name).SetCmd(cmd).SetConsoleHidden(is_hidden).
+                SetColor(style.color.value_or(0)).SetBackgroundColor(style.background_color.value_or(0xFFFFFF)).
+                SetBold(style.is_bold).SetFontFace(style.font_face).SetScale(style.scale).
+                SetMinSize(ToLogicalSize(min_size)).SetUseSizer(is_base_sizer).SetAddToPrevSizer(is_add_to_prev_sizer);
 
             UpdateCommandButon(c, btn, true);
             break;
@@ -640,8 +605,15 @@ void CmdExecutorPanelPage::OnMiddleClick(wxMouseEvent& event)
         return;
     }
 
-    param_dlg->ShowDialog(c->m_params);
-    if(param_dlg->GetClickType() == CmdExecutorParamDialog::ClickType::Ok)
+    /* A command's parameters are free text with no presentation of their own,
+       so the rows carry a generated label and nothing else. */
+    std::vector<gui::BitFieldRow> rows;
+    rows.reserve(c->m_params.size());
+    for(std::size_t i = 0; i != c->m_params.size(); i++)
+        rows.push_back({ std::format("Param: {}", i + 1), c->m_params[i], {}, {} });
+
+    param_dlg->ShowDialog(std::move(rows));
+    if(param_dlg->GetResult() == gui::BitFieldEditorResult::Ok)
     {
         c->m_params = param_dlg->GetOutput();
         Execute(c);
@@ -874,170 +846,4 @@ wxString IconSelectionDialog::GetSelectedIcon()
     return icon_combo_box->GetStringSelection();
 }
 
-wxBEGIN_EVENT_TABLE(CmdExecutorParamDialog, wxDialog)
-EVT_BUTTON(wxID_APPLY, CmdExecutorParamDialog::OnApply)
-EVT_BUTTON(wxID_OK, CmdExecutorParamDialog::OnOk)
-EVT_BUTTON(wxID_CLOSE, CmdExecutorParamDialog::OnCancel)
-EVT_CLOSE(CmdExecutorParamDialog::OnClose)
-wxEND_EVENT_TABLE()
 
-CmdExecutorParamDialog::CmdExecutorParamDialog(wxWindow* parent)
-    : wxDialog(parent, wxID_ANY, "Param editor", wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
-{
-    sizerTop = new wxBoxSizer(wxVERTICAL);
-    sizerMsgs = new wxStaticBoxSizer(wxVERTICAL, this, "&Params");
-
-    wxBoxSizer* h_sizer = new wxBoxSizer(wxHORIZONTAL);
-    /*
-    m_IsDecimal = new wxRadioButton(this, wxID_ANY, "Decimal");
-    m_IsDecimal->Bind(wxEVT_RADIOBUTTON, &CmdExecutorParamDialog::OnRadioButtonClicked, this);
-    h_sizer->Add(m_IsDecimal);
-    m_IsHex = new wxRadioButton(this, wxID_ANY, "Hex");
-    m_IsHex->Bind(wxEVT_RADIOBUTTON, &CmdExecutorParamDialog::OnRadioButtonClicked, this);
-    h_sizer->Add(m_IsHex);
-    m_IsBinary = new wxRadioButton(this, wxID_ANY, "Binary");
-    m_IsBinary->Bind(wxEVT_RADIOBUTTON, &CmdExecutorParamDialog::OnRadioButtonClicked, this);
-    h_sizer->Add(m_IsBinary);
-    */
-    sizerMsgs->Add(h_sizer);
-    sizerMsgs->AddSpacer(20);
-
-    for(int i = 0; i != MAX_BITEDITOR_FIELDS; i++)
-    {
-        m_InputLabel[i] = new wxStaticText(this, wxID_ANY, "_");
-        sizerMsgs->Add(m_InputLabel[i], 1, wxLEFT | wxEXPAND, 0);
-        m_Input[i] = new wxTextCtrl(this, wxID_ANY, "_", wxDefaultPosition, wxSize(250, 25), 0);
-        sizerMsgs->Add(m_Input[i], 1, wxLEFT | wxEXPAND, 0);
-    }
-
-    sizerTop->Add(sizerMsgs, wxSizerFlags(1).Expand().Border());
-
-    // finally buttons to show the resulting message box and close this dialog
-    sizerTop->Add(CreateStdDialogButtonSizer(wxAPPLY | wxCLOSE | wxOK), wxSizerFlags().Right().Border()); /* wxOK */
-
-    sizerTop->SetMinSize(wxSize(200, 200));
-    SetAutoLayout(true);
-    SetSizer(sizerTop);
-    sizerTop->Fit(this);
-    //sizerTop->SetSizeHints(this);
-    CentreOnScreen();
-}
-
-void CmdExecutorParamDialog::ShowDialog(std::vector<std::string>& params)
-{
-    if(params.size() > MAX_BITEDITOR_FIELDS)
-    {
-        params.resize(MAX_BITEDITOR_FIELDS);
-        //LOG(LogLevel::Warning, "Too much bitfields used for can frame mapping. FrameID: {:X}, Used: {}, Maximum supported: {}", frame_id, values.size(), MAX_BITEDITOR_FIELDS);
-    }
-
-    m_Id = 0;
-    m_DataFormat = 0;
-
-    int cnt = 1;
-    for(const auto& p : params)
-    {
-        m_InputLabel[m_Id]->SetLabelText(wxString::Format("Param: %d", cnt++));
-        m_InputLabel[m_Id]->Show();
-
-        m_Input[m_Id]->SetValue(p);
-        m_Input[m_Id]->Show();
-        m_Id++;
-    }
-
-    for(int i = m_Id; i != MAX_BITEDITOR_FIELDS; i++)
-    {
-        m_InputLabel[i]->Hide();
-        m_InputLabel[i]->SetToolTip("");
-        m_Input[i]->Hide();
-    }
-
-    //SetTitle(wxString::Format("Bit editor - %X (%s)", frame_id, is_rx ? "RX" : "TX"));
-    bit_sel = BitSelection::Decimal;
-    /*
-    m_IsDecimal->SetValue(true);
-    m_IsHex->SetValue(false);
-    m_IsBinary->SetValue(false);
-    */
-
-    sizerTop->Layout();
-    sizerTop->Fit(this);
-
-    m_ClickType = ClickType::None;
-    int ret = ShowModal();
-    DBG("ShowModal ret: %d\n", ret);
-}
-
-std::vector<std::string> CmdExecutorParamDialog::GetOutput()
-{
-    std::vector<std::string> ret;
-    for(int i = 0; i != m_Id; i++)
-    {
-        std::string input_ret = m_Input[i]->GetValue().ToStdString();
-        switch(bit_sel)
-        {
-            case BitSelection::Hex:
-            {
-                try
-                {
-                    input_ret = std::to_string(std::stoll(input_ret, nullptr, 16));
-                }
-                catch(...)
-                {
-                    LOG(LogLevel::Error, "Exception with std::stoll, str: {}", input_ret);
-                }
-                break;
-            }
-            case BitSelection::Binary:
-            {
-                try
-                {
-                    input_ret = std::to_string(std::stoll(input_ret, nullptr, 2));
-                }
-                catch(...)
-                {
-                    LOG(LogLevel::Error, "Exception with std::to_string, str: {}", input_ret);
-                }
-                break;
-            }
-        }
-
-        DBG("input_ret: %s\n", input_ret.c_str());
-        ret.push_back(input_ret);
-    }
-    return ret;
-}
-
-void CmdExecutorParamDialog::OnApply(wxCommandEvent& WXUNUSED(event))
-{
-    DBG("OnApply %d\n", (int)m_ClickType)
-        EndModal(wxID_APPLY);
-    //Close();
-    m_ClickType = ClickType::Apply;
-}
-
-void CmdExecutorParamDialog::OnOk(wxCommandEvent& event)
-{
-    DBG("OnOK %d\n", (int)m_ClickType);
-    if(m_ClickType == ClickType::Close)
-        return;
-    EndModal(wxID_OK);
-    //Close();
-    m_ClickType = ClickType::Ok;
-    event.Skip();
-}
-
-void CmdExecutorParamDialog::OnCancel(wxCommandEvent& WXUNUSED(event))
-{
-    DBG("OnCancel %d\n", (int)m_ClickType);
-    EndModal(wxID_CLOSE);
-    m_ClickType = ClickType::Close;
-    //Close();
-}
-
-void CmdExecutorParamDialog::OnClose(wxCloseEvent& event)
-{
-    DBG("OnClose %d\n", (int)m_ClickType);
-    m_ClickType = ClickType::Close;
-    EndModal(wxID_CLOSE);
-}

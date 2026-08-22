@@ -96,8 +96,8 @@ void DidGrid::AddRow(std::unique_ptr<DidEntry>& entry)
     cnt++;
 }
 
-DidPanel::DidPanel(wxFrame* parent)
-    : wxPanel(parent, wxID_ANY)
+DidPanel::DidPanel(wxFrame* parent, CanEntryHandler& can_handler, DidHandler& did_handler)
+    : wxPanel(parent, wxID_ANY), m_canHandler(can_handler), m_didHandler(did_handler)
 {
     wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
@@ -112,7 +112,6 @@ DidPanel::DidPanel(wxFrame* parent)
     m_RefreshSelected->SetToolTip("Start refreshing process for selected DIDs)");
     m_RefreshSelected->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<DidHandler>& did_handler = wxGetApp().did_handler;
             wxGrid* m_grid = did_grid->m_grid;
 
             wxArrayInt rows = m_grid->GetSelectedRows();
@@ -120,11 +119,16 @@ DidPanel::DidPanel(wxFrame* parent)
 
             for(auto& i : rows)
             {
-                uint16_t did = std::stoi(did_grid->m_grid->GetCellValue(wxGridCellCoords(i, DidGridCol::Did_ID)).ToStdString(), nullptr, 16);
-                std::unique_lock lock{ did_handler->m };  /* TODO: solve this deadlock if it's called while already being processed */
-                did_handler->AddDidToReadQueue(did); 
+                const std::optional<uint16_t> did = utils::TryParse<uint16_t>(
+                    did_grid->m_grid->GetCellValue(wxGridCellCoords(i, DidGridCol::Did_ID)).ToStdString(),
+                    utils::ParseMode::Whole, 16);
+                if(!did)
+                    continue;
+
+                std::unique_lock lock{ m_didHandler.m };  /* TODO: solve this deadlock if it's called while already being processed */
+                m_didHandler.AddDidToReadQueue(*did);
             }
-            did_handler->NotifyDidUpdate();
+            m_didHandler.NotifyDidUpdate();
         });
     h_sizer->Add(m_RefreshSelected);
 
@@ -132,10 +136,9 @@ DidPanel::DidPanel(wxFrame* parent)
     m_Abort->SetToolTip("Abort DID update)");
     m_Abort->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<DidHandler>& did_handler = wxGetApp().did_handler;
             wxGrid* m_grid = did_grid->m_grid;
 
-            did_handler->AbortDidUpdate();
+            m_didHandler.AbortDidUpdate();
         });
     h_sizer->Add(m_Abort);
 
@@ -166,9 +169,8 @@ DidPanel::DidPanel(wxFrame* parent)
     m_SaveCache->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
             std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
-            std::unique_ptr<DidHandler>& did_handler = wxGetApp().did_handler;
             
-            bool ret = did_handler->SaveChache();
+            bool ret = m_didHandler.SaveChache();
             if(ret)
             {
                 std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
@@ -195,13 +197,12 @@ DidPanel::DidPanel(wxFrame* parent)
 
 void DidPanel::UpdateDidList()
 {
-    std::unique_ptr<DidHandler>& did_handler = wxGetApp().did_handler;
     if(did_grid->m_grid->GetNumberRows())
         did_grid->m_grid->DeleteRows(0, did_grid->m_grid->GetNumberRows());
     did_grid->cnt = 0;
 
-    did_handler->m_UpdatedDids.clear();
-    for(auto& i : did_handler->m_DidList)
+    m_didHandler.m_UpdatedDids.clear();
+    for(auto& i : m_didHandler.m_DidList)
     {
         bool add_row = false;
         if(search_pattern.empty())
@@ -215,31 +216,29 @@ void DidPanel::UpdateDidList()
         if(add_row)
         {
             did_grid->AddRow(i.second);
-            did_handler->m_UpdatedDids.push_back(i.first);
+            m_didHandler.m_UpdatedDids.push_back(i.first);
         }
     }
 }
 
 void DidPanel::On100msTimer()
 {
-    std::unique_ptr<DidHandler>& did_handler = wxGetApp().did_handler;
-    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
 
     if(!is_dids_initialized)
     {
-        for(auto& i : did_handler->m_DidList)
+        for(auto& i : m_didHandler.m_DidList)
         {
             did_grid->AddRow(i.second);
         }
         is_dids_initialized = true;
     }
 
-    if(!did_handler->m_UpdatedDids.empty())
+    if(!m_didHandler.m_UpdatedDids.empty())
     {
-        //std::unique_lock lock{ did_handler->m };
-        for(auto& did : did_handler->m_UpdatedDids)
+        //std::unique_lock lock{ m_didHandler.m };
+        for(auto& did : m_didHandler.m_UpdatedDids)
         {
-            auto& did_it = did_handler->m_DidList[did];
+            auto& did_it = m_didHandler.m_DidList[did];
             uint16_t did_row = did_grid->did_to_row[did];
 
             if(did_it->nrc != 0)
@@ -279,15 +278,14 @@ void DidPanel::On100msTimer()
                 did_grid->m_grid->SetCellValue(wxGridCellCoords(did_row, DidGridCol::Did_Timestamp), last_update_str);
             }
         }
-        did_handler->m_UpdatedDids.clear();
+        m_didHandler.m_UpdatedDids.clear();
     }
 }
 
 void DidPanel::WriteDid(uint16_t did, uint8_t* data_to_write, uint16_t size)
 {
-    std::unique_ptr<DidHandler>& did_handler = wxGetApp().did_handler;
-    did_handler->WriteDid(did, data_to_write, size);
-    did_handler->NotifyDidUpdate();
+    m_didHandler.WriteDid(did, data_to_write, size);
+    m_didHandler.NotifyDidUpdate();
 
     PostAppNotification(SimpleNotification{SimpleNotificationKind::DidUpdated});
 
@@ -302,32 +300,42 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
     int row = ev.GetRow(), col = ev.GetCol();
     if(ev.GetEventObject() == static_cast<wxObject*>(did_grid->m_grid))
     {
-        std::unique_ptr<DidHandler>& did_handler = wxGetApp().did_handler;
-        std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
 
-        wxString did_str = did_grid->m_grid->GetCellValue(row, DidGridCol::Did_ID);
-        uint32_t did_id = std::stoi(did_str.ToStdString(), nullptr, 16);
+        const wxString did_str = did_grid->m_grid->GetCellValue(row, DidGridCol::Did_ID);
+        const std::optional<uint32_t> did_id = utils::TryParse<uint32_t>(
+            did_str.ToStdString(), utils::ParseMode::Whole, 16);
+        if(!did_id)
+            return;
 
-        std::unique_ptr<DidEntry>& did_it = did_handler->m_DidList[did_id];
+        /* m_DidList[did_id] was operator[], which inserts a null unique_ptr for
+           a DID that is not in the list and then dereferences it below. The RX
+           frame map had the same bug; this is the same fix. */
+        const auto did_entry = m_didHandler.m_DidList.find(*did_id);
+        if(did_entry == m_didHandler.m_DidList.end() || !did_entry->second)
+            return;
+        std::unique_ptr<DidEntry>& did_it = did_entry->second;
 
-        uint32_t hex_val = 0;
-        std::string hex_str;
-
+        /* Not const: the DET_STRING and DET_BYTEARRAY branches pad and trim it
+           to the DID's declared length in place. */
+        std::string hex_str = did_grid->m_grid->GetCellValue(row, DidGridCol::Did_Value).ToStdString();
+        uint64_t hex_val = 0;
         bool is_ok = true;
-        try
+        if(did_it->type == DET_UI8 || did_it->type == DET_UI16 || did_it->type == DET_UI32 || did_it->type == DET_UI64)
         {
-            hex_str = did_grid->m_grid->GetCellValue(row, DidGridCol::Did_Value);
-            if(did_it->type == DET_UI8 || did_it->type == DET_UI16 || did_it->type == DET_UI32 || did_it->type == DET_UI64)
-                hex_val = std::stoi(hex_str, nullptr, 16);
-        }
-        catch(const std::exception& e)
-        {
-            LOG(LogLevel::Error, "stoi exception: {}", e.what());
-            //can_grid_rx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_LogLevel), wxString::Format("%d", can_handler->m_rxData[frame_id]->log_level));
-            is_ok = false;
+            /* std::stoi also capped this at int width, so a 64-bit DID value
+               threw out_of_range instead of being written. */
+            const std::optional<uint64_t> parsed = utils::TryParse<uint64_t>(
+                hex_str, utils::ParseMode::Whole, 16);
+            if(parsed)
+                hex_val = *parsed;
+            else
+            {
+                LOG(LogLevel::Error, "Rejecting DID value '{}': not a hexadecimal number", hex_str);
+                is_ok = false;
+            }
         }
 
-        if(did_handler->m_DidList[did_id] && is_ok)
+        if(is_ok)
         {
             switch(did_it->type)
             {
@@ -339,13 +347,16 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
                 }
                 case DET_UI16:
                 {
-                    uint16_t val_to_write = static_cast<uint8_t>(hex_val);
+                    /* This narrowed to uint8_t before widening back out, so
+                       every 16-bit DID was written with its high byte zeroed. */
+                    uint16_t val_to_write = static_cast<uint16_t>(hex_val);
                     WriteDid(did_it->id, (uint8_t*)&val_to_write, sizeof(val_to_write));
                     break;
                 }
                 case DET_UI32:
                 {
-                    uint32_t val_to_write = static_cast<uint8_t>(hex_val);
+                    /* Same truncation through uint8_t as DET_UI16 above. */
+                    uint32_t val_to_write = static_cast<uint32_t>(hex_val);
                     WriteDid(did_it->id, (uint8_t*)&val_to_write, sizeof(val_to_write));
                     break;
                 }
@@ -406,10 +417,10 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
                 }
             }
         }
-        else
-        {
-            LOG(LogLevel::Error, "Invalid DID: {:X}", did_id);
-        }
+        /* The "Invalid DID" branch that used to sit here covered two different
+           failures - a DID missing from the list and a value that would not
+           parse - and reported both as the first. Each is now rejected where it
+           is detected, with a message that says which one happened. */
     }
 }
 

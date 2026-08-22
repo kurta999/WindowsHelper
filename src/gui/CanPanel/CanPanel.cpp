@@ -6,17 +6,17 @@ wxBEGIN_EVENT_TABLE(CanPanel, wxPanel)
 EVT_SIZE(CanPanel::OnSize)
 wxEND_EVENT_TABLE()
 
-CanPanel::CanPanel(wxWindow* parent)
-	: wxPanel(parent, wxID_ANY)
+CanPanel::CanPanel(wxWindow* parent, CanEntryHandler& handler)
+	: wxPanel(parent, wxID_ANY), m_handler(handler)
 {
     wxSize client_size = GetClientSize();
 
     m_mgr.SetManagedWindow(this);
 
     m_notebook = new wxAuiNotebook(this, wxID_ANY, wxPoint(0, 0), wxSize(Settings::Get()->window_size.width - 50, Settings::Get()->window_size.height - 50), wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
-    sender = new CanSenderPanel(this);
-    log = new CanLogPanel(this);
-    script = new CanScriptPanel(this);
+    sender = new CanSenderPanel(this, m_handler);
+    log = new CanLogPanel(this, m_handler);
+    script = new CanScriptPanel(this, m_handler);
     m_notebook->Freeze();
     m_notebook->AddPage(sender, "Sender", false, wxArtProvider::GetBitmap(wxART_HELP_BOOK, wxART_OTHER, FromDIP(wxSize(16, 16))));
     m_notebook->AddPage(log, "Log", false, wxArtProvider::GetBitmap(wxART_HELP_SETTINGS, wxART_OTHER, FromDIP(wxSize(16, 16))));

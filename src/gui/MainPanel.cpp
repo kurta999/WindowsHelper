@@ -13,7 +13,7 @@ MainPanel::MainPanel(wxFrame* parent)
 	m_RefreshButton = new wxButton(this, wxID_ANY, wxT("Refresh"), wxDefaultPosition, wxDefaultSize, 0);
 	m_RefreshButton->SetToolTip("Request new measurements");
 	horizontal_sizer->Add(m_RefreshButton);
-	m_RefreshButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_RefreshButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			for(auto ip : Server::Get()->GetConnectedSensorAddresses())
 			{
@@ -25,7 +25,7 @@ MainPanel::MainPanel(wxFrame* parent)
 	m_ResetButton = new wxButton(this, wxID_ANY, wxT("Reset"), wxDefaultPosition, wxDefaultSize, 0);
 	m_ResetButton->SetToolTip("Restart device");
 	horizontal_sizer->Add(m_ResetButton);
-	m_ResetButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_ResetButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			for(auto ip : Server::Get()->GetConnectedSensorAddresses())
 			{
@@ -39,7 +39,7 @@ MainPanel::MainPanel(wxFrame* parent)
 	m_GenerateGraphs = new wxButton(this, wxID_ANY, wxT("Generate graphs"), wxDefaultPosition, wxDefaultSize, 0);
 	m_GenerateGraphs->SetToolTip("Generate graphs from SQLite database");
 	horizontal_sizer_2->Add(m_GenerateGraphs);
-	m_GenerateGraphs->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_GenerateGraphs->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			DatabaseLogic::Get()->SetGraphHours(0, (uint32_t)m_GraphStartHours1->GetValue());
 			DatabaseLogic::Get()->SetGraphHours(1, (uint32_t)m_GraphStartHours2->GetValue());
@@ -48,7 +48,7 @@ MainPanel::MainPanel(wxFrame* parent)
 	m_ClearMeasurements = new wxButton(this, wxID_ANY, wxT("Clear"), wxDefaultPosition, wxDefaultSize, 0);
 	m_ClearMeasurements->SetToolTip("Clear measurements");
 	horizontal_sizer_2->Add(m_ClearMeasurements);
-	m_ClearMeasurements->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_ClearMeasurements->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			Sensors::Get()->ResetMeasurements();
 		});
@@ -95,7 +95,7 @@ MainPanel::MainPanel(wxFrame* parent)
 	m_OpenGraphs = new wxButton(this, wxID_ANY, wxT("Open graphs"), wxDefaultPosition, wxDefaultSize, 0);
 	m_OpenGraphs->SetToolTip("Open graphs file in browser");
 	bSizer1->Add(m_OpenGraphs, 0, wxALL, 5);
-	m_OpenGraphs->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_OpenGraphs->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 #ifdef _WIN32
 			ShellExecute(NULL, L"open", L"Graphs\\Temperature.html", NULL, NULL, SW_SHOWNORMAL);
@@ -134,7 +134,7 @@ MainPanel::MainPanel(wxFrame* parent)
 	m_RefreshCrypto = new wxButton(this, wxID_ANY, wxT("Update"), wxDefaultPosition, wxDefaultSize, 0);
 	m_RefreshCrypto->SetToolTip("Refresh crypto prices");
 	bSizer1->Add(m_RefreshCrypto, 0, wxALL, 5);
-	m_RefreshCrypto->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_RefreshCrypto->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			CryptoPrice::Get()->UpdatePrices(true);
 		});
@@ -152,7 +152,7 @@ MainPanel::MainPanel(wxFrame* parent)
 		button_num->SetToolTip("Click to execute binded macro"); \
 		num->Add(button_num, 0, wxALL, 5); \
 		num_lock_box_sizer->Add(num, 1, wxEXPAND, 5); \
-		button_num->Bind(wxEVT_LEFT_DOWN, [this, &button_num](wxMouseEvent& event) \
+		button_num->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event) \
 		{ \
 			wxButton* btn = dynamic_cast<wxButton*>(event.GetEventObject()); \
 			if(!btn) return; \
@@ -203,7 +203,7 @@ MainPanel::MainPanel(wxFrame* parent)
 		button_num->SetToolTip("Click to execute binded macro"); \
 		num->Add(button_num, 0, wxALL, 5); \
 		dest_sizer->Add(num, 1, wxEXPAND, 5); \
-		button_num->Bind(wxEVT_LEFT_DOWN, [this, &button_num](wxMouseEvent& event) \
+		button_num->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event) \
 		{ \
 			wxButton* btn = dynamic_cast<wxButton*>(event.GetEventObject()); \
 			if(!btn) return; \

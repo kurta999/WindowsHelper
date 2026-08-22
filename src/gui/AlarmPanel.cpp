@@ -4,13 +4,12 @@
 wxBEGIN_EVENT_TABLE(AlarmPanel, wxPanel)
 wxEND_EVENT_TABLE()
 
-AlarmPanel::AlarmPanel(wxFrame* parent) :
-    wxPanel(parent, wxID_ANY)
+AlarmPanel::AlarmPanel(wxFrame* parent, AlarmEntryHandler& handler) :
+    wxPanel(parent, wxID_ANY), m_handler(handler)
 {
     wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
-    std::unique_ptr<AlarmEntryHandler>& alarm_entry = wxGetApp().alarm_entry;
-    for (auto& i : alarm_entry->entries)
+    for (auto& i : m_handler.entries)
     {
         wxStaticText* text = new wxStaticText(this, NULL, i->name);
         text->SetFont(wxFont(15, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
@@ -55,11 +54,10 @@ void AlarmPanel::WaitForAlarmSemaphore()
 void AlarmPanel::UpdateAlarmsDisplay()
 {
     int pos = 0;
-    std::unique_ptr<AlarmEntryHandler>& alarm_entry = wxGetApp().alarm_entry;
     for (auto& i : alarms)
     {
-        i->SetLabelText(wxString::Format("%s - %s", alarm_entry->entries[pos]->name, utils::SecondsToHms(alarm_entry->entries[pos]->duration.count())));
-        if (alarm_entry->entries[pos]->is_armed)
+        i->SetLabelText(wxString::Format("%s - %s", m_handler.entries[pos]->name, utils::SecondsToHms(m_handler.entries[pos]->duration.count())));
+        if (m_handler.entries[pos]->is_armed)
             i->SetForegroundColour(*wxRED);
         else
             i->SetForegroundColour(*wxBLACK);
@@ -81,7 +79,6 @@ void AlarmPanel::On10MsTimer()
 void AlarmPanel::OnRightClick(wxMouseEvent& event)
 {
     auto obj = event.GetEventObject();
-    std::unique_ptr<AlarmEntryHandler>& alarm_entry = wxGetApp().alarm_entry;
 
     wxStaticText* text = dynamic_cast<wxStaticText*>(obj);
     if (text == nullptr)
@@ -107,12 +104,12 @@ void AlarmPanel::OnRightClick(wxMouseEvent& event)
     {
         case ID_AlarmTrigger:
         {
-            alarm_entry->SetupAlarm(e);
+            m_handler.SetupAlarm(e);
             break;
         }
         case ID_AlarmCancel:
         {
-            alarm_entry->CancelAlarm(e);
+            m_handler.CancelAlarm(e);
             break;
         }
     }

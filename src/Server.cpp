@@ -94,17 +94,16 @@ void Server::SetForwardEndpoint(const std::string& value, ForwardEndpoint& endpo
         return;
     }
 
-    try
+    /* TryParse range-checks against uint16_t itself, so the throw-to-report-a
+       bad-range trick this used goes with the try block. */
+    const std::optional<uint16_t> parsed_port = utils::TryParse<uint16_t>(value.substr(separator + 1));
+    if(!parsed_port)
     {
-        const auto parsed_port = std::stoul(value.substr(separator + 1));
-        if(parsed_port > std::numeric_limits<uint16_t>::max())
-            throw std::out_of_range("port");
-        endpoint = {value.substr(0, separator), static_cast<uint32_t>(parsed_port)};
+        LOG(LogLevel::Error, "Invalid forwarding endpoint '{}': port must be a number in 0-65535", value);
+        return;
     }
-    catch(const std::exception& error)
-    {
-        LOG(LogLevel::Error, "Invalid forwarding endpoint '{}': {}", value, error.what());
-    }
+
+    endpoint = {value.substr(0, separator), static_cast<uint32_t>(*parsed_port)};
 }
 
 std::string Server::FormatForwardEndpoint(const ForwardEndpoint& endpoint) const

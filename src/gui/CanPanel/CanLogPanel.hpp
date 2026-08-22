@@ -5,6 +5,8 @@
 
 #include <chrono>
 
+class CanEntryHandler;
+
 enum CanLogGridCol : int
 {
     Log_Time,
@@ -20,7 +22,7 @@ class CanLogEntry;
 class CanLogPanel : public wxPanel
 {
 public:
-    CanLogPanel(wxWindow* parent);
+    CanLogPanel(wxWindow* parent, CanEntryHandler& handler);
 
     void On10MsTimer();
     void InsertRow(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint32_t id, std::vector<uint8_t>& data, std::string& comment);
@@ -49,5 +51,11 @@ private:
     size_t cnt = 0;
     std::string search_pattern;
     bool m_AutoScroll = true;
+
+    /* Handed in rather than fetched from wxGetApp() on every use.
+       docs/code-style.md: "A class gets its collaborators through its
+       constructor. It does not fetch them." */
+    CanEntryHandler& m_handler;
+
     wxDECLARE_EVENT_TABLE();
 };

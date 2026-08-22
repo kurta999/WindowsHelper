@@ -213,7 +213,7 @@ def check_file(rel: Path) -> list[str]:
 # collaborator instead - CmdExecutorPanel shows what that looks like.
 LOOKUP_BUDGETS = {
     "::Get()": 195,
-    "wxGetApp()": 125,
+    "wxGetApp()": 28,
 }
 
 LOOKUP_PATTERNS = {

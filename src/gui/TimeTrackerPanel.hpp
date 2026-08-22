@@ -9,6 +9,8 @@
 
 #include "../TimeTracker.hpp"
 
+class TimeTracker;
+
 enum TimeTrackerCol : int
 {
     TimeTracker_Date,
@@ -25,7 +27,9 @@ class TimeTrackerGrid
 public:
     TimeTrackerGrid(wxWindow* parent);
 
-    void AddRow(TimeEntry* entry);
+    /* The rate is passed in: the grid needs one number for its column
+       label, not the whole tracker. */
+    void AddRow(TimeEntry* entry, int hourly_rate);
     void AddRowSerialized(TimeEntrySerialized* entry);
     void ClearRows();
 
@@ -41,7 +45,7 @@ public:
 class TimeTrackerPanel : public wxPanel
 {
 public:
-	TimeTrackerPanel(wxFrame* parent);
+	TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker);
     TimeTrackerGrid* tracker_grid;
 
     wxStaticBoxSizer* static_box_grid = nullptr;
@@ -92,6 +96,11 @@ private:
     void StoreColumnRatios();
     void ApplyColumnRatios();
     void AdjustColumns();
+
+	/* Handed in rather than fetched from wxGetApp() on every use.
+	   docs/code-style.md: "A class gets its collaborators through its
+	   constructor. It does not fetch them." */
+	TimeTracker& m_tracker;
 
 	wxDECLARE_EVENT_TABLE();
 };

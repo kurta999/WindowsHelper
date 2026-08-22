@@ -59,4 +59,17 @@ struct GridSpec
 
 // !\brief Create a grid on `parent` and apply `spec`.
 [[nodiscard]] wxGrid* BuildGrid(wxWindow* parent, const GridSpec& spec);
+
+// !\brief Copies the grid's selected rows to the clipboard as tab-separated
+// text, one line per row.
+//
+// !\param column_count How many leading columns to copy. The CAN log grid
+//        excludes its last column, so this is not always the grid's width.
+// !\return false when nothing was selected or the clipboard refused to open,
+//         so the caller can decide whether to tell the user.
+//
+// The Modbus log, time tracker and CAN log panels each carried this as thirty
+// identical lines inside their own Ctrl+C handler, down to the trailing-newline
+// trim and the clipboard open/close pair.
+bool CopySelectedRowsToClipboard(wxGrid& grid, int column_count);
 }

@@ -410,15 +410,19 @@ KeyFindImageOnScreen::KeyFindImageOnScreen(std::string&& str)
     if(params.size() == 3)
     {
         image_path = std::move(params[0]);
-        try
+
+        /* The catch left whichever offset had not been assigned at its default
+           and carried on, so a malformed pair produced a half-applied offset.
+           Both are read before either is stored. */
+        const std::optional<int> x = utils::TryParse<int>(params[1]);
+        const std::optional<int> y = utils::TryParse<int>(params[2]);
+        if(x && y)
         {
-            offset.x = std::stoi(params[1]);
-            offset.y = std::stoi(params[2]);
+            offset.x = *x;
+            offset.y = *y;
         }
-        catch(const std::exception& e)
-        {
-            LOG(LogLevel::Warning, "Invalid input, exception: {} - {}", str, e.what());
-        }
+        else
+            LOG(LogLevel::Warning, "Invalid offset, expected two numbers: {}", str);
     }
     else
         LOG(LogLevel::Warning, "Invalid input: {}", str);

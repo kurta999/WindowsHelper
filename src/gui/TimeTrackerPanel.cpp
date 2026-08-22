@@ -54,7 +54,7 @@ TimeTrackerGrid::TimeTrackerGrid(wxWindow* parent)
     m_grid->AutoSizeColumns();
 }
 
-void TimeTrackerGrid::AddRow(TimeEntry* entry)
+void TimeTrackerGrid::AddRow(TimeEntry* entry, int hourly_rate)
 {
     if(!entry)
         return;
@@ -129,9 +129,8 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry)
     if (totalDuration.hours() < 0)
 		totalDuration = boost::posix_time::time_duration(0, 0, 0);
 
-    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
     m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_TotalWork,
-        wxString::Format("%lld [h] / %lld�", totalDuration.hours(), totalDuration.hours() * time_tracker->GetHourlyRate()));
+        wxString::Format("%lld [h] / %lld�", totalDuration.hours(), totalDuration.hours() * hourly_rate));
 
     // Map the entry to the grid row
     grid_to_entry_id[static_cast<int>(cnt)] = entry->sql_id;
@@ -225,14 +224,13 @@ void TimeTrackerPanel::ToggleWorktime()
 {
     FinishActiveEdit();
 	boost::posix_time::time_duration duration(0, 0, 0);
-    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
     if (!is_working)
     {
         auto time = boost::posix_time::second_clock::local_time();
-        TimeEntry* time_entry = time_tracker->AddEntry(time, time, "");
+        TimeEntry* time_entry = m_tracker.AddEntry(time, time, "");
         if(!time_entry)
         {
-            wxMessageBox(time_tracker->LastError(), "Unable to start time tracking", wxOK | wxICON_ERROR, this);
+            wxMessageBox(m_tracker.LastError(), "Unable to start time tracking", wxOK | wxICON_ERROR, this);
             return;
         }
 
@@ -240,8 +238,8 @@ void TimeTrackerPanel::ToggleWorktime()
 		lastTimeEntryStart = time_entry->start;
         lastPersistedMinute = 0;
 
-        tracker_grid->AddRow(time_entry);
-        time_tracker->UpdateEntries();
+        tracker_grid->AddRow(time_entry, m_tracker.GetHourlyRate());
+        m_tracker.UpdateEntries();
         RefreshPanel();
 
         is_working = true;
@@ -256,7 +254,7 @@ void TimeTrackerPanel::ToggleWorktime()
             return;
         }
 
-        const TimeEntry* entry = time_tracker->FindEntry(*lastTimeEntryId);
+        const TimeEntry* entry = m_tracker.FindEntry(*lastTimeEntryId);
         if(!entry)
         {
             is_working = false;
@@ -270,12 +268,12 @@ void TimeTrackerPanel::ToggleWorktime()
         const auto start = entry->start;
         const auto end = boost::posix_time::second_clock::local_time();
         const auto comment = entry->desc;
-        if(!time_tracker->EditEntry(*lastTimeEntryId, start, end, comment))
+        if(!m_tracker.EditEntry(*lastTimeEntryId, start, end, comment))
         {
-            wxMessageBox(time_tracker->LastError(), "Unable to stop time tracking", wxOK | wxICON_ERROR, this);
+            wxMessageBox(m_tracker.LastError(), "Unable to stop time tracking", wxOK | wxICON_ERROR, this);
             return;
         }
-        time_tracker->UpdateEntries();
+        m_tracker.UpdateEntries();
         RefreshPanel();
 
         duration = end - start;
@@ -288,8 +286,8 @@ void TimeTrackerPanel::ToggleWorktime()
         std::chrono::seconds{duration.total_seconds()}});
 }
 
-TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
-    wxPanel(parent, wxID_ANY)
+TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker) :
+    wxPanel(parent, wxID_ANY), m_tracker(tracker)
 {
     wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
@@ -363,15 +361,13 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
                 return;
             }
 
-            std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-            time_tracker->SetActualYearMonth(year_int, month_int);
-            time_tracker->LoadEntries(year_int, month_int);
+            m_tracker.SetActualYearMonth(year_int, month_int);
+            m_tracker.LoadEntries(year_int, month_int);
             RefreshPanel();
         });
 
-    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-    m_WorktimeMonth->SetSelection(time_tracker->GetMonth() - 1);
-    m_WorktimeYear->SetSelection(time_tracker->GetYear() - 2023);
+    m_WorktimeMonth->SetSelection(m_tracker.GetMonth() - 1);
+    m_WorktimeYear->SetSelection(m_tracker.GetYear() - 2023);
 
     bSizer1->Add(v_sizer_0);
 
@@ -445,8 +441,7 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
 	if(row == tracker_grid->grid_to_entry_id.end())
 		return;
 
-    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-    TimeEntry* entry = time_tracker->FindEntry(row->second);
+    TimeEntry* entry = m_tracker.FindEntry(row->second);
 	if(!entry)
     {
         ScheduleRefresh();
@@ -473,17 +468,20 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
 			static const boost::regex date_regex("^([0-9]{4})-([0-1][0-9])-([0-3][0-9])$");
             if(boost::regex_match(date_str, date_regex))
             {
+                /* The regex has already established that these three are
+                   numeric, so the try is here for gregorian::date - the regex
+                   admits 2024-02-31 and 2024-00-00, which it rejects. */
                 try
                 {
                     const size_t dash_pos1 = date_str.find('-');
                     const size_t dash_pos2 = date_str.find('-', dash_pos1 + 1);
-                    const int year = std::stoi(date_str.substr(0, dash_pos1));
-                    const int month = std::stoi(date_str.substr(dash_pos1 + 1, dash_pos2 - dash_pos1 - 1));
-                    const int day = std::stoi(date_str.substr(dash_pos2 + 1));
+                    const int year = utils::ParseOr<int>(date_str.substr(0, dash_pos1), 0);
+                    const int month = utils::ParseOr<int>(date_str.substr(dash_pos1 + 1, dash_pos2 - dash_pos1 - 1), 0);
+                    const int day = utils::ParseOr<int>(date_str.substr(dash_pos2 + 1), 0);
                     const boost::gregorian::date new_date(year, month, day);
                     const auto date_shift = new_date - entry->start.date();
                     valid_edit = true;
-                    saved = time_tracker->EditEntry(entry_id,
+                    saved = m_tracker.EditEntry(entry_id,
                         entry->start + date_shift, entry->end + date_shift, entry->desc);
                 }
                 catch(const std::exception&)
@@ -505,8 +503,8 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
                 try
                 {
                     const size_t colon_pos = time_str.find(':');
-                    const int hours = std::stoi(time_str.substr(0, colon_pos));
-                    const int minutes = std::stoi(time_str.substr(colon_pos + 1));
+                    const int hours = utils::ParseOr<int>(time_str.substr(0, colon_pos), 0);
+                    const int minutes = utils::ParseOr<int>(time_str.substr(colon_pos + 1), 0);
                     const boost::posix_time::time_duration new_time(hours, minutes, 0);
                     auto new_start = entry->start;
                     auto new_end = entry->end;
@@ -515,7 +513,7 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
                     else
                         new_end = boost::posix_time::ptime(entry->start.date(), new_time);
                     valid_edit = true;
-                    saved = time_tracker->EditEntry(entry_id, new_start, new_end, entry->desc);
+                    saved = m_tracker.EditEntry(entry_id, new_start, new_end, entry->desc);
                 }
                 catch(const std::exception&)
                 {
@@ -529,7 +527,7 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
             valid_edit = true;
             const std::string comment = tracker_grid->m_grid->GetCellValue(
                 wxGridCellCoords(ev.GetRow(), TimeTrackerCol::TimeTracker_Comment)).ToStdString();
-            saved = time_tracker->EditEntry(entry_id, entry->start, entry->end, comment);
+            saved = m_tracker.EditEntry(entry_id, entry->start, entry->end, comment);
             break;
         }
 	    default:
@@ -537,9 +535,9 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
 	}
 
     if(saved)
-        time_tracker->UpdateEntries();
+        m_tracker.UpdateEntries();
     else if(valid_edit)
-        wxMessageBox(time_tracker->LastError(), "Unable to save time entry", wxOK | wxICON_ERROR, this);
+        wxMessageBox(m_tracker.LastError(), "Unable to save time entry", wxOK | wxICON_ERROR, this);
 
     // Deleting rows while EVT_GRID_CELL_CHANGED is still unwinding can leave
     // wxGrid's edit control referencing a destroyed row. Rebuild afterwards.
@@ -559,21 +557,19 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
         {
             case ID_TimesheetAdd:
             {
-                std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
 
                 const auto now = boost::posix_time::second_clock::local_time();
-				if(!time_tracker->AddEntry(now, now, ""))
+				if(!m_tracker.AddEntry(now, now, ""))
                 {
-                    wxMessageBox(time_tracker->LastError(), "Unable to add time entry", wxOK | wxICON_ERROR, this);
+                    wxMessageBox(m_tracker.LastError(), "Unable to add time entry", wxOK | wxICON_ERROR, this);
                     break;
                 }
-                time_tracker->UpdateEntries();
+                m_tracker.UpdateEntries();
                 RefreshPanel();
                 break;
             }
             case ID_TimesheetDelete:
             {
-                std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
                 const auto row = tracker_grid->grid_to_entry_id.find(ev.GetRow());
                 if(row == tracker_grid->grid_to_entry_id.end())
                     break;
@@ -584,10 +580,10 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
                     return;
                 }
 
-				if(time_tracker->RemoveEntry(row->second))
-                    time_tracker->UpdateEntries();
+				if(m_tracker.RemoveEntry(row->second))
+                    m_tracker.UpdateEntries();
                 else
-                    wxMessageBox(time_tracker->LastError(), "Unable to delete time entry", wxOK | wxICON_ERROR, this);
+                    wxMessageBox(m_tracker.LastError(), "Unable to delete time entry", wxOK | wxICON_ERROR, this);
 				RefreshPanel();
                 break;
             }
@@ -603,31 +599,10 @@ void TimeTrackerPanel::OnKeyDown(wxKeyEvent& evt)
         {
             case 'C':
             {
-                wxWindow* focus = wxWindow::FindFocus();
-                if (focus == tracker_grid->m_grid)
+                if (wxWindow::FindFocus() == tracker_grid->m_grid &&
+                    gui::CopySelectedRowsToClipboard(*tracker_grid->m_grid, TimeTrackerCol::TimeTracker_Max))
                 {
-                    wxArrayInt rows = tracker_grid->m_grid->GetSelectedRows();
-                    if (rows.empty()) return;
-
-                    wxString str_to_copy;
-                    for (auto& row : rows)
-                    {
-                        for (uint8_t col = 0; col < TimeTrackerCol::TimeTracker_Max; col++)
-                        {
-                            str_to_copy += tracker_grid->m_grid->GetCellValue(row, col);
-                            str_to_copy += '\t';
-                        }
-                        str_to_copy += '\n';
-                    }
-                    if (str_to_copy.Last() == '\n')
-                        str_to_copy.RemoveLast();
-
-                    if (wxTheClipboard->Open())
-                    {
-                        wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
-                        wxTheClipboard->Close();
-                        PostAppNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
-                    }
+                    PostAppNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
                 }
                 break;
             }
@@ -709,7 +684,6 @@ void TimeTrackerPanel::HandleElapsedTime()
         return;
 
     lastPersistedMinute = elapsed_seconds / 60;
-    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
     if(!lastTimeEntryId)
     {
         is_working = false;
@@ -717,7 +691,7 @@ void TimeTrackerPanel::HandleElapsedTime()
         return;
     }
 
-    const TimeEntry* entry = time_tracker->FindEntry(*lastTimeEntryId);
+    const TimeEntry* entry = m_tracker.FindEntry(*lastTimeEntryId);
     if(!entry)
     {
         is_working = false;
@@ -732,7 +706,7 @@ void TimeTrackerPanel::HandleElapsedTime()
     bool saved = false;
     if(entry_start.date() == now.date())
     {
-        saved = time_tracker->EditEntry(*lastTimeEntryId, entry_start, now, comment);
+        saved = m_tracker.EditEntry(*lastTimeEntryId, entry_start, now, comment);
     }
     else
     {
@@ -740,10 +714,10 @@ void TimeTrackerPanel::HandleElapsedTime()
         // entry. Keeping only IDs prevents either grid refresh from invalidating
         // the running-session state.
         const boost::posix_time::ptime midnight(now.date());
-        saved = time_tracker->EditEntry(*lastTimeEntryId, entry_start, midnight, comment);
+        saved = m_tracker.EditEntry(*lastTimeEntryId, entry_start, midnight, comment);
         if(saved)
         {
-            TimeEntry* next_entry = time_tracker->AddEntry(midnight, now, comment + " #2");
+            TimeEntry* next_entry = m_tracker.AddEntry(midnight, now, comment + " #2");
             if(next_entry)
             {
                 lastTimeEntryId = next_entry->sql_id;
@@ -763,7 +737,7 @@ void TimeTrackerPanel::HandleElapsedTime()
 
     if(saved)
     {
-        time_tracker->UpdateEntries();
+        m_tracker.UpdateEntries();
         RefreshPanel();
     }
 }
@@ -773,13 +747,12 @@ void TimeTrackerPanel::HandleInit()
 	if (is_inited)
 		return;
 
-    std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
 
-    boost::gregorian::date date(time_tracker->GetYear(), time_tracker->GetMonth(), 1);
+    boost::gregorian::date date(m_tracker.GetYear(), m_tracker.GetMonth(), 1);
     boost::posix_time::ptime posixt(date);  // time defaults to 00:00:00
 
-	int offset = time_tracker->CalculateMapDateOffset(posixt);
-    const auto& entries = time_tracker->GetEntries();
+	int offset = m_tracker.CalculateMapDateOffset(posixt);
+    const auto& entries = m_tracker.GetEntries();
 
 	auto it = entries.find(offset);
 
@@ -799,7 +772,7 @@ void TimeTrackerPanel::HandleInit()
 	}
 
 	float hours = it->second->total_worktime / 3600.0f;
-    wxString total_work = wxString::Format("%.2f / %.2f", hours, hours * time_tracker->GetHourlyRate());
+    wxString total_work = wxString::Format("%.2f / %.2f", hours, hours * m_tracker.GetHourlyRate());
 	is_inited = true;  
     tracker_grid->m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_TotalWork, total_work);
 

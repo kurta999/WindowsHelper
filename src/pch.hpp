@@ -38,7 +38,7 @@
 #include <wx/artprov.h>
 #include <wx/tipwin.h>
 
-#include "gui/CanPanel/BitEditorDialog.hpp"
+#include "gui/BitFieldEditorDialog.hpp"
 #include "gui/CanPanel/CanLogPanel.hpp"
 #include "gui/CanPanel/CanPanel.hpp"
 #include "gui/CanPanel/CanScriptPanel.hpp"

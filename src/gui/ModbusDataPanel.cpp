@@ -21,6 +21,30 @@ wxEND_EVENT_TABLE()
 
 namespace
 {
+// !\brief A register's bitfield mapping as the shared editor takes it.
+//
+// ModbusMap already inherits TextStyle, so the presentation half passes
+// straight through; the Modbus-specific editor this replaced copied it field by
+// field, in code identical to the CAN editor's.
+std::vector<gui::BitFieldRow> ToEditorRows(const ModbusBitfieldInfo& info)
+{
+    std::vector<gui::BitFieldRow> rows;
+    rows.reserve(info.size());
+    for(const auto& [label, value, mapping] : info)
+    {
+        gui::BitFieldRow row;
+        row.label = label;
+        row.value = value;
+        if(mapping)
+        {
+            row.tooltip = mapping->m_Description;
+            row.style = static_cast<const TextStyle&>(*mapping);
+        }
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
 // !\brief Run `fn` on one item with the handler's model lock held.
 // !\return false when `index` no longer exists, which is what a stale row from
 //          before a device change looks like.
@@ -40,9 +64,9 @@ bool WithItem(ModbusEntryHandler& handler, ModbusEntryHandler::Table table, size
 }
 }
 
-ModbusItemPanel::ModbusItemPanel(wxWindow* parent, const wxString& header_name,
-    ModbusEntryHandler::Table table, bool is_read_only)
-    : m_table(table), m_isReadOnly(is_read_only)
+ModbusItemPanel::ModbusItemPanel(wxWindow* parent, ModbusEntryHandler& handler,
+    const wxString& header_name, ModbusEntryHandler::Table table, bool is_read_only)
+    : m_handler(handler), m_table(table), m_isReadOnly(is_read_only)
 {
 	static_box = new wxStaticBoxSizer(wxVERTICAL, parent, header_name);
     static_box->GetStaticBox()->SetFont(static_box->GetStaticBox()->GetFont().Bold());
@@ -138,13 +162,12 @@ void ModbusItemPanel::UpdatePanel()
 
     grid_to_entry.clear();
 
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-    const uint8_t default_fav_level = modbus_handler->GetFavouriteLevel();
+    const uint8_t default_fav_level = m_handler.GetFavouriteLevel();
 
     /* Building the grid walks the whole table, so it happens once under the
        model lock rather than row by row against a reference the worker is
        free to be writing. */
-    modbus_handler->WithTable(m_table, [&](const ModbusItemType& items)
+    m_handler.WithTable(m_table, [&](const ModbusItemType& items)
     {
         for(size_t index = 0; index < items.size(); ++index)
         {
@@ -160,7 +183,6 @@ void ModbusItemPanel::UpdatePanel()
 
 void ModbusItemPanel::ApplyPendingChanges()
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     const auto changed_rows = m_pendingChanges.Take();
     for(uint8_t changed_index : changed_rows)
     {
@@ -169,14 +191,13 @@ void ModbusItemPanel::ApplyPendingChanges()
         if(row == grid_to_entry.end())
             continue;
 
-        if(const auto render = modbus_handler->RenderItem(m_table, changed_index))
+        if(const auto render = m_handler.RenderItem(m_table, changed_index))
             ShowRender(row->first, *render);
     }
 }
 
 void ModbusItemPanel::RefreshItemValues(bool is_clear)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     const int num_rows = m_grid->GetNumberRows();
     for(int row = 0; row != num_rows; row++)
     {
@@ -189,7 +210,7 @@ void ModbusItemPanel::RefreshItemValues(bool is_clear)
             ClearRow(row);
             continue;
         }
-        if(const auto render = modbus_handler->RenderItem(m_table, *index))
+        if(const auto render = m_handler.RenderItem(m_table, *index))
             ShowRender(row, *render);
     }
 }
@@ -224,23 +245,46 @@ void ModbusItemPanel::ClearRow(int num_row)
     m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), "0");
 }
 
-ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
-    wxPanel(parent, wxID_ANY)
+ModbusDataPanel::ModbusDataPanel(wxWindow* parent, ModbusEntryHandler& handler) :
+    wxPanel(parent, wxID_ANY), m_handler(handler)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
+    /* This was 249 lines: four modal dialogs, four register grids and four
+       rows of controls, every button's handler written inline. Each Build*
+       below is one of the rows the layout already had. */
+    CreateDialogs();
+
+    wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
+    BuildTablePanels(*v_sizer);
+    BuildConnectionToolbar(*v_sizer);
+    BuildPollingToolbar(*v_sizer);
+    BuildActionToolbar(*v_sizer);
+    BuildStatusBar(*v_sizer);
+
+    SetSizer(v_sizer);
+    Show();
+}
+
+// !\brief The four modal editors this panel opens from its context menus.
+void ModbusDataPanel::CreateDialogs()
+{
     m_StyleEditDialog = new ModbusDataEditDialog(this);
     m_ConditionalColorsDialog = new ModbusConditionalColorsDialog(this);
     m_ScalingDialog = new ModbusScalingDialog(this);
-    m_BitfieldEditor = new ModbusBitEditorDialog(this);
+    m_BitfieldEditor = new gui::BitFieldEditorDialog(this, {});
+}
+
+// !\brief The row of four register tables.
+void ModbusDataPanel::BuildTablePanels(wxSizer& parent)
+{
 
     using Table = ModbusEntryHandler::Table;
-    const NumModbusEntries counts = modbus_handler->EntryCounts();
-    m_coil = new ModbusItemPanel(this, wxString::Format("Coil Status - %zu", counts.coils), Table::Coils, false);
-    m_input = new ModbusItemPanel(this, wxString::Format("Input Status - %zu", counts.inputStatus), Table::InputStatus, true);
-    m_holding = new ModbusItemPanel(this, wxString::Format("Holding Registers - %zu", counts.holdingRegisters), Table::Holding, false);
-    m_inputReg = new ModbusItemPanel(this, wxString::Format("Input Registers - %zu", counts.inputRegisters), Table::Input, true);
+    const NumModbusEntries counts = m_handler.EntryCounts();
+    m_coil = new ModbusItemPanel(this, m_handler, wxString::Format("Coil Status - %zu", counts.coils), Table::Coils, false);
+    m_input = new ModbusItemPanel(this, m_handler, wxString::Format("Input Status - %zu", counts.inputStatus), Table::InputStatus, true);
+    m_holding = new ModbusItemPanel(this, m_handler, wxString::Format("Holding Registers - %zu", counts.holdingRegisters), Table::Holding, false);
+    m_inputReg = new ModbusItemPanel(this, m_handler, wxString::Format("Input Registers - %zu", counts.inputRegisters), Table::Input, true);
 
-    wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
+
     m_hSizer = new wxBoxSizer(wxHORIZONTAL);
 
     m_hSizer->Add(m_coil->static_box);
@@ -248,13 +292,16 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
     m_hSizer->Add(m_holding->static_box);
     m_hSizer->Add(m_inputReg->static_box);
 
-    v_sizer->Add(m_hSizer);
+    parent.Add(m_hSizer);
+}
 
+// !\brief Start/stop, polling rate, slave id and the transport settings.
+void ModbusDataPanel::BuildConnectionToolbar(wxSizer& parent)
+{
     wxBoxSizer* h_sizer2 = new wxBoxSizer(wxHORIZONTAL);
     m_StartButton = new wxButton(this, wxID_ANY, wxT("Start"), wxDefaultPosition, wxDefaultSize, 0);
-    m_StartButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+    m_StartButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
 
             wxString tcp_ip = m_TcpIp->GetValue();
             uint16_t tcp_port = m_TcpPort->GetValue();
@@ -262,41 +309,38 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
             bool is_tcp = m_UseTcp->IsChecked();
             wxString default_branch = m_DefaultBranch->GetValue();
 
-            modbus_handler->GetSerial().SetTcpIp(tcp_ip.ToStdString());
-            modbus_handler->GetSerial().SetTcpPort(tcp_port);
-            modbus_handler->GetSerial().SetComPort(com_port);
-            modbus_handler->GetSerial().SetTcp(is_tcp);
-            modbus_handler->SetDefaultBranch(default_branch.ToStdString());
-            modbus_handler->SetPollingStatus(true);
+            m_handler.GetSerial().SetTcpIp(tcp_ip.ToStdString());
+            m_handler.GetSerial().SetTcpPort(tcp_port);
+            m_handler.GetSerial().SetComPort(com_port);
+            m_handler.GetSerial().SetTcp(is_tcp);
+            m_handler.SetDefaultBranch(default_branch.ToStdString());
+            m_handler.SetPollingStatus(true);
         });
     h_sizer2->Add(m_StartButton);
 
     m_StopButton = new wxButton(this, wxID_ANY, wxT("Stop"), wxDefaultPosition, wxDefaultSize, 0);
-    m_StopButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+    m_StopButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->SetPollingStatus(false);
+            m_handler.SetPollingStatus(false);
 
         });
     h_sizer2->Add(m_StopButton);
 
     m_SaveButton = new wxButton(this, wxID_ANY, wxT("Save"), wxDefaultPosition, wxDefaultSize, 0);
-    m_SaveButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+    m_SaveButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->Save();
+            m_handler.Save();
         });
     h_sizer2->Add(m_SaveButton);
 
     h_sizer2->AddSpacer(10);
     h_sizer2->Add(new wxStaticText(this, wxID_ANY, "Polling rate [ms]: "));
     h_sizer2->AddSpacer(5);
-    m_PollingRate = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 50, 10000, modbus_handler->GetPollingRate());
+    m_PollingRate = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 50, 10000, m_handler.GetPollingRate());
     m_PollingRate->Bind(wxEVT_COMMAND_SPINCTRL_UPDATED, [this](wxSpinEvent& event)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
             int new_value = event.GetValue();
-            modbus_handler->SetPollingRate(new_value);
+            m_handler.SetPollingRate(new_value);
         });
 
     h_sizer2->Add(m_PollingRate);
@@ -304,29 +348,27 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
     h_sizer2->AddSpacer(10);
     h_sizer2->Add(new wxStaticText(this, wxID_ANY, "Slave ID:"), 0, wxALIGN_CENTER_VERTICAL);
     m_SlaveId = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
-        wxSP_ARROW_KEYS, 0, 247, modbus_handler->GetSlaveId());
+        wxSP_ARROW_KEYS, 0, 247, m_handler.GetSlaveId());
     m_SlaveId->Bind(wxEVT_SPINCTRL, [this](wxSpinEvent& event)
-        { wxGetApp().modbus_handler->SetSlaveId(static_cast<uint8_t>(event.GetValue())); });
+        { m_handler.SetSlaveId(static_cast<uint8_t>(event.GetValue())); });
     h_sizer2->Add(m_SlaveId);
 
     h_sizer2->AddSpacer(10);
     h_sizer2->Add(new wxStaticText(this, wxID_ANY, "Response timeout [ms]: "));
     h_sizer2->AddSpacer(5);
-    m_ResponseTimeout = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 50, 10000, modbus_handler->GetSerial().m_ResponseTimeout);
+    m_ResponseTimeout = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 50, 10000, m_handler.GetSerial().m_ResponseTimeout);
     m_ResponseTimeout->Bind(wxEVT_COMMAND_SPINCTRL_UPDATED, [this](wxSpinEvent& event)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
             int new_value = event.GetValue();
-            modbus_handler->GetSerial().m_ResponseTimeout = new_value;
+            m_handler.GetSerial().m_ResponseTimeout = new_value;
         });
     h_sizer2->Add(m_ResponseTimeout);
     h_sizer2->AddSpacer(30);
 
     m_Clear = new wxButton(this, wxID_ANY, wxT("Clear"), wxDefaultPosition, wxDefaultSize, 0);
-    m_Clear->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+    m_Clear->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ClearValues();
+            m_handler.ClearValues();
 
             if (m_coil)
                 m_coil->RefreshItemValues(true);
@@ -339,46 +381,55 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
         });
     h_sizer2->Add(m_Clear);
 
-    v_sizer->Add(h_sizer2);
-    v_sizer->AddSpacer(5);
+    parent.Add(h_sizer2);
+    parent.AddSpacer(5);
+}
 
+// !\brief Favourite level, search and the device selector.
+void ModbusDataPanel::BuildPollingToolbar(wxSizer& parent)
+{
     wxBoxSizer* h_sizer3 = new wxBoxSizer(wxHORIZONTAL);
     h_sizer3->AddSpacer(235);
     h_sizer3->Add(new wxStaticText(this, wxID_ANY, "TCP IP:"));
     h_sizer3->AddSpacer(5);
     m_TcpIp = new wxTextCtrl(this, wxID_ANY, "");
-    m_TcpIp->SetLabelText(modbus_handler->GetSerial().GetTcpIp());
+    m_TcpIp->SetLabelText(m_handler.GetSerial().GetTcpIp());
     h_sizer3->Add(m_TcpIp);
 
     h_sizer3->AddSpacer(10);
     h_sizer3->Add(new wxStaticText(this, wxID_ANY, "TCP Port:"));
     h_sizer3->AddSpacer(5);
-    m_TcpPort = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 65535, modbus_handler->GetSerial().GetTcpPort());
+    m_TcpPort = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 65535, m_handler.GetSerial().GetTcpPort());
     h_sizer3->Add(m_TcpPort);
 
     h_sizer3->AddSpacer(10);
     h_sizer3->Add(new wxStaticText(this, wxID_ANY, "COM Port:"));
     h_sizer3->AddSpacer(5);
-    m_ComPort = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 65535, modbus_handler->GetSerial().GetComPort());
+    m_ComPort = new wxSpinCtrl(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 65535, m_handler.GetSerial().GetComPort());
     h_sizer3->Add(m_ComPort);
 
     h_sizer3->AddSpacer(10);
     h_sizer3->Add(new wxStaticText(this, wxID_ANY, "Use TCP?"));
     h_sizer3->AddSpacer(5);
     m_UseTcp = new wxCheckBox(this, wxID_ANY, "");
-    m_UseTcp->SetValue(modbus_handler->GetSerial().IsTcp());
+    m_UseTcp->SetValue(m_handler.GetSerial().IsTcp());
     h_sizer3->Add(m_UseTcp);
 
-    v_sizer->Add(h_sizer3);
+    parent.Add(h_sizer3);
+}
 
+// !\brief Import/export, the register editor buttons, the graph and the raw
+// frame sender.
+void ModbusDataPanel::BuildActionToolbar(wxSizer& parent)
+{
     wxBoxSizer* h_sizer3_2 = new wxBoxSizer(wxHORIZONTAL);
     h_sizer3_2->Add(new wxStaticText(this, wxID_ANY, "Branch:"));
     h_sizer3_2->AddSpacer(5);
     m_DefaultBranch = new wxTextCtrl(this, wxID_ANY, "");
-    m_DefaultBranch->SetLabelText(modbus_handler->GetDefaultBranch());
+    m_DefaultBranch->SetLabelText(m_handler.GetDefaultBranch());
     h_sizer3_2->Add(m_DefaultBranch);
 
-    const auto devices = modbus_handler->GetAvailableDevices();
+    const auto devices = m_handler.GetAvailableDevices();
     if(!devices.empty())
     {
         h_sizer3_2->AddSpacer(10);
@@ -387,7 +438,7 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
         for(const auto& device : devices)
             choices.Add(device);
         m_DeviceChoice = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, choices);
-        const int selected = m_DeviceChoice->FindString(modbus_handler->GetSelectedDevice());
+        const int selected = m_DeviceChoice->FindString(m_handler.GetSelectedDevice());
         m_DeviceChoice->SetSelection(selected == wxNOT_FOUND ? 0 : selected);
         m_DeviceChoice->Bind(wxEVT_CHOICE, [this](wxCommandEvent& event)
         {
@@ -399,7 +450,7 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
 
     h_sizer3_2->AddSpacer(10);
     m_ExportButton = new wxButton(this, wxID_ANY, wxT("Export"), wxDefaultPosition, wxDefaultSize, 0);
-    m_ExportButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+    m_ExportButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             wxFileDialog saveFileDialog(this, "Export to file", "", "",
                 "Text files (*.txt)|*.txt|All files (*.*)|*.*", wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
@@ -409,13 +460,12 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
 
             wxString path = saveFileDialog.GetPath();
             std::filesystem::path file_path = path.ToStdString();
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ExportValues(file_path);
+            m_handler.ExportValues(file_path);
         });
     h_sizer3_2->Add(m_ExportButton);
 
     m_ImportButton = new wxButton(this, wxID_ANY, wxT("Import"), wxDefaultPosition, wxDefaultSize, 0);
-    m_ImportButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+    m_ImportButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             wxFileDialog openFileDialog(this, "Import from file", "", "",
                 "Text files (*.txt)|*.txt|All files (*.*)|*.*", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
@@ -425,8 +475,7 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
 
             wxString path = openFileDialog.GetPath();
             std::filesystem::path file_path = path.ToStdString();
-            std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-            modbus_handler->ImportValues(file_path);
+            m_handler.ImportValues(file_path);
         });
     h_sizer3_2->Add(m_ImportButton);
 
@@ -465,7 +514,7 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
             wxMessageBox(bytes.error(), "Invalid frame", wxOK | wxICON_ERROR, this);
             return;
         }
-        auto& serial = wxGetApp().modbus_handler->GetSerial();
+        auto& serial = m_handler.GetSerial();
         if(!serial.IsTcp())
             modbus_custom_command::AppendCheck(*bytes, modbus_custom_command::CheckType::Crc);
         const auto result = serial.SendCustomCommand(*bytes);
@@ -474,15 +523,16 @@ ModbusDataPanel::ModbusDataPanel(wxWindow* parent) :
     });
     h_sizer3_2->Add(custom);
 
-    v_sizer->Add(h_sizer3_2);
+    parent.Add(h_sizer3_2);
+}
 
+// !\brief The connection status line.
+void ModbusDataPanel::BuildStatusBar(wxSizer& parent)
+{
     wxBoxSizer* h_sizer4 = new wxBoxSizer(wxHORIZONTAL);
     m_ConnectionStatus = new wxStaticText(this, wxID_ANY, "Status: N/A");
     h_sizer4->Add(m_ConnectionStatus);
-    v_sizer->Add(h_sizer4);
-
-    SetSizer(v_sizer);
-    Show();
+    parent.Add(h_sizer4);
 }
 
 bool ModbusDataPanel::ChangeDevice(const std::string& device)
@@ -492,17 +542,16 @@ bool ModbusDataPanel::ChangeDevice(const std::string& device)
         m_GraphFrame->Destroy();
         m_GraphFrame = nullptr;
     }
-    if(!wxGetApp().modbus_handler->ChangeDevice(device))
+    if(!m_handler.ChangeDevice(device))
         return false;
-    m_SlaveId->SetValue(wxGetApp().modbus_handler->GetSlaveId());
+    m_SlaveId->SetValue(m_handler.GetSlaveId());
     RefreshDevicePanels();
     return true;
 }
 
 void ModbusDataPanel::RefreshDevicePanels()
 {
-    auto& handler = wxGetApp().modbus_handler;
-    const NumModbusEntries counts = handler->EntryCounts();
+    const NumModbusEntries counts = m_handler.EntryCounts();
     m_coil->static_box->GetStaticBox()->SetLabelText(wxString::Format("Coil Status - %zu", counts.coils));
     m_input->static_box->GetStaticBox()->SetLabelText(wxString::Format("Input Status - %zu", counts.inputStatus));
     m_holding->static_box->GetStaticBox()->SetLabelText(wxString::Format("Holding Registers - %zu", counts.holdingRegisters));
@@ -516,7 +565,6 @@ void ModbusDataPanel::HandleRegisterEdit(ModbusRegisterEditAction action)
 {
     if(!m_holding || m_holding->m_grid->GetGridCursorRow() < 0)
         return;
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     const auto index = m_holding->ItemIndexForRow(m_holding->m_grid->GetGridCursorRow());
     if(!index)
         return;
@@ -526,7 +574,7 @@ void ModbusDataPanel::HandleRegisterEdit(ModbusRegisterEditAction action)
        reference the polling worker also holds. */
     size_t register_count = 0;
     size_t item_count = 0;
-    const auto result = modbus_handler->WithTable(ModbusEntryHandler::Table::Holding,
+    const auto result = m_handler.WithTable(ModbusEntryHandler::Table::Holding,
         [&](ModbusItemType& items)
         {
             const auto edit = EditModbusRegisterLayout(items, *index, action);
@@ -543,7 +591,7 @@ void ModbusDataPanel::HandleRegisterEdit(ModbusRegisterEditAction action)
         wxMessageBox(result.error, "Register layout", wxOK | wxICON_WARNING, this);
         return;
     }
-    modbus_handler->SetRegisterCount(ModbusEntryHandler::Table::Holding, register_count);
+    m_handler.SetRegisterCount(ModbusEntryHandler::Table::Holding, register_count);
     m_holding->UpdatePanel();
     if(result.selected_index < item_count)
     {
@@ -554,160 +602,176 @@ void ModbusDataPanel::HandleRegisterEdit(ModbusRegisterEditAction action)
     }
 }
 
-void ModbusDataPanel::OnCellValueChanged(wxGridEvent& ev)
+// !\brief Which of the four register grids raised this event.
+ModbusItemPanel* ModbusDataPanel::PanelForGrid(const wxObject* grid) const
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-    int row = ev.GetRow(), col = ev.GetCol();
-    if (row == -1 || col == -1)  /* Header */
+    for(ModbusItemPanel* panel : { m_coil, m_input, m_holding, m_inputReg })
+    {
+        if(panel && grid == static_cast<const wxObject*>(panel->m_grid))
+            return panel;
+    }
+    return nullptr;
+}
+
+// !\brief Apply an edited coil value cell.
+void ModbusDataPanel::ApplyCoilEdit(ModbusItemPanel& panel, int row, size_t index, const wxString& text)
+{
+    /* Unguarded std::stoi on a cell the user can type anything into:
+       std::invalid_argument escaped through wxWidgets. */
+    const std::optional<int> parsed = utils::TryParse<int>(text.ToStdString());
+    if(!parsed)
+    {
+        if(const auto render = m_handler.RenderItem(ModbusEntryHandler::Table::Coils, index))
+            panel.ShowRender(row, *render);
+        return;
+    }
+
+    m_handler.EditCoil(index, *parsed != 0);
+}
+
+// !\brief Apply an edited holding register value cell, in whatever format and
+// scaling that register is configured for.
+void ModbusDataPanel::ApplyHoldingEdit(ModbusItemPanel& panel, int row, size_t index, const wxString& text)
+{
+    /* Everything this needs from the item is copied out under the lock first:
+       the edit methods below queue work on the handler, and the model lock is
+       not recursive. */
+    ModbusBitfieldType type{};
+    ModbusValueFormat format{};
+    ModbusValueScaling scaling{};
+    bool scaling_active = false;
+    if(!WithItem(m_handler, ModbusEntryHandler::Table::Holding, index,
+        [&](const ModbusItem& item)
+        {
+            type = item.m_Type;
+            format = item.m_Format;
+            scaling = item.m_ValueScaling;
+            scaling_active = IsModbusScalingActive(item);
+        }))
+    {
+        return;
+    }
+
+    /* Was a try/catch over std::stof/stod/stoull. The control flow is the same,
+       but "did it parse" is now a value rather than an exception, and stoull's
+       silent acceptance of a trailing tail is gone: "12G" in a hex register was
+       0x12. */
+    const std::string value_text = text.ToStdString();
+    bool accepted = false;
+
+    if(type == MBT_FLOAT)
+    {
+        if(const auto parsed = utils::TryParse<float>(value_text))
+        {
+            m_handler.EditHoldingFloat(index, *parsed);
+            accepted = true;
+        }
+    }
+    else if(type == MBT_DOUBLE)
+    {
+        if(const auto parsed = utils::TryParse<double>(value_text))
+        {
+            m_handler.EditHoldingDouble(index, *parsed);
+            accepted = true;
+        }
+    }
+    else if(scaling_active)
+    {
+        if(const auto display = utils::TryParse<double>(value_text))
+        {
+            const double slope = (scaling.y2 - scaling.y1) / (scaling.x2 - scaling.x1);
+            const double raw = ((*display - scaling.y1) / slope) + scaling.x1;
+            m_handler.EditHolding(index, static_cast<uint64_t>(std::llround(raw)));
+            accepted = true;
+        }
+    }
+    else
+    {
+        const int base = format == MVF_HEX ? 16 : format == MVF_BIN ? 2 : 10;
+        if(const auto parsed = utils::TryParse<uint64_t>(value_text, utils::ParseMode::Whole, base))
+        {
+            m_handler.EditHolding(index, *parsed);
+            accepted = true;
+        }
+    }
+
+    if(accepted)
         return;
 
-    if(m_coil && ev.GetEventObject() == static_cast<wxObject*>(m_coil->m_grid))
-    {
-        const auto index = m_coil->ItemIndexForRow(row);
-        if(!index) return;
-        wxString new_value = m_coil->m_grid->GetCellValue(row, col);
-        switch(col)
-        {
-            case ModbusGridCol::Modbus_Name:
-            {
-                WithItem(*modbus_handler, ModbusEntryHandler::Table::Coils, *index,
-                    [&](ModbusItem& item) { item.m_Name = new_value.ToStdString(); });
-                break;
-            }
-            case ModbusGridCol::Modbus_Value:
-            {
-                bool is_set = std::stoi(new_value.ToStdString()) != 0;
+    if(const auto render = m_handler.RenderItem(ModbusEntryHandler::Table::Holding, index))
+        panel.ShowRender(row, *render);
+    wxMessageBox("The entered value is not valid for this register type.", "Modbus value",
+        wxOK | wxICON_ERROR, this);
+}
 
-                modbus_handler->EditCoil(*index, is_set);
-                break;
-            }
-        }
-    }
-    else if(m_input && ev.GetEventObject() == static_cast<wxObject*>(m_input->m_grid))
-    {
-        const auto index = m_input->ItemIndexForRow(row);
-        if(!index) return;
-        wxString new_value = m_input->m_grid->GetCellValue(row, col);
-        switch(col)
-        {
-            case ModbusGridCol::Modbus_Name:
-            {
-                WithItem(*modbus_handler, ModbusEntryHandler::Table::InputStatus, *index,
-                    [&](ModbusItem& item) { item.m_Name = new_value.ToStdString(); });
-                break;
-            }
-        }
-    }
-    else if(m_holding && ev.GetEventObject() == static_cast<wxObject*>(m_holding->m_grid))
-    {
-        const auto index = m_holding->ItemIndexForRow(row);
-        if(!index) return;
-        wxString new_value = m_holding->m_grid->GetCellValue(row, col);
-        switch(col)
-        {
-            case ModbusGridCol::Modbus_Name:
-            {
-                WithItem(*modbus_handler, ModbusEntryHandler::Table::Holding, *index,
-                    [&](ModbusItem& item) { item.m_Name = new_value.ToStdString(); });
-                break;
-            }
-            case ModbusGridCol::Modbus_Value:
-            {
-                /* Everything this needs from the item is copied out under the
-                   lock first: the edit methods below queue work on the handler,
-                   and the model lock is not recursive. */
-                ModbusBitfieldType type{};
-                ModbusValueFormat format{};
-                ModbusValueScaling scaling{};
-                bool scaling_active = false;
-                if(!WithItem(*modbus_handler, ModbusEntryHandler::Table::Holding, *index,
-                    [&](const ModbusItem& item)
-                    {
-                        type = item.m_Type;
-                        format = item.m_Format;
-                        scaling = item.m_ValueScaling;
-                        scaling_active = IsModbusScalingActive(item);
-                    }))
-                {
-                    return;
-                }
+void ModbusDataPanel::OnCellValueChanged(wxGridEvent& ev)
+{
+    const int row = ev.GetRow();
+    const int col = ev.GetCol();
+    if(row == -1 || col == -1)  /* Header */
+        return;
 
-                try
-                {
-                    if(type == MBT_FLOAT)
-                        modbus_handler->EditHoldingFloat(*index, std::stof(new_value.ToStdString()));
-                    else if(type == MBT_DOUBLE)
-                        modbus_handler->EditHoldingDouble(*index, std::stod(new_value.ToStdString()));
-                    else
-                    {
-                        uint64_t value = 0;
-                        if(scaling_active)
-                        {
-                            const double display = std::stod(new_value.ToStdString());
-                            const double slope = (scaling.y2 - scaling.y1) / (scaling.x2 - scaling.x1);
-                            const double raw = ((display - scaling.y1) / slope) + scaling.x1;
-                            value = static_cast<uint64_t>(std::llround(raw));
-                        }
-                        else
-                        {
-                            const int base = format == MVF_HEX ? 16 : format == MVF_BIN ? 2 : 10;
-                            value = std::stoull(new_value.ToStdString(), nullptr, base);
-                        }
-                        modbus_handler->EditHolding(*index, value);
-                    }
-                }
-                catch(const std::exception&)
-                {
-                    if(const auto render = modbus_handler->RenderItem(ModbusEntryHandler::Table::Holding, *index))
-                        m_holding->ShowRender(row, *render);
-                    wxMessageBox("The entered value is not valid for this register type.", "Modbus value",
-                        wxOK | wxICON_ERROR, this);
-                }
-                break;
-            }
+    /* This was four near-identical blocks, one per grid, each repeating the
+       row-to-index lookup, the cell read and the Name case. Only the value
+       column ever differed between them, and only for two of the four. */
+    ModbusItemPanel* const panel = PanelForGrid(ev.GetEventObject());
+    if(!panel)
+        return;
 
-        }
-    }
-    else if(m_inputReg && ev.GetEventObject() == static_cast<wxObject*>(m_inputReg->m_grid))
+    const auto index = panel->ItemIndexForRow(row);
+    if(!index)
+        return;
+
+    const wxString new_value = panel->m_grid->GetCellValue(row, col);
+
+    if(col == ModbusGridCol::Modbus_Name)
     {
-        const auto index = m_inputReg->ItemIndexForRow(row);
-        if(!index) return;
-        wxString new_value = m_inputReg->m_grid->GetCellValue(row, col);
-        switch(col)
-        {
-            case ModbusGridCol::Modbus_Name:
-            {
-                WithItem(*modbus_handler, ModbusEntryHandler::Table::Input, *index,
-                    [&](ModbusItem& item) { item.m_Name = new_value.ToStdString(); });
-                break;
-            }
-        }
+        WithItem(m_handler, panel->TableId(), *index,
+            [&](ModbusItem& item) { item.m_Name = new_value.ToStdString(); });
+        return;
+    }
+
+    if(col != ModbusGridCol::Modbus_Value)
+        return;
+
+    /* Only coils and holding registers are writable. The two input tables are
+       read-only on the wire, and their value cells are set read-only, so an
+       edit there is not expected to arrive at all. */
+    switch(panel->TableId())
+    {
+        case ModbusEntryHandler::Table::Coils:
+            ApplyCoilEdit(*panel, row, *index, new_value);
+            break;
+        case ModbusEntryHandler::Table::Holding:
+            ApplyHoldingEdit(*panel, row, *index, new_value);
+            break;
+        case ModbusEntryHandler::Table::InputStatus:
+        case ModbusEntryHandler::Table::Input:
+            break;
     }
 }
 
 // !\brief Show, and for holding registers edit, one register's bitfields.
 void ModbusDataPanel::ShowItemBits(ModbusItemPanel* item_panel, size_t item_index)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     const bool is_holding = item_panel == m_holding;
     for(;;)
     {
-        ModbusBitfieldInfo info = modbus_handler->GetMapForHolding(item_index, is_holding);
+        ModbusBitfieldInfo info = m_handler.GetMapForHolding(item_index, is_holding);
         if(info.empty())
         {
             wxMessageDialog(this, "There is no mapping found for the selected register", "Error", wxOK).ShowModal();
             return;
         }
 
-        m_BitfieldEditor->ShowDialog(info);
+        m_BitfieldEditor->ShowDialog(ToEditorRows(info));
         if(!is_holding)
             return;
 
-        const auto click = m_BitfieldEditor->GetClickType();
-        if(click == ModbusBitEditorDialog::ClickType::Apply || click == ModbusBitEditorDialog::ClickType::Ok)
-            modbus_handler->ApplyEditingOnHolding(item_index, m_BitfieldEditor->GetOutput());
+        if(m_BitfieldEditor->IsAccepted())
+            m_handler.ApplyEditingOnHolding(item_index, m_BitfieldEditor->GetOutput());
 
-        if(click != ModbusBitEditorDialog::ClickType::Apply)
+        if(m_BitfieldEditor->GetResult() != gui::BitFieldEditorResult::Apply)
             return;
     }
 }
@@ -715,39 +779,37 @@ void ModbusDataPanel::ShowItemBits(ModbusItemPanel* item_panel, size_t item_inde
 // !\brief Restyle one register's row.
 void ModbusDataPanel::EditItemStyle(ModbusItemPanel* item_panel, size_t item_index)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     const auto table = item_panel->TableId();
 
     /* A modal dialog must not run with the model lock held, so the current
        style is copied out, shown, and written back. */
-    std::optional<uint32_t> color, bg_color;
-    bool is_bold = false;
-    std::string font_face;
-    float scale = 1.0f;
+    gui::TextStyleEdit style;
     ModbusBitfieldType type{};
     uint8_t precision = 0;
-    if(!WithItem(*modbus_handler, table, item_index, [&](const ModbusItem& item)
+    if(!WithItem(m_handler, table, item_index, [&](const ModbusItem& item)
     {
-        color = item.m_color; bg_color = item.m_bg_color; is_bold = item.m_is_bold;
-        font_face = item.m_font_face; scale = item.m_scale;
-        type = item.m_Type; precision = item.m_FloatPrecision;
+        style = { item.m_color, item.m_bg_color, item.m_is_bold, item.m_font_face, item.m_scale };
+        type = item.m_Type;
+        precision = item.m_FloatPrecision;
     }))
     {
         return;
     }
 
-    m_StyleEditDialog->ShowDialog(color, bg_color, is_bold, font_face, scale, type, precision);
+    m_StyleEditDialog->ShowDialog(style, type, precision);
     if(!m_StyleEditDialog->IsApplyClicked())
         return;
 
-    WithItem(*modbus_handler, table, item_index, [&](ModbusItem& item)
+    const gui::TextStyleEdit edited = m_StyleEditDialog->GetStyle();
+    const uint8_t edited_precision = m_StyleEditDialog->GetFloatPrecision();
+    WithItem(m_handler, table, item_index, [&](ModbusItem& item)
     {
-        item.m_color = m_StyleEditDialog->GetTextColor();
-        item.m_bg_color = m_StyleEditDialog->GetBgColor();
-        item.m_is_bold = m_StyleEditDialog->IsBold();
-        item.m_scale = m_StyleEditDialog->GetScale();
-        item.m_font_face = m_StyleEditDialog->GetFontFace();
-        item.m_FloatPrecision = m_StyleEditDialog->GetFloatPrecision();
+        item.m_color = edited.color;
+        item.m_bg_color = edited.background_color;
+        item.m_is_bold = edited.is_bold;
+        item.m_scale = edited.scale;
+        item.m_font_face = edited.font_face;
+        item.m_FloatPrecision = edited_precision;
     });
     item_panel->UpdatePanel();
 }
@@ -755,11 +817,10 @@ void ModbusDataPanel::EditItemStyle(ModbusItemPanel* item_panel, size_t item_ind
 // !\brief Edit the value-dependent colour rules for one register.
 void ModbusDataPanel::EditConditionalColors(ModbusItemPanel* item_panel, size_t item_index)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     const auto table = item_panel->TableId();
 
     std::array<ModbusConditionalColorRule, 2> rules{};
-    if(!WithItem(*modbus_handler, table, item_index,
+    if(!WithItem(m_handler, table, item_index,
         [&](const ModbusItem& item) { rules = item.m_ConditionalColors; }))
     {
         return;
@@ -769,7 +830,7 @@ void ModbusDataPanel::EditConditionalColors(ModbusItemPanel* item_panel, size_t 
     if(!m_ConditionalColorsDialog->IsApplyClicked())
         return;
 
-    WithItem(*modbus_handler, table, item_index, [&](ModbusItem& item)
+    WithItem(m_handler, table, item_index, [&](ModbusItem& item)
         { item.m_ConditionalColors = m_ConditionalColorsDialog->GetRules(); });
     item_panel->UpdatePanel();
 }
@@ -777,11 +838,10 @@ void ModbusDataPanel::EditConditionalColors(ModbusItemPanel* item_panel, size_t 
 // !\brief Change how many registers a value spans and how it is decoded.
 void ModbusDataPanel::ChangeItemType(ModbusItemPanel* item_panel, size_t item_index, ModbusBitfieldType new_type)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     const auto table = item_panel->TableId();
 
     size_t register_count = 0;
-    const auto result = modbus_handler->WithTable(table, [&](ModbusItemType& items)
+    const auto result = m_handler.WithTable(table, [&](ModbusItemType& items)
     {
         const auto changed = ChangeModbusRegisterType(items, item_index, new_type);
         if(changed.success)
@@ -794,20 +854,19 @@ void ModbusDataPanel::ChangeItemType(ModbusItemPanel* item_panel, size_t item_in
         wxMessageBox(result.error, "Register type", wxOK | wxICON_WARNING, this);
         return;
     }
-    modbus_handler->SetRegisterCount(table, register_count);
+    m_handler.SetRegisterCount(table, register_count);
     item_panel->UpdatePanel();
 }
 
 // !\brief Edit the two-point linear scaling applied before display.
 void ModbusDataPanel::EditItemScaling(ModbusItemPanel* item_panel, size_t item_index)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     const auto table = item_panel->TableId();
 
     ModbusValueScaling scaling{};
     ModbusBitfieldType type{};
     ModbusValueFormat format{};
-    if(!WithItem(*modbus_handler, table, item_index, [&](const ModbusItem& item)
+    if(!WithItem(m_handler, table, item_index, [&](const ModbusItem& item)
     {
         scaling = item.m_ValueScaling;
         type = item.m_Type;
@@ -821,7 +880,7 @@ void ModbusDataPanel::EditItemScaling(ModbusItemPanel* item_panel, size_t item_i
     if(!m_ScalingDialog->IsApplyClicked())
         return;
 
-    WithItem(*modbus_handler, table, item_index, [&](ModbusItem& item)
+    WithItem(m_handler, table, item_index, [&](ModbusItem& item)
         { item.m_ValueScaling = m_ScalingDialog->GetScaling(); });
     item_panel->UpdatePanel();
 }
@@ -829,11 +888,10 @@ void ModbusDataPanel::EditItemScaling(ModbusItemPanel* item_panel, size_t item_i
 // !\brief Add one register to the live value graph.
 void ModbusDataPanel::WatchItemInGraph(ModbusItemPanel* item_panel, size_t item_index)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     const auto table = item_panel->TableId();
 
     wxString name;
-    if(!WithItem(*modbus_handler, table, item_index,
+    if(!WithItem(m_handler, table, item_index,
         [&](const ModbusItem& item) { name = item.m_Name; }))
     {
         return;
@@ -853,8 +911,7 @@ void ModbusDataPanel::WatchItemInGraph(ModbusItemPanel* item_panel, size_t item_
 // !\brief Change how one register's value is written out.
 void ModbusDataPanel::SetItemFormat(ModbusItemPanel* item_panel, size_t item_index, ModbusValueFormat format)
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-    WithItem(*modbus_handler, item_panel->TableId(), item_index,
+    WithItem(m_handler, item_panel->TableId(), item_index,
         [format](ModbusItem& item) { item.m_Format = format; });
     item_panel->UpdatePanel();
 }
@@ -903,8 +960,7 @@ void ModbusDataPanel::OnCellRightClick(wxGridEvent& ev)
             },
             [=, this](int order)
             {
-                std::unique_ptr<ModbusEntryHandler>& handler = wxGetApp().modbus_handler;
-                WithItem(*handler, item_panel->TableId(), index, [order](ModbusItem& item)
+                WithItem(m_handler, item_panel->TableId(), index, [order](ModbusItem& item)
                     { item.m_NetworkByteOrder = static_cast<ModbusRegisterByteOrder>(order); });
             },
             is_register_table,
@@ -941,7 +997,6 @@ void ModbusDataPanel::OnGridLabelLeftClick(wxGridEvent& ev)
         return;
 
     ModbusItemPanel* item_panel = nullptr;
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
     for(ModbusItemPanel* candidate : { m_coil, m_input, m_holding, m_inputReg })
     {
         if(candidate && ev.GetEventObject() == static_cast<wxObject*>(candidate->m_grid))
@@ -958,7 +1013,7 @@ void ModbusDataPanel::OnGridLabelLeftClick(wxGridEvent& ev)
             return;
 
         std::string description;
-        WithItem(*modbus_handler, item_panel->TableId(), *index,
+        WithItem(m_handler, item_panel->TableId(), *index,
             [&](const ModbusItem& item) { description = item.m_Desc; });
 
         wxRect size(wxSize(100, 100));
@@ -982,24 +1037,20 @@ void ModbusDataPanel::OnGridLabelRightClick(wxGridEvent& ev)
         {
             case ID_ModbusEditFavourites:
             {
-                std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-                wxTextEntryDialog d(this, "Enter default favourite level for modbus list", "Default favourite level");
-                d.SetValue(std::to_string(modbus_handler->GetFavouriteLevel()));
+                    wxTextEntryDialog d(this, "Enter default favourite level for modbus list", "Default favourite level");
+                d.SetValue(std::to_string(m_handler.GetFavouriteLevel()));
                 int ret = d.ShowModal();
                 if (ret == wxID_OK)
                 {
-                    uint8_t favourite_level = 0;
-                    try
+                    /* The catch left favourite_level at 0 and stored it anyway,
+                       so a typo silently reset the default to 0. */
+                    if(const auto favourite_level = utils::TryParse<uint8_t>(d.GetValue().ToStdString()))
                     {
-                        favourite_level = std::stoi(d.GetValue().ToStdString());
+                        m_handler.SetFavouriteLevel(*favourite_level);
+                        m_holding->UpdatePanel();
                     }
-                    catch (const std::exception& e)
-                    {
-                        LOG(LogLevel::Warning, "stoi exception: {}", e.what());
-                    }
-                    modbus_handler->SetFavouriteLevel(favourite_level);
-
-                    m_holding->UpdatePanel();
+                    else
+                        LOG(LogLevel::Warning, "Ignoring favourite level '{}': not a number in 0-255", d.GetValue().ToStdString());
                 }
                 break;
             }
@@ -1042,10 +1093,9 @@ void ModbusDataPanel::OnSize(wxSizeEvent& event)
 
 void ModbusDataPanel::On10MsTimer()
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-    if (modbus_handler->IsEnabled())
+    if (m_handler.IsEnabled())
     {
-        const auto connection_state = modbus_handler->GetSerial().GetConnectionState();
+        const auto connection_state = m_handler.GetSerial().GetConnectionState();
         if (connection_state == SerialPortConnectionState::Connected)
         {
             m_ConnectionStatus->SetLabelText("Status: Connected");

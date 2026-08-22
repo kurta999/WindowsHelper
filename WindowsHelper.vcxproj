@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -469,7 +469,10 @@
     <ClInclude Include="src\ExceptionHandler.hpp" />
     <ClInclude Include="src\framework.hpp" />
     <ClInclude Include="src\gui\AlarmPanel.hpp" />
-    <ClInclude Include="src\gui\CanPanel\BitEditorDialog.hpp" />
+    <ClInclude Include="src\gui\BitFieldEditorDialog.hpp" />
+    <ClInclude Include="src\ModbusValueIo.hpp" />
+    <ClInclude Include="src\utils\NumberParsing.hpp" />
+    <ClInclude Include="src\gui\TextStylePanel.hpp" />
     <ClInclude Include="src\gui\CanPanel\CanLogPanel.hpp" />
     <ClInclude Include="src\gui\CanPanel\CanPanel.hpp" />
     <ClInclude Include="src\gui\CanPanel\CanScriptPanel.hpp" />
@@ -731,7 +734,8 @@
     </ClCompile>
     <ClCompile Include="src\ExceptionHandler.cpp" />
     <ClCompile Include="src\gui\AlarmPanel.cpp" />
-    <ClCompile Include="src\gui\CanPanel\BitEditorDialog.cpp" />
+    <ClCompile Include="src\gui\BitFieldEditorDialog.cpp" />
+    <ClCompile Include="src\gui\TextStylePanel.cpp" />
     <ClCompile Include="src\gui\CanPanel\CanLogPanel.cpp" />
     <ClCompile Include="src\gui\CanPanel\CanPanel.cpp" />
     <ClCompile Include="src\gui\CanPanel\CanScriptPanel.cpp" />
@@ -768,6 +772,11 @@
     <ClCompile Include="src\gui\ModbusDialogs.cpp" />
     <ClCompile Include="src\gui\ModbusGraphView.cpp" />
     <ClCompile Include="src\gui\WxClipboard.cpp" />
+    <ClCompile Include="src\gui\BackupProgressDialog.cpp" />
+    <ClCompile Include="src\gui\GridBuilder.cpp" />
+    <ClCompile Include="src\gui\MenuCommand.cpp" />
+    <ClCompile Include="src\gui\ModbusDataPanel.cpp" />
+    <ClCompile Include="src\gui\CanPanel\CanGrids.cpp" />
     <ClCompile Include="src\platform\StandardBackupFileSystem.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -841,6 +850,21 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release_Bsec|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Static Release|x64'">NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\ModbusItemRender.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\ModbusValueIo.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\platform\ScreenAutomation.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\utils\TextStyleXml.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\utils\XmlDocument.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\WorkingDays.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>

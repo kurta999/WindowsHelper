@@ -309,7 +309,7 @@
     <ClInclude Include="src\gui\CanPanel\pch.hpp">
       <Filter>Header Files\gui\CanPanel</Filter>
     </ClInclude>
-    <ClInclude Include="src\gui\CanPanel\BitEditorDialog.hpp">
+    <ClInclude Include="src\gui\BitFieldEditorDialog.hpp">
       <Filter>Header Files\gui\CanPanel</Filter>
     </ClInclude>
     <ClInclude Include="src\gui\CanPanel\CanLogPanel.hpp">
@@ -560,7 +560,7 @@
     <ClCompile Include="src\gui\CanPanel\CanPanel.cpp">
       <Filter>Source Files\gui\CanPanel</Filter>
     </ClCompile>
-    <ClCompile Include="src\gui\CanPanel\BitEditorDialog.cpp">
+    <ClCompile Include="src\gui\BitFieldEditorDialog.cpp">
       <Filter>Source Files\gui\CanPanel</Filter>
     </ClCompile>
     <ClCompile Include="src\gui\CanPanel\CanLogPanel.cpp">
@@ -661,6 +661,25 @@
     <ClCompile Include="src\platform\StandardFileSystem.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\SystemClock.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\SystemCommandRunner.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\gui\TextStylePanel.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClCompile Include="src\gui\MainFrameAccess.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClCompile Include="src\gui\ModbusDialogs.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClCompile Include="src\gui\ModbusGraphView.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClCompile Include="src\gui\WxClipboard.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClCompile Include="src\HotkeyRegistry.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\ModbusFrameLog.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\platform\StandardBackupFileSystem.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\WorkingDaysCalendar.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\gui\BackupProgressDialog.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClCompile Include="src\gui\GridBuilder.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClCompile Include="src\gui\MenuCommand.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClCompile Include="src\gui\ModbusDataPanel.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClCompile Include="src\gui\CanPanel\CanGrids.cpp"><Filter>Source Files\gui\CanPanel</Filter></ClCompile>
+    <ClCompile Include="src\ModbusItemRender.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\ModbusValueIo.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\platform\ScreenAutomation.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\utils\TextStyleXml.cpp"><Filter>Source Files\utils</Filter></ClCompile>
+    <ClCompile Include="src\utils\XmlDocument.cpp"><Filter>Source Files\utils</Filter></ClCompile>
     <ClCompile Include="src\TimeTrackerLogic.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\TimeTrackerStorage.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\CryptoPriceParser.cpp"><Filter>Source Files</Filter></ClCompile>

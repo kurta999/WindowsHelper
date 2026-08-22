@@ -286,7 +286,10 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
                             bg_color.has_value() ? utils::ColorStringToInt(*bg_color) : 0xFFFFFF,
                             is_bold.has_value() ? utils::stob(*is_bold) : false,
                             font_face.has_value() ? *font_face : "",
-                            scale.has_value() ? std::stof(*scale) : 1.0f,
+                            /* std::stof threw out of the XML loader on a
+                               hand-edited Scale; an unreadable one now falls
+                               back to the same 1.0 as an absent one. */
+                            scale.has_value() ? utils::ParseOr<float>(*scale, 1.0f) : 1.0f,
                             minimum_size,
                             use_sizer.has_value() ? utils::stob(*use_sizer) : false,
                             add_to_prev_sizer.has_value() ? utils::stob(*add_to_prev_sizer) : false);

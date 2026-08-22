@@ -138,60 +138,27 @@ void CanUdsRawDialog::ShowDialog()
     ShowModal();
 }
 
+/* These four were the same ten-line try/catch shell around std::stoi, one per
+   field, each falling back to 0 when the user typed something that would not
+   parse. utils::ParseOr is that shell. */
 uint32_t CanUdsRawDialog::GetSenderId()
 {
-    uint32_t ret = 0;
-    try
-    {
-        ret = std::stoi(m_SenderId->GetValue().ToStdString(), 0, 16);
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Warning, "stoi exception: {}", e.what());
-    }
-    return ret;
+    return utils::ParseOr<uint32_t>(m_SenderId->GetValue().ToStdString(), 0, utils::ParseMode::Whole, 16);
 }
 
 uint32_t CanUdsRawDialog::GetReceiverId()
 {
-    uint32_t ret = 0;
-    try
-    {
-        ret = std::stoi(m_ReceiverId->GetValue().ToStdString(), 0, 16);
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Warning, "stoi exception: {}", e.what());
-    }
-    return ret;
+    return utils::ParseOr<uint32_t>(m_ReceiverId->GetValue().ToStdString(), 0, utils::ParseMode::Whole, 16);
 }
 
 uint32_t CanUdsRawDialog::GetDelayBetweenFrames()
 {
-    uint32_t ret = 0;
-    try
-    {
-        ret = std::stoi(m_DelayBetweenFrames->GetValue().ToStdString());
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Warning, "stoi exception: {}", e.what());
-    }
-    return ret;
+    return utils::ParseOr<uint32_t>(m_DelayBetweenFrames->GetValue().ToStdString(), 0);
 }
 
 uint32_t CanUdsRawDialog::GetWaitingTimeForFrames()
 {
-    uint32_t ret = 0;
-    try
-    {
-        ret = std::stoi(m_RecvDelayFrames->GetValue().ToStdString());
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Warning, "stoi exception: {}", e.what());
-    }
-    return ret;
+    return utils::ParseOr<uint32_t>(m_RecvDelayFrames->GetValue().ToStdString(), 0);
 }
 
 std::string CanUdsRawDialog::GetSentData()

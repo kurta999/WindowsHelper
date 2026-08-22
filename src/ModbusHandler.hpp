@@ -20,10 +20,9 @@ class XmlModbusEntryLoader : public IModbusEntryLoader
 public:
     virtual ~XmlModbusEntryLoader() = default;
 
-    bool Load(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries, uint32_t branch) override;
-    bool Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) const override;
+    [[nodiscard]] std::optional<ModbusDeviceLayout> Load(const std::filesystem::path& path, uint32_t branch,
+        uint8_t fallback_slave_id) override;
+    bool Save(const std::filesystem::path& path, const ModbusDeviceLayout& layout) const override;
 
     // The names live in modbus_types::kTraits with everything else about a
     // type; these stay as the spelling the loaders already use.
@@ -46,12 +45,9 @@ public:
     // The JSON format is the multi-device one, so this loader is also a catalog.
     [[nodiscard]] IModbusDeviceCatalog* DeviceCatalog() override { return this; }
 
-    bool Load(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils,
-        ModbusItemType& input_status, ModbusItemType& holding, ModbusItemType& input,
-        NumModbusEntries& num_entries, uint32_t branch) override;
-    bool Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils,
-        ModbusItemType& input_status, ModbusItemType& holding, ModbusItemType& input,
-        NumModbusEntries& num_entries) const override;
+    [[nodiscard]] std::optional<ModbusDeviceLayout> Load(const std::filesystem::path& path, uint32_t branch,
+        uint8_t fallback_slave_id) override;
+    bool Save(const std::filesystem::path& path, const ModbusDeviceLayout& layout) const override;
     [[nodiscard]] std::vector<std::string> GetAvailableDevices(const std::filesystem::path& path) const override;
     bool SelectDevice(const std::string& device) override;
     [[nodiscard]] std::string GetSelectedDevice() const override { return m_selectedDevice; }
@@ -98,8 +94,8 @@ public:
     bool SaveSpecialRecordingToFile(std::filesystem::path& path);
     void SetPollingRate(uint16_t rate_ms) { m_pollingRate.store(rate_ms, std::memory_order_relaxed); }
     uint16_t GetPollingRate() const { return m_pollingRate.load(std::memory_order_relaxed); }
-    void SetSlaveId(uint8_t slave_id) { std::scoped_lock lock(m); m_slaveId = slave_id; }
-    uint8_t GetSlaveId() const { std::scoped_lock lock(m); return m_slaveId; }
+    void SetSlaveId(uint8_t slave_id) { std::scoped_lock lock(m); m_layout.slaveId = slave_id; }
+    uint8_t GetSlaveId() const { std::scoped_lock lock(m); return m_layout.slaveId; }
     void SetDefaultConfigName(const std::string& default_config) { m_DefaultConfigName = default_config; }
     const std::string& GetDefaultConfigName() const { return m_DefaultConfigName; }
     uint8_t GetFavouriteLevel() const { return m_DefaultFavouriteLevel; }
@@ -218,7 +214,7 @@ public:
     [[nodiscard]] NumModbusEntries EntryCounts() const
     {
         std::scoped_lock lock(m);
-        return m_numEntries;
+        return m_layout.counts;
     }
 
     // !\brief Record how many registers a table now spans, after the register
@@ -231,12 +227,13 @@ private:
     [[nodiscard]] ModbusItemType& TableRef(Table table);
     [[nodiscard]] const ModbusItemType& TableRef(Table table) const;
 
-    uint8_t m_slaveId = 1;
-    ModbusItemType m_coils;
-    ModbusItemType m_inputStatus;
-    ModbusItemType m_Holding;
-    ModbusItemType m_Input;
-    NumModbusEntries m_numEntries;
+    /* The slave address, the four register tables and their configured counts
+       were six separate members that the loader filled through six
+       out-parameters. One value makes "load into a scratch copy, then swap it
+       in under the lock" expressible - which is what Init and ChangeDevice
+       need and could not previously say. */
+    ModbusDeviceLayout m_layout;
+
     bool auto_send = false;
     bool auto_recording = false;
     std::string m_DefaultBranch = "default";

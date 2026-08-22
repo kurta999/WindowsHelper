@@ -374,15 +374,10 @@ template <typename T> void CanEntryHandler::HandleBitReading(uint32_t frame_id, 
 
 template <typename T> void CanEntryHandler::HandleBitWriting(uint32_t frame_id, uint8_t& pos, uint8_t offset, uint8_t size, uint8_t* byte_array, std::vector<std::string>& new_data)
 {
-    try
-    {
-        T raw_data = static_cast<T>(std::stoi(new_data[pos]));
-        set_bitfield(static_cast<uint64_t>(raw_data), offset, size, byte_array, 8);
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Invalid input for pos {}. Exception: {}", pos, e.what());
-    }
+    if(const auto raw_data = utils::TryParse<int64_t>(new_data[pos]))
+        set_bitfield(static_cast<uint64_t>(static_cast<T>(*raw_data)), offset, size, byte_array, 8);
+    else
+        LOG(LogLevel::Error, "Invalid input for pos {}: '{}' is not a number", pos, new_data[pos]);
     pos++;
 }
 

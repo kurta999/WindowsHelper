@@ -6,6 +6,7 @@
 #include "Utils.hpp"
 #include "ModbusJsonPersistence.hpp"
 #include "ModbusRegisterValueCodec.hpp"
+#include "ModbusValueIo.hpp"
 #include "SettingsReader.hpp"
 #include <ostream>
 
@@ -19,14 +20,22 @@ constexpr int EVENTLOG_BUFFER_SIZE = NUM_EVENTLOG_ENTRIES * EVENTLOG_ENTRY_SIZE;
 
 constexpr int MAX_INLINE_TIMEOUT_PACKETS = 15;
 
-bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-    ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries, uint32_t branch)
+std::optional<ModbusDeviceLayout> XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint32_t branch,
+    uint8_t fallback_slave_id)
 {
-    coils.clear();
-    input_status.clear();
-    holding.clear();
-    input.clear();
-    num_entries = {};
+    ModbusDeviceLayout layout;
+    layout.slaveId = fallback_slave_id;
+
+    /* Named references onto the layout being built. These were six separate
+       out-parameters; the parsing below is unchanged, and a failure now
+       discards a local rather than leaving the caller's tables half-filled. */
+    uint8_t& slave_id = layout.slaveId;
+    ModbusItemType& coils = layout.coils;
+    ModbusItemType& input_status = layout.inputStatus;
+    ModbusItemType& holding = layout.holding;
+    ModbusItemType& input = layout.input;
+    NumModbusEntries& num_entries = layout.counts;
+
     size_t register_offset_coils = 0;
     size_t register_offset_input_status = 0;
     size_t register_offset_holding = 0;
@@ -34,7 +43,7 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
 
     auto document = utils::xml::Load(path);
     if(!document)
-        return false;
+        return std::nullopt;
 
     boost::property_tree::ptree& pt = *document;
     try
@@ -202,9 +211,9 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
            so what reaches here is a document that parsed but does not contain
            what this loader expects - a missing element or an unreadable value. */
         LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
-        return false;
+        return std::nullopt;
     }
-    return true;
+    return layout;
 }
 
 bool HybridModbusEntryLoader::IsJson(const std::filesystem::path& path)
@@ -215,35 +224,31 @@ bool HybridModbusEntryLoader::IsJson(const std::filesystem::path& path)
     return extension == ".json";
 }
 
-bool HybridModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slave_id,
-    ModbusItemType& coils, ModbusItemType& input_status, ModbusItemType& holding,
-    ModbusItemType& input, NumModbusEntries& num_entries, uint32_t branch)
+std::optional<ModbusDeviceLayout> HybridModbusEntryLoader::Load(const std::filesystem::path& path,
+    uint32_t branch, uint8_t fallback_slave_id)
 {
     if(!IsJson(path))
-        return m_xml.Load(path, slave_id, coils, input_status, holding, input, num_entries, branch);
+        return m_xml.Load(path, branch, fallback_slave_id);
 
     try
     {
-        return modbus_json::LoadDeviceFile(path, slave_id, coils, input_status, holding, input,
-            num_entries, branch, m_selectedDevice, &m_selectedDevice);
+        return modbus_json::LoadLayout(path, branch, fallback_slave_id, m_selectedDevice, &m_selectedDevice);
     }
     catch(const std::exception& e)
     {
         LOG(LogLevel::Error, "Failed to load Modbus JSON {}: {}", path.generic_string(), e.what());
-        return false;
+        return std::nullopt;
     }
 }
 
-bool HybridModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slave_id,
-    ModbusItemType& coils, ModbusItemType& input_status, ModbusItemType& holding,
-    ModbusItemType& input, NumModbusEntries& num_entries) const
+bool HybridModbusEntryLoader::Save(const std::filesystem::path& path,
+    const ModbusDeviceLayout& layout) const
 {
     if(!IsJson(path))
-        return m_xml.Save(path, slave_id, coils, input_status, holding, input, num_entries);
+        return m_xml.Save(path, layout);
     try
     {
-        return modbus_json::SaveDeviceFile(path, slave_id, coils, input_status, holding, input,
-            num_entries, m_selectedDevice, true);
+        return modbus_json::SaveLayout(path, layout, m_selectedDevice, true);
     }
     catch(const std::exception& e)
     {
@@ -273,9 +278,14 @@ bool HybridModbusEntryLoader::SelectDevice(const std::string& device)
     return true;
 }
 
-bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-    ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) const
+bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, const ModbusDeviceLayout& layout) const
 {
+    /* Named references onto the layout, mirroring Load above; the writing below
+       is unchanged. Saving never mutated these, but it took them by non-const
+       reference, so nothing said so. */
+    const uint8_t& slave_id = layout.slaveId;
+    const NumModbusEntries& num_entries = layout.counts;
+
     boost::property_tree::ptree pt;
     auto& root_node = pt.add_child("Modbus", boost::property_tree::ptree{});
     root_node.add("SlaveAddress", slave_id);
@@ -292,11 +302,11 @@ bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slav
     static const std::array<std::string, 4> subchild_names = { "Coil", "InputStatus", "Holding", "Input" };
     static const std::array<std::string, 3> format_strs    = { "dec", "hex", "bin" };
 
-    ModbusItemType* items[] = { &coils, &input_status, &holding, &input };
+    const ModbusItemType* items[] = { &layout.coils, &layout.inputStatus, &layout.holding, &layout.input };
     for(int id = 0; id < 4; id++)
     {
         auto& register_node = root_node.add_child(child_names[id], boost::property_tree::ptree{});
-        for(auto& m : *items[id])
+        for(const auto& m : *items[id])
         {
             auto& sub_node = register_node.add_child(subchild_names[id], boost::property_tree::ptree{});
             sub_node.add("Name", m->m_Name);
@@ -325,12 +335,12 @@ ModbusItemType& ModbusEntryHandler::TableRef(Table table)
 {
     switch(table)
     {
-        case Table::Coils:       return m_coils;
-        case Table::InputStatus: return m_inputStatus;
-        case Table::Holding:     return m_Holding;
-        case Table::Input:       return m_Input;
+        case Table::Coils:       return m_layout.coils;
+        case Table::InputStatus: return m_layout.inputStatus;
+        case Table::Holding:     return m_layout.holding;
+        case Table::Input:       return m_layout.input;
     }
-    return m_coils;
+    return m_layout.coils;
 }
 
 const ModbusItemType& ModbusEntryHandler::TableRef(Table table) const
@@ -343,121 +353,63 @@ void ModbusEntryHandler::SetRegisterCount(Table table, size_t count)
     std::scoped_lock lock(m);
     switch(table)
     {
-        case Table::Coils:       m_numEntries.coils = count; break;
-        case Table::InputStatus: m_numEntries.inputStatus = count; break;
-        case Table::Holding:     m_numEntries.holdingRegisters = count; break;
-        case Table::Input:       m_numEntries.inputRegisters = count; break;
+        case Table::Coils:       m_layout.counts.coils = count; break;
+        case Table::InputStatus: m_layout.counts.inputStatus = count; break;
+        case Table::Holding:     m_layout.counts.holdingRegisters = count; break;
+        case Table::Input:       m_layout.counts.inputRegisters = count; break;
     }
 }
 
 void ModbusEntryHandler::ClearValues()
 {
-    for (auto* items : { &m_coils, &m_inputStatus, &m_Holding, &m_Input })
-        for (auto& i : *items) { i->m_Value.Reset(); }
+    std::scoped_lock lock(m);
+    modbus_values::Clear(m_layout);
 }
 
 void ModbusEntryHandler::ExportValues(std::filesystem::path& path)
 {
+    /* Rendering used to walk the four tables unlocked while the polling worker
+       wrote the same items. The lock is held for the render and released before
+       the file is touched. */
     std::string out;
-
-    /* The held alternative formats itself. The ternary this replaced made both
-       arms float, so a 64-bit integer register was exported through a float and
-       lost its low digits. */
-    const auto value_text = [](const ModbusItem& item)
     {
-        return item.m_Value.Visit([](auto value) { return std::format("{}", value); });
-    };
-
-    out += "Coils\n";
-    for (auto& i : m_coils)
-        out += std::format("{}: {}\n", i->m_Name, i->m_Value.Integer() != 0);
-    out += "Input Status\n";
-    for (auto& i : m_inputStatus)
-        out += std::format("{}: {}\n", i->m_Name, i->m_Value.Integer() != 0);
-    out += "Holding Registers\n";
-    for (auto& i : m_Holding)
-        out += std::format("{}: {}\n", i->m_Name, value_text(*i));
-    out += "Input Registers\n";
-    for (auto& i : m_Input)
-        out += std::format("{}: {}\n", i->m_Name, value_text(*i));
+        std::scoped_lock lock(m);
+        out = modbus_values::Format(m_layout);
+    }
 
     std::ofstream file(path);
-    if (file)
-    {
-        file << out;
-        file.flush();
-    }
-    else
+    if(!file)
     {
         LOG(LogLevel::Error, "Failed to open file for saving modbus values: {}", path.generic_string());
+        return;
     }
+
+    file << out;
+    file.flush();
 }
 
 void ModbusEntryHandler::ImportValues(const std::filesystem::path& path)
 {
     std::ifstream file(path);
-    if (!file)
+    if(!file)
     {
         LOG(LogLevel::Error, "Failed to open file for loading modbus values: {}", path.generic_string());
         return;
     }
 
-    std::string line;
-    enum class Section { None, Coils, InputStatus, HoldingRegisters, InputRegisters };
-    Section currentSection = Section::None;
+    const std::string text{ std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>() };
 
-    while (std::getline(file, line))
+    /* Same again: the model is updated under the lock, and the writes it asks
+       for are queued afterwards - the write queue takes its own lock, and `m`
+       is not recursive. */
+    std::vector<ModbusWrite> writes;
     {
-        if      (line == "Coils")            { currentSection = Section::Coils;            continue; }
-        else if (line == "Input Status")     { currentSection = Section::InputStatus;      continue; }
-        else if (line == "Holding Registers"){ currentSection = Section::HoldingRegisters; continue; }
-        else if (line == "Input Registers")  { currentSection = Section::InputRegisters;   continue; }
-
-        std::istringstream iss(line);
-        std::string name, valueStr;
-        if (!std::getline(iss, name, ':') || !(iss >> valueStr)) continue;
-
-        name = boost::algorithm::trim_copy(name);
-        bool isFloat = valueStr.find('.') != std::string::npos;
-        bool isBool  = valueStr.find("true") != std::string::npos || valueStr.find("false") != std::string::npos;
-        uint64_t value  = (isFloat || isBool) ? 0 : std::stoull(valueStr);
-        float    fValue = (isFloat && !isBool) ? std::stof(valueStr) : 0.0f;
-        if (isBool) value = valueStr.find("true") != std::string::npos;
-
-        auto applyToCoils = [&]()
-        {
-            int id = 0;
-            for (auto& i : m_coils)
-            {
-                if (i->m_Name == name && i->m_Value.SetInteger(value)) { EditCoil(id, value); break; }
-                id++;
-            }
-        };
-
-        auto applyToHolding = [&]()
-        {
-            int id = 0;
-            for (auto& i : m_Holding)
-            {
-                if (i->m_Name == name)
-                {
-                    /* A float register needs the float write queue. Routing it
-                       through EditHolding truncated the imported value to an
-                       integer before it ever reached the wire - and now it would
-                       also replace the stored float with an integer. */
-                    if (i->m_Type == ModbusBitfieldType::MBT_FLOAT)
-                        { if (i->m_Value.SetFloat(fValue)) EditHoldingFloat(id, fValue); }
-                    else if (i->m_Value.SetInteger(value))
-                        { EditHolding(id, value); }
-                    break;
-                }
-                id++;
-            }
-        };
-
-        if      (currentSection == Section::Coils)            applyToCoils();
-        else if (currentSection == Section::HoldingRegisters) applyToHolding();
+        std::scoped_lock lock(m);
+        writes = modbus_values::Apply(m_layout, text);
     }
+
+    for(const ModbusWrite& write : writes)
+        m_WriteQueue.Push(write);
 
     {
         std::scoped_lock helper_lock(m_helperMutex);
@@ -482,7 +434,13 @@ ModbusEntryHandler::~ModbusEntryHandler()
 
 void ModbusEntryHandler::Init()
 {
-    m_ModbusEntryLoader.Load(m_DefaultConfigName, m_slaveId, m_coils, m_inputStatus, m_Holding, m_Input, m_numEntries, m_used_branch);
+    /* A failed load used to leave the four tables cleared but keep going, so a
+       missing configuration file looked like a device with no registers. */
+    if(auto layout = m_ModbusEntryLoader.Load(m_DefaultConfigName, m_used_branch, m_layout.slaveId))
+        m_layout = std::move(*layout);
+    else
+        LOG(LogLevel::Error, "Could not load Modbus configuration '{}'", m_DefaultConfigName);
+
     m_Log.SetRecording(auto_recording);
 }
 
@@ -524,7 +482,7 @@ void ModbusEntryHandler::Save()
     const std::filesystem::path configured_path(m_DefaultConfigName);
     const std::filesystem::path save_path = configured_path.extension() == ".json"
         ? configured_path : std::filesystem::path("Modbus2.xml");
-    m_ModbusEntryLoader.Save(save_path, m_slaveId, m_coils, m_inputStatus, m_Holding, m_Input, m_numEntries);
+    m_ModbusEntryLoader.Save(save_path, m_layout);
 }
 
 std::vector<std::string> ModbusEntryHandler::GetAvailableDevices() const
@@ -559,29 +517,20 @@ bool ModbusEntryHandler::ChangeDevice(const std::string& device)
         return false;
     }
 
-    ModbusItemType coils;
-    ModbusItemType input_status;
-    ModbusItemType holding;
-    ModbusItemType input;
-    NumModbusEntries entries;
-    uint8_t slave_id = m_slaveId;
-    const bool loaded = m_ModbusEntryLoader.Load(m_DefaultConfigName, slave_id, coils, input_status,
-        holding, input, entries, m_used_branch);
-    if(loaded)
+    /* Load into a scratch layout, then swap it in under the lock. Six separate
+       locals used to stand in for the value this now is. */
+    std::optional<ModbusDeviceLayout> layout = m_ModbusEntryLoader.Load(m_DefaultConfigName, m_used_branch,
+        GetSlaveId());
+    if(layout)
     {
         std::scoped_lock lock(m);
-        m_slaveId = slave_id;
-        m_coils = std::move(coils);
-        m_inputStatus = std::move(input_status);
-        m_Holding = std::move(holding);
-        m_Input = std::move(input);
-        m_numEntries = entries;
+        m_layout = std::move(*layout);
         /* The queued ids point into the model that is being replaced. */
         m_WriteQueue.Clear();
     }
     if(was_running)
         Start();
-    return loaded;
+    return layout.has_value();
 }
 
 void ModbusEntryHandler::SetValueObserver(IModbusValueObserver* helper)
@@ -688,7 +637,7 @@ template <typename T> void ModbusEntryHandler::HandleBitReading(size_t id, bool 
     /* A copy, not a pointer into the item: get_bitfield wants raw bytes, and
        aliasing the live register as uint8_t only ever worked because the value
        happened to be stored as a bare uint64_t. */
-    uint64_t raw = (is_holding ? m_Holding[id] : m_Input[id])->m_Value.Integer();
+    uint64_t raw = (is_holding ? m_layout.holding[id] : m_layout.input[id])->m_Value.Integer();
     uint64_t value = get_bitfield(reinterpret_cast<uint8_t*>(&raw), sizeof(raw),
         static_cast<uint16_t>(offset), m->m_Size);
     T extracted_data = static_cast<T>(value);
@@ -697,24 +646,22 @@ template <typename T> void ModbusEntryHandler::HandleBitReading(size_t id, bool 
 
 template <typename T> void ModbusEntryHandler::HandleBitWriting(size_t id, uint8_t& pos, uint8_t offset, uint8_t size, uint8_t* byte_array, std::vector<std::string>& new_data)
 {
-    try
+    if(const auto raw_data = utils::TryParse<int64_t>(new_data[pos]))
     {
-        T raw_data = static_cast<T>(std::stoi(new_data[pos]));
         /* byte_array decays to a pointer here, so sizeof(byte_array) measured the
            pointer and matched the real length only by coincidence. */
-        set_bitfield(static_cast<uint64_t>(raw_data), offset, size, byte_array, 8);
+        set_bitfield(static_cast<uint64_t>(static_cast<T>(*raw_data)), offset, size, byte_array, 8);
     }
-    catch (const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Invalid input for pos {}. Exception: {}", pos, e.what());
-    }
+    else
+        LOG(LogLevel::Error, "Invalid input for pos {}: '{}' is not a number", pos, new_data[pos]);
+
     pos++;
 }
 
 ModbusBitfieldInfo ModbusEntryHandler::GetMapForHolding(size_t id, bool is_holding)
 {
     ModbusBitfieldInfo info;
-    const auto& src = is_holding ? m_Holding : m_Input;
+    const auto& src = is_holding ? m_layout.holding : m_layout.input;
     if (id >= src.size()) return info;
 
     for (auto& [offset, m] : src.at(id)->m_Mapping)
@@ -729,13 +676,13 @@ ModbusBitfieldInfo ModbusEntryHandler::GetMapForHolding(size_t id, bool is_holdi
 
 void ModbusEntryHandler::ApplyEditingOnHolding(size_t id, std::vector<std::string> new_data)
 {
-    if (id >= m_Holding.size()) return;
+    if (id >= m_layout.holding.size()) return;
 
     uint8_t cnt = 0;
     std::array<uint8_t, 8> byte_array{};
-    byte_array = std::bit_cast<std::array<uint8_t, 8>>(m_Holding.at(id)->m_Value.Integer());
+    byte_array = std::bit_cast<std::array<uint8_t, 8>>(m_layout.holding.at(id)->m_Value.Integer());
 
-    for (auto& [offset, m] : m_Holding.at(id)->m_Mapping)
+    for (auto& [offset, m] : m_layout.holding.at(id)->m_Mapping)
     {
         DispatchModbusBitfieldType(m->m_Type, [&]<typename T>()
         {
@@ -747,7 +694,7 @@ void ModbusEntryHandler::ApplyEditingOnHolding(size_t id, std::vector<std::strin
     /* bit_cast instead of a reinterpreting pointer cast: the old form aliased a
        uint8_t array as a uint64_t, which the optimiser is free to break. */
     const uint64_t value = std::bit_cast<uint64_t>(byte_array);
-    m_Holding.at(id)->m_Value.SetInteger(value);
+    m_layout.holding.at(id)->m_Value.SetInteger(value);
     EditHolding(id, value);
 }
 
@@ -935,7 +882,7 @@ void ModbusEntryHandler::HandleRegisterReadingByOffset(const std::map<size_t, ui
 std::optional<GroupedModbusRegisterReadResult> ModbusEntryHandler::ReadRegisterGroups(
     const ModbusItemType& items, RegisterTable table)
 {
-    const uint16_t base = table == RegisterTable::Holding ? m_numEntries.holdingOffset : m_numEntries.inputOffset;
+    const uint16_t base = table == RegisterTable::Holding ? m_layout.counts.holdingOffset : m_layout.counts.inputOffset;
     return ReadGroupedModbusRegisters(items, m_used_branch,
         [&](uint16_t offset, uint16_t count) -> std::expected<std::vector<uint16_t>, ModbusError>
         {
@@ -948,7 +895,7 @@ std::optional<GroupedModbusRegisterReadResult> ModbusEntryHandler::ReadRegisterG
 std::optional<GroupedModbusBitReadResult> ModbusEntryHandler::ReadBitGroups(
     const ModbusItemType& items, bool input_status)
 {
-    const uint16_t base = input_status ? m_numEntries.inputStatusOffset : m_numEntries.coilsOffset;
+    const uint16_t base = input_status ? m_layout.counts.inputStatusOffset : m_layout.counts.coilsOffset;
     return ReadGroupedModbusBits(items, m_used_branch,
         [&](uint16_t offset, uint16_t count) -> std::expected<std::vector<uint8_t>, ModbusError>
         {
@@ -966,51 +913,51 @@ bool ModbusEntryHandler::WaitIfPaused(std::stop_token token)
 
 void ModbusEntryHandler::HandlePolling()
 {
-    if(!m_coils.empty())
+    if(!m_layout.coils.empty())
     {
-        const auto result = ReadBitGroups(m_coils, false);
+        const auto result = ReadBitGroups(m_layout.coils, false);
         if(result)
         {
             tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
             rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
             err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleBoolReadingByOffset(result->values, m_coils, IModbusValueObserver::Table::Coils);
+            HandleBoolReadingByOffset(result->values, m_layout.coils, IModbusValueObserver::Table::Coils);
         }
     }
 
-    if(!m_inputStatus.empty())
+    if(!m_layout.inputStatus.empty())
     {
-        const auto result = ReadBitGroups(m_inputStatus, true);
+        const auto result = ReadBitGroups(m_layout.inputStatus, true);
         if(result)
         {
             tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
             rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
             err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleBoolReadingByOffset(result->values, m_inputStatus, IModbusValueObserver::Table::InputStatus);
+            HandleBoolReadingByOffset(result->values, m_layout.inputStatus, IModbusValueObserver::Table::InputStatus);
         }
     }
 
-    if(!m_Holding.empty())
+    if(!m_layout.holding.empty())
     {
-        const auto result = ReadRegisterGroups(m_Holding, RegisterTable::Holding);
+        const auto result = ReadRegisterGroups(m_layout.holding, RegisterTable::Holding);
         if(result)
         {
             tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
             rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
             err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleRegisterReadingByOffset(result->values, m_Holding, IModbusValueObserver::Table::Holding);
+            HandleRegisterReadingByOffset(result->values, m_layout.holding, IModbusValueObserver::Table::Holding);
         }
     }
 
-    if(!m_Input.empty())
+    if(!m_layout.input.empty())
     {
-        const auto result = ReadRegisterGroups(m_Input, RegisterTable::Input);
+        const auto result = ReadRegisterGroups(m_layout.input, RegisterTable::Input);
         if(result)
         {
             tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
             rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
             err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleRegisterReadingByOffset(result->values, m_Input, IModbusValueObserver::Table::Input);
+            HandleRegisterReadingByOffset(result->values, m_layout.input, IModbusValueObserver::Table::Input);
         }
     }
 }
@@ -1026,7 +973,7 @@ std::optional<uint16_t> ModbusEntryHandler::ResolveAddress(const ModbusItem& ite
 
 void ModbusEntryHandler::SendHoldingRegisters(const ModbusItem& item, const std::vector<uint16_t>& values)
 {
-    const auto address = ResolveAddress(item, m_numEntries.holdingOffset);
+    const auto address = ResolveAddress(item, m_layout.counts.holdingOffset);
     if(!address)
     {
         err_frame_cnt++;
@@ -1041,10 +988,10 @@ void ModbusEntryHandler::SendHoldingRegisters(const ModbusItem& item, const std:
 
 void ModbusEntryHandler::ApplyWrite(const ModbusCoilWrite& write)
 {
-    if(write.id >= m_coils.size())
+    if(write.id >= m_layout.coils.size())
         return;
 
-    const auto address = ResolveAddress(*m_coils[write.id], m_numEntries.coilsOffset);
+    const auto address = ResolveAddress(*m_layout.coils[write.id], m_layout.counts.coilsOffset);
     if(!address)
     {
         err_frame_cnt++;
@@ -1058,25 +1005,25 @@ void ModbusEntryHandler::ApplyWrite(const ModbusCoilWrite& write)
 
 void ModbusEntryHandler::ApplyWrite(const ModbusHoldingWrite& write)
 {
-    if(write.id >= m_Holding.size())
+    if(write.id >= m_layout.holding.size())
         return;
-    const auto& item = *m_Holding[write.id];
+    const auto& item = *m_layout.holding[write.id];
     SendHoldingRegisters(item, EncodeModbusRegisterValue(item, write.value));
 }
 
 void ModbusEntryHandler::ApplyWrite(const ModbusFloatWrite& write)
 {
-    if(write.id >= m_Holding.size())
+    if(write.id >= m_layout.holding.size())
         return;
-    const auto& item = *m_Holding[write.id];
+    const auto& item = *m_layout.holding[write.id];
     SendHoldingRegisters(item, EncodeModbusRegisterFloatValue(item, write.value));
 }
 
 void ModbusEntryHandler::ApplyWrite(const ModbusDoubleWrite& write)
 {
-    if(write.id >= m_Holding.size())
+    if(write.id >= m_layout.holding.size())
         return;
-    const auto& item = *m_Holding[write.id];
+    const auto& item = *m_layout.holding[write.id];
     SendHoldingRegisters(item, EncodeModbusRegisterDoubleValue(item, write.value));
 }
 

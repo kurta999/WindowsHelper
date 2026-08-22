@@ -19,16 +19,17 @@ bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std:
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("CanUsbXml"))
         {
             std::string frame_id_str = v.second.get_child("ID").get_value<std::string>();
-            uint32_t frame_id = 0;
-            try
+            /* These three loaders each wrapped std::stoi in the same try/catch.
+               std::stoi also stopped at the first bad character, so a FrameID
+               of "12G" loaded as 0x12 rather than being reported. */
+            const std::optional<uint32_t> parsed_id = utils::TryParse<uint32_t>(
+                frame_id_str, utils::ParseMode::Whole, 16);
+            if(!parsed_id)
             {
-                frame_id = std::stoi(frame_id_str, nullptr, 16);
-            }
-            catch(const std::exception& e)
-            {
-                LOG(LogLevel::Error, "Invalid FrameID format, stoi exception: {} (FrameID: {})", e.what(), frame_id_str);
+                LOG(LogLevel::Error, "Invalid FrameID format, expected hexadecimal (FrameID: {})", frame_id_str);
                 continue;
             }
+            const uint32_t frame_id = *parsed_id;
 
             if(std::ranges::count(e, frame_id, &CanTxEntry::id) != 0)
             {
@@ -106,16 +107,17 @@ bool XmlCanRxEntryLoader::Load(const std::filesystem::path& path, std::unordered
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("CanUsbRxXml"))
         {
             std::string frame_id_str = v.second.get_child("ID").get_value<std::string>();
-            uint32_t frame_id = 0;
-            try
+            /* These three loaders each wrapped std::stoi in the same try/catch.
+               std::stoi also stopped at the first bad character, so a FrameID
+               of "12G" loaded as 0x12 rather than being reported. */
+            const std::optional<uint32_t> parsed_id = utils::TryParse<uint32_t>(
+                frame_id_str, utils::ParseMode::Whole, 16);
+            if(!parsed_id)
             {
-                frame_id = std::stoi(frame_id_str, nullptr, 16);
-            }
-            catch(const std::exception& e)
-            {
-                LOG(LogLevel::Error, "Invalid FrameID format, stoi exception: {} (FrameID: {})", e.what(), frame_id_str);
+                LOG(LogLevel::Error, "Invalid FrameID format, expected hexadecimal (FrameID: {})", frame_id_str);
                 continue;
             }
+            const uint32_t frame_id = *parsed_id;
 
             if(std::ranges::count(e, frame_id, [](const auto& item) { return item.first; }) != 0)
             {
@@ -166,16 +168,17 @@ bool XmlCanMappingLoader::Load(const std::filesystem::path& path, CanMapping& ma
         {
             std::string frame_id_str = v.second.get_child("ID").get_value<std::string>();
             std::string frame_name   = v.second.get_child("Name").get_value<std::string>();
-            uint32_t frame_id = 0;
-            try
+            /* These three loaders each wrapped std::stoi in the same try/catch.
+               std::stoi also stopped at the first bad character, so a FrameID
+               of "12G" loaded as 0x12 rather than being reported. */
+            const std::optional<uint32_t> parsed_id = utils::TryParse<uint32_t>(
+                frame_id_str, utils::ParseMode::Whole, 16);
+            if(!parsed_id)
             {
-                frame_id = std::stoi(frame_id_str, nullptr, 16);
-            }
-            catch(const std::exception& e)
-            {
-                LOG(LogLevel::Error, "Invalid FrameID format, stoi exception: {} (FrameID: {})", e.what(), frame_id_str);
+                LOG(LogLevel::Error, "Invalid FrameID format, expected hexadecimal (FrameID: {})", frame_id_str);
                 continue;
             }
+            const uint32_t frame_id = *parsed_id;
 
             if(frame_name.empty())
                 LOG(LogLevel::Warning, "Empty frame name for FrameID: {:X}", frame_id);

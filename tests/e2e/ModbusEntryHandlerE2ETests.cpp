@@ -194,28 +194,61 @@ protected:
             POLL_TIMEOUT);
     }
 
+    /* These reached into the handler's private tables behind its private
+       mutex. WithTable is the accessor the GUI has to use for exactly the same
+       reason - the polling worker writes these items - so the tests use it too
+       rather than a second way in. */
+    template <typename F>
+    [[nodiscard]] decltype(auto) WithTable(ModbusEntryHandler::Table table, F&& fn)
+    {
+        return handler->WithTable(table, std::forward<F>(fn));
+    }
+
     [[nodiscard]] std::uint64_t HoldingValue(std::size_t index)
     {
-        std::scoped_lock lock(handler->m);
-        return handler->m_Holding.at(index)->m_Value.Integer();
+        return WithTable(ModbusEntryHandler::Table::Holding,
+            [index](const ModbusItemType& items) { return items.at(index)->m_Value.Integer(); });
     }
 
     [[nodiscard]] float HoldingFloat(std::size_t index)
     {
-        std::scoped_lock lock(handler->m);
-        return handler->m_Holding.at(index)->m_Value.Float();
+        return WithTable(ModbusEntryHandler::Table::Holding,
+            [index](const ModbusItemType& items) { return items.at(index)->m_Value.Float(); });
     }
 
     [[nodiscard]] double HoldingDouble(std::size_t index)
     {
-        std::scoped_lock lock(handler->m);
-        return handler->m_Holding.at(index)->m_Value.Double();
+        return WithTable(ModbusEntryHandler::Table::Holding,
+            [index](const ModbusItemType& items) { return items.at(index)->m_Value.Double(); });
     }
 
     [[nodiscard]] std::uint64_t CoilValue(std::size_t index)
     {
-        std::scoped_lock lock(handler->m);
-        return handler->m_coils.at(index)->m_Value.Integer();
+        return WithTable(ModbusEntryHandler::Table::Coils,
+            [index](const ModbusItemType& items) { return items.at(index)->m_Value.Integer(); });
+    }
+
+    [[nodiscard]] std::uint64_t InputValue(std::size_t index)
+    {
+        return WithTable(ModbusEntryHandler::Table::Input,
+            [index](const ModbusItemType& items) { return items.at(index)->m_Value.Integer(); });
+    }
+
+    [[nodiscard]] std::uint64_t InputStatusValue(std::size_t index)
+    {
+        return WithTable(ModbusEntryHandler::Table::InputStatus,
+            [index](const ModbusItemType& items) { return items.at(index)->m_Value.Integer(); });
+    }
+
+    [[nodiscard]] std::size_t HoldingCount()
+    {
+        return handler->ItemCount(ModbusEntryHandler::Table::Holding);
+    }
+
+    [[nodiscard]] std::string HoldingName(std::size_t index)
+    {
+        return WithTable(ModbusEntryHandler::Table::Holding,
+            [index](const ModbusItemType& items) { return items.at(index)->m_Name; });
     }
 
     std::unique_ptr<ModbusSlaveSimulator> slave;
@@ -250,8 +283,7 @@ TEST_F(ModbusEntryHandlerTest, PollingFillsEveryTableFromTheDevice)
     // that order, so the last table is what tells us a full round finished.
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(handler->m);
-        return handler->m_Input.at(0)->m_Value.Integer() == 0xBEEFu;
+        return InputValue(0) == 0xBEEFu;
     }, POLL_TIMEOUT)) << "a full polling round never completed";
 
     EXPECT_EQ(HoldingValue(0), 0x1234u);
@@ -259,8 +291,7 @@ TEST_F(ModbusEntryHandlerTest, PollingFillsEveryTableFromTheDevice)
     EXPECT_EQ(CoilValue(0), 1u);
     EXPECT_EQ(CoilValue(1), 0u);
     {
-        std::scoped_lock lock(handler->m);
-        EXPECT_EQ(handler->m_inputStatus.at(0)->m_Value.Integer(), 1u);
+        EXPECT_EQ(InputStatusValue(0), 1u);
     }
 }
 
@@ -341,8 +372,7 @@ TEST_F(ModbusEntryHandlerTest, TheConfiguredTableOffsetIsAddedToEveryPolledAddre
     // that one is what guarantees all three requests have been issued.
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(handler->m);
-        return handler->m_Input.at(0)->m_Value.Integer() == 0x0077u;
+        return InputValue(0) == 0x0077u;
     }, POLL_TIMEOUT)) << "a full polling round never completed";
     EXPECT_EQ(HoldingValue(0), 0x0055u) << "the holding base offset was not applied";
 
@@ -631,7 +661,7 @@ TEST_F(ModbusEntryHandlerTest, RecordingCapturesBothDirectionsAndWritesThemToACs
     handler->ToggleRecording(true, false);
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(handler->m);
+        std::scoped_lock lock(handler->FrameLog().Mutex());
         return handler->FrameLog().Frames().size() >= 4;
     }, POLL_TIMEOUT)) << "nothing was recorded while recording was on";
 
@@ -692,19 +722,19 @@ TEST_F(ModbusEntryHandlerTest, StoppingRecordingClearsTheLogWhilePausingKeepsIt)
     handler->ToggleRecording(true, false);
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(handler->m);
+        std::scoped_lock lock(handler->FrameLog().Mutex());
         return handler->FrameLog().Frames().size() >= 4;
     }, POLL_TIMEOUT));
 
     handler->ToggleRecording(false, true);
     {
-        std::scoped_lock lock(handler->m);
+        std::scoped_lock lock(handler->FrameLog().Mutex());
         EXPECT_FALSE(handler->FrameLog().Frames().empty()) << "a pause must not throw the log away";
     }
 
     handler->ToggleRecording(false, false);
     {
-        std::scoped_lock lock(handler->m);
+        std::scoped_lock lock(handler->FrameLog().Mutex());
         EXPECT_TRUE(handler->FrameLog().Frames().empty()) << "stopping should clear the log";
     }
     EXPECT_EQ(handler->GetTxFrameCount(), 0u);
@@ -725,13 +755,13 @@ TEST_F(ModbusEntryHandlerTest, TheRecordingIsDroppedOnceItReachesItsEntryLimit)
     // rather than growing without bound.
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(handler->m);
+        std::scoped_lock lock(handler->FrameLog().Mutex());
         return handler->FrameLog().Frames().size() >= 4;
     }, POLL_TIMEOUT));
 
     for(int round = 0; round < 20; ++round)
     {
-        std::scoped_lock lock(handler->m);
+        std::scoped_lock lock(handler->FrameLog().Mutex());
         ASSERT_LE(handler->FrameLog().Frames().size(), 7u) << "the recording grew past its limit";
         std::this_thread::sleep_for(20ms);
     }
@@ -758,9 +788,8 @@ TEST_F(ModbusEntryHandlerTest, ChangingDeviceReplacesTheRegisterModelAndKeepsPol
     ASSERT_TRUE(handler->ChangeDevice("device-b"));
     EXPECT_EQ(handler->GetSelectedDevice(), "device-b");
     {
-        std::scoped_lock lock(handler->m);
-        ASSERT_EQ(handler->m_Holding.size(), 2u);
-        EXPECT_EQ(handler->m_Holding.at(0)->m_Name, "b-value");
+        ASSERT_EQ(HoldingCount(), 2u);
+        EXPECT_EQ(HoldingName(0), "b-value");
     }
 
     EXPECT_TRUE(WaitUntil([this]() { return HoldingValue(0) == 0x0022u; }, POLL_TIMEOUT))
@@ -780,9 +809,8 @@ TEST_F(ModbusEntryHandlerTest, AFailedDeviceChangeLeavesTheOldConfigurationRunni
 
     EXPECT_FALSE(handler->ChangeDevice("no-such-device"));
     {
-        std::scoped_lock lock(handler->m);
-        ASSERT_EQ(handler->m_Holding.size(), 1u);
-        EXPECT_EQ(handler->m_Holding.at(0)->m_Name, "a-value");
+        ASSERT_EQ(HoldingCount(), 1u);
+        EXPECT_EQ(HoldingName(0), "a-value");
     }
 
     handler->ClearValues();
@@ -802,9 +830,8 @@ TEST_F(ModbusEntryHandlerTest, AFailedLoadDuringADeviceChangeKeepsTheOldModel)
     loader.fail_next_load = true;
     EXPECT_FALSE(handler->ChangeDevice("device-b"));
     {
-        std::scoped_lock lock(handler->m);
-        ASSERT_EQ(handler->m_Holding.size(), 1u);
-        EXPECT_EQ(handler->m_Holding.at(0)->m_Name, "a-value")
+        ASSERT_EQ(HoldingCount(), 1u);
+        EXPECT_EQ(HoldingName(0), "a-value")
             << "a failed load must not leave the model half replaced";
     }
 }

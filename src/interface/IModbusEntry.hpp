@@ -356,15 +356,43 @@ public:
     [[nodiscard]] virtual std::string GetSelectedDevice() const = 0;
 };
 
+// !\brief One device's complete register layout: the four tables, their
+// configured sizes and offsets, and the slave address they answer on.
+//
+// These six travelled together as out-parameters through Load and Save, so the
+// interface below - and both of its implementations, the JSON persistence
+// helpers and the test loader - each restated the same clump. Nothing in the
+// signature said that Load clears all four tables before filling them, and a
+// caller that wanted to load into a scratch copy and swap it in under a lock
+// could not say so. A layout is one value: it can be built, moved and replaced.
+//
+// Move-only, because ModbusItemType owns its items through unique_ptr.
+struct ModbusDeviceLayout
+{
+    uint8_t slaveId = 1;
+    ModbusItemType coils;
+    ModbusItemType inputStatus;
+    ModbusItemType holding;
+    ModbusItemType input;
+    NumModbusEntries counts;
+};
+
 class IModbusEntryLoader
 {
 public:
     virtual ~IModbusEntryLoader() = default;
 
-    virtual bool Load(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries, uint32_t branch) = 0;
-    virtual bool Save(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
-        ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries) const = 0;
+    // !\brief Reads `path`, or nothing when it cannot be read or parsed.
+    //
+    // !\param fallback_slave_id What the layout's slave address should be when
+    //        the file does not name one. `slave_id` used to be an in/out
+    //        parameter carrying exactly this, which is why it was so easy to
+    //        miss: switching between devices in a JSON file that declares no
+    //        default_slave_id must not reset the address the user configured.
+    [[nodiscard]] virtual std::optional<ModbusDeviceLayout> Load(
+        const std::filesystem::path& path, uint32_t branch, uint8_t fallback_slave_id) = 0;
+
+    virtual bool Save(const std::filesystem::path& path, const ModbusDeviceLayout& layout) const = 0;
 
     // !\brief The device catalog behind this loader, when it has one.
     //

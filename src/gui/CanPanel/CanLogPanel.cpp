@@ -8,10 +8,9 @@ EVT_CHAR_HOOK(CanLogPanel::OnKeyDown)
 EVT_SPINCTRL(ID_CanLogLevelSpinCtrl, CanLogPanel::OnLogLevelChange)
 wxEND_EVENT_TABLE()
 
-CanLogPanel::CanLogPanel(wxWindow* parent)
-    : wxPanel(parent, wxID_ANY)
+CanLogPanel::CanLogPanel(wxWindow* parent, CanEntryHandler& handler)
+    : wxPanel(parent, wxID_ANY), m_handler(handler)
 {
-    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
 
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
     wxBoxSizer* h_sizer = new wxBoxSizer(wxHORIZONTAL);
@@ -44,8 +43,7 @@ CanLogPanel::CanLogPanel(wxWindow* parent)
     m_RecordingStart->SetToolTip("Start recording for received & sent CAN frames");
     m_RecordingStart->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-            can_handler->ToggleRecording(true, false);
+            m_handler.ToggleRecording(true, false);
         });
     h_sizer->Add(m_RecordingStart);
 
@@ -53,8 +51,7 @@ CanLogPanel::CanLogPanel(wxWindow* parent)
     m_RecordingPause->SetToolTip("Suspend recording for received & sent CAN frames");
     m_RecordingPause->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-            can_handler->ToggleRecording(false, true);
+            m_handler.ToggleRecording(false, true);
         });
     h_sizer->Add(m_RecordingPause);
 
@@ -62,8 +59,7 @@ CanLogPanel::CanLogPanel(wxWindow* parent)
     m_RecordingStop->SetToolTip("Suspend recording for received & sent CAN frames, clear everything");
     m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-            can_handler->ToggleRecording(false, false);
+            m_handler.ToggleRecording(false, false);
             inserted_until = 0;
         });
     h_sizer->Add(m_RecordingStop);
@@ -74,15 +70,14 @@ CanLogPanel::CanLogPanel(wxWindow* parent)
         {
             ClearRecordingsFromGrid();
 
-            std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-            can_handler->ClearRecording();
+            m_handler.ClearRecording();
         });
     h_sizer->Add(m_RecordingClear);
     //h_sizer->AddSpacer(35);
 
     m_AutoScrollBtn = new wxButton(this, wxID_ANY, wxT("Toggle auto-scroll"), wxDefaultPosition, wxDefaultSize, 0);
     m_AutoScrollBtn->SetToolTip("Toggle auto-scroll");
-    m_AutoScrollBtn->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+    m_AutoScrollBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             m_AutoScroll ^= 1;
             if(m_AutoScroll)
@@ -110,8 +105,7 @@ CanLogPanel::CanLogPanel(wxWindow* parent)
             std::string log_format = std::format("Can/CanLog_{:%Y.%m.%d_%H_%M_%OS}.csv", now);
             std::filesystem::path p(log_format);
 
-            std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-            can_handler->SaveRecordingToFile(p);
+            m_handler.SaveRecordingToFile(p);
 #endif
         });
 
@@ -125,29 +119,28 @@ CanLogPanel::CanLogPanel(wxWindow* parent)
 
 void CanLogPanel::On10MsTimer()
 {
-    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
     static std::string last_search_pattern;
     static uint64_t last_tx_cnt = 0, last_rx_cnt = 0;
 
     if(search_pattern.empty())
     {
-        if(last_tx_cnt != can_handler->GetTxFrameCount() || last_rx_cnt != can_handler->GetRxFrameCount())
+        if(last_tx_cnt != m_handler.GetTxFrameCount() || last_rx_cnt != m_handler.GetRxFrameCount())
         {
-            static_box->GetStaticBox()->SetLabelText(wxString::Format("Log :: TX: %lld, RX: %lld, Total: %lld", can_handler->GetTxFrameCount(), can_handler->GetRxFrameCount(),
-                can_handler->GetTxFrameCount() + can_handler->GetRxFrameCount()));
+            static_box->GetStaticBox()->SetLabelText(wxString::Format("Log :: TX: %lld, RX: %lld, Total: %lld", m_handler.GetTxFrameCount(), m_handler.GetRxFrameCount(),
+                m_handler.GetTxFrameCount() + m_handler.GetRxFrameCount()));
         }
     }
     else
     {
-        if(last_tx_cnt != can_handler->GetTxFrameCount() || last_rx_cnt != can_handler->GetRxFrameCount() || last_search_pattern != search_pattern)
+        if(last_tx_cnt != m_handler.GetTxFrameCount() || last_rx_cnt != m_handler.GetRxFrameCount() || last_search_pattern != search_pattern)
         {
             static_box->GetStaticBox()->SetLabelText(wxString::Format("Log :: Filter: %s, TX: %lld, RX: %lld, Total: %lld", search_pattern,
-                can_handler->GetTxFrameCount(), can_handler->GetRxFrameCount(), can_handler->GetTxFrameCount() + can_handler->GetRxFrameCount()));
+                m_handler.GetTxFrameCount(), m_handler.GetRxFrameCount(), m_handler.GetTxFrameCount() + m_handler.GetRxFrameCount()));
         }
     }
 
-    last_tx_cnt = can_handler->GetTxFrameCount();
-    last_rx_cnt = can_handler->GetRxFrameCount();
+    last_tx_cnt = m_handler.GetTxFrameCount();
+    last_rx_cnt = m_handler.GetRxFrameCount();
     last_search_pattern = search_pattern;
 
     if(!is_something_inserted)
@@ -168,7 +161,7 @@ void CanLogPanel::On10MsTimer()
     };
 
     std::vector<PendingLogRow> rows;
-    can_handler->WithModel([&](CanEntryHandler::Model& model)
+    m_handler.WithModel([&](CanEntryHandler::Model& model)
     {
         if(inserted_until >= model.log_entries.size())
             return;
@@ -225,8 +218,7 @@ void CanLogPanel::InsertRow(std::chrono::steady_clock::time_point& t1, uint8_t d
     if(num_rows <= cnt)
         m_grid->AppendRows(1);
 
-    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - can_handler->GetStartTime()).count();
+    uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - m_handler.GetStartTime()).count();
     m_grid->SetCellValue(wxGridCellCoords(cnt, CanLogGridCol::Log_Time), wxString::Format("%.3lf", static_cast<double>(elapsed) / 1000.0));
 
     std::string hex;
@@ -288,31 +280,12 @@ void CanLogPanel::OnKeyDown(wxKeyEvent& evt)
             }
             case 'C':
             {
-                wxWindow* focus = wxWindow::FindFocus();
-                if(focus == m_grid)
+                /* The last column is deliberately excluded here; the Modbus and
+                   time tracker grids copy all of theirs. */
+                if(wxWindow::FindFocus() == m_grid &&
+                    gui::CopySelectedRowsToClipboard(*m_grid, CanLogGridCol::Log_Max - 1))
                 {
-                    wxArrayInt rows = m_grid->GetSelectedRows();
-                    if(rows.empty()) return;
-
-                    wxString str_to_copy;
-                    for(auto& row : rows)
-                    {
-                        for(uint8_t col = 0; col < CanLogGridCol::Log_Max - 1; col++)
-                        {
-                            str_to_copy += m_grid->GetCellValue(row, col);
-                            str_to_copy += '\t';
-                        }
-                        str_to_copy += '\n';
-                    }
-                    if(str_to_copy.Last() == '\n')
-                        str_to_copy.RemoveLast();
-
-                    if(wxTheClipboard->Open())
-                    {
-                        wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
-                        wxTheClipboard->Close();
-                        PostAppNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
-                    }
+                    PostAppNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
                 }
                 break;
             }
@@ -323,8 +296,7 @@ void CanLogPanel::OnKeyDown(wxKeyEvent& evt)
 void CanLogPanel::OnLogLevelChange(wxSpinEvent& evt)
 {
     uint8_t new_log_level = static_cast<uint8_t>(evt.GetValue());
-    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    can_handler->SetRecordingLogLevel(new_log_level);
+    m_handler.SetRecordingLogLevel(new_log_level);
 }
 
 void CanLogPanel::OnSize(wxSizeEvent& evt)

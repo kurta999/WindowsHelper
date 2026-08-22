@@ -481,11 +481,11 @@ MyFrame::MyFrame(const wxString& title)
 	debug_panel         = CreatePage<DebugPanel>(used_pages.debug(), "Debug Page", wxART_HELP, this);
 	file_panel          = CreatePage<FilePanel>(used_pages.file_browser(), "File Browser", wxART_FILE_OPEN, this);
 	cmd_panel           = CreatePage<CmdExecutorPanelBase>(used_pages.cmd_executor(), "CMD Executor", wxART_FILE_OPEN, this, *wxGetApp().cmd_executor);
-	can_panel           = CreatePage<CanPanel>(used_pages.can(), "CAN Sender", wxART_REMOVABLE, this);
-	did_panel           = CreatePage<DidPanel>(used_pages.did(), "DID", wxART_FIND, this);
-	modbus_master_panel = CreatePage<ModbusMasterPanel>(used_pages.modbus_master(), "ModbusMaster", wxART_PRINT, this);
-	alarm_panel         = CreatePage<AlarmPanel>(used_pages.alarm_panel(), "AlarmPanel", wxART_TICK_MARK, this);
-	timesheet_panel     = CreatePage<TimeTrackerPanel>(used_pages.time_tracker(), "Timesheet", wxART_PLUS, this);
+	can_panel           = CreatePage<CanPanel>(used_pages.can(), "CAN Sender", wxART_REMOVABLE, this, *wxGetApp().can_entry);
+	did_panel           = CreatePage<DidPanel>(used_pages.did(), "DID", wxART_FIND, this, *wxGetApp().can_entry, *wxGetApp().did_handler);
+	modbus_master_panel = CreatePage<ModbusMasterPanel>(used_pages.modbus_master(), "ModbusMaster", wxART_PRINT, this, *wxGetApp().modbus_handler);
+	alarm_panel         = CreatePage<AlarmPanel>(used_pages.alarm_panel(), "AlarmPanel", wxART_TICK_MARK, this, *wxGetApp().alarm_entry);
+	timesheet_panel     = CreatePage<TimeTrackerPanel>(used_pages.time_tracker(), "Timesheet", wxART_PLUS, this, *wxGetApp().time_tracker);
 	log_panel           = CreatePage<LogPanel>(used_pages.log(), "Log", wxART_TIP, this);
 
 	if(main_panel)

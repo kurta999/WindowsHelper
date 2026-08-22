@@ -164,16 +164,17 @@ bool XmlDidLoader::Load(const std::filesystem::path& path, DidMap& m)
         {
             std::string did_str = v.second.get_child("DID").get_value<std::string>();
 
-            uint16_t did = 0;
-            try
+            /* static_cast<uint16_t> after std::stoi truncated a DID above
+               0xFFFF instead of rejecting it; TryParse range-checks at the
+               target width. */
+            const std::optional<uint16_t> parsed_did = utils::TryParse<uint16_t>(
+                did_str, utils::ParseMode::Whole, 16);
+            if(!parsed_did)
             {
-                did = static_cast<uint16_t>(std::stoi(did_str, nullptr, 16));
-            }
-            catch(const std::exception& e)
-            {
-                LOG(LogLevel::Error, "Invalid DID format, stoi exception: {} (DID: {})", e.what(), did_str);
+                LOG(LogLevel::Error, "Invalid DID format, expected hexadecimal 0-FFFF (DID: {})", did_str);
                 continue;
             }
+            const uint16_t did = *parsed_did;
 
             const auto it = std::find_if(m.cbegin(), m.cend(), [&did](const auto& item) { return item.second->id == did; });
             if(it != m.cend())
@@ -193,15 +194,10 @@ bool XmlDidLoader::Load(const std::filesystem::path& path, DidMap& m)
                 continue;
             }
 
-            std::string str_len = v.second.get_child("Length").get_value<std::string>();
-            size_t len = 0;
-            try
-            {
-                len = std::stoi(str_len);
-            }
-            catch(...)
-            {
-            }
+            /* A missing or malformed Length has always meant 0; the bare
+               catch(...) that expressed that is now the fallback argument. */
+            const std::string str_len = v.second.get_child("Length").get_value<std::string>();
+            const size_t len = utils::ParseOr<size_t>(str_len, 0);
 
             std::unique_ptr<DidEntry> entry = std::make_unique<DidEntry>(did, did_value_type, v.second.get_child("Name").get_value<std::string>(),
                 v.second.get_child("Min").get_value<std::string>(), v.second.get_child("Max").get_value<std::string>(), len);
@@ -258,16 +254,14 @@ bool XmlDidCacheLoader::Load(const std::filesystem::path& path, DidMap& m)
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("DidCacheXml")) /* loop over each entry */
         {
             std::string did_str = v.second.get_child("DID").get_value<std::string>();
-            uint16_t did = 0;
-            try
+            const std::optional<uint16_t> parsed_did = utils::TryParse<uint16_t>(
+                did_str, utils::ParseMode::Whole, 16);
+            if(!parsed_did)
             {
-                did = static_cast<uint16_t>(std::stoi(did_str, nullptr, 16));
-            }
-            catch(const std::exception& e)
-            {
-                LOG(LogLevel::Error, "Invalid DID format, stoi exception: {} (FrameID: {})", e.what(), did_str);
+                LOG(LogLevel::Error, "Invalid DID format, expected hexadecimal 0-FFFF (DID: {})", did_str);
                 continue;
             }
+            const uint16_t did = *parsed_did;
 
             auto did_it = m.find(did);
             if(did_it == m.end())
@@ -278,16 +272,15 @@ bool XmlDidCacheLoader::Load(const std::filesystem::path& path, DidMap& m)
 
             did_it->second->value_str = v.second.get_child("Value").get_value<std::string>();
 
-            std::string nrc_str = v.second.get_child("NRC").get_value<std::string>();
-            try
+            const std::string nrc_str = v.second.get_child("NRC").get_value<std::string>();
+            const std::optional<uint16_t> parsed_nrc = utils::TryParse<uint16_t>(
+                nrc_str, utils::ParseMode::Whole, 16);
+            if(!parsed_nrc)
             {
-                did_it->second->nrc = static_cast<uint16_t>(std::stoi(nrc_str, nullptr, 16));
-            }
-            catch(const std::exception& e)
-            {
-                LOG(LogLevel::Error, "Invalid NRC format, stoi exception: {} (FrameID: {})", e.what(), nrc_str);
+                LOG(LogLevel::Error, "Invalid NRC format, expected hexadecimal 0-FFFF (NRC: {})", nrc_str);
                 continue;
             }
+            did_it->second->nrc = *parsed_nrc;
 
             std::string last_update_str = v.second.get_child("Timestamp").get_value<std::string>();
             if(!last_update_str.empty())

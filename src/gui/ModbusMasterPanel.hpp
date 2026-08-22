@@ -2,6 +2,7 @@
 
 #include "IModbusEntry.hpp"
 #include "PendingModbusRowUpdates.hpp"
+#include "BitFieldEditorDialog.hpp"
 #include "ModbusDialogs.hpp"
 #include "ModbusGraphView.hpp"
 #include "ModbusRegisterEditor.hpp"
@@ -43,7 +44,7 @@ using ModbusBitfieldInfo = std::vector<std::tuple<std::string, std::string, Modb
 class ModbusItemPanel
 {
 public:
-	ModbusItemPanel(wxWindow* parent, const wxString& header_name,
+	ModbusItemPanel(wxWindow* parent, ModbusEntryHandler& handler, const wxString& header_name,
 		ModbusEntryHandler::Table table, bool is_read_only);
 
 	void AddItem(size_t item_index, const ModbusItem& item);
@@ -74,6 +75,8 @@ public:
 	std::map<uint16_t, size_t> grid_to_entry;
 	std::string search_pattern;
 private:
+	/* Handed in rather than fetched from wxGetApp() on every use. */
+	ModbusEntryHandler& m_handler;
 	ModbusEntryHandler::Table m_table;
 	bool m_isReadOnly;
 	PendingModbusRowUpdates m_pendingChanges;
@@ -87,7 +90,7 @@ private:
 class ModbusDataPanel : public wxPanel
 {
 public:
-	ModbusDataPanel(wxWindow* parent);
+	ModbusDataPanel(wxWindow* parent, ModbusEntryHandler& handler);
 	void On10MsTimer();
 	bool ChangeDevice(const std::string& device);
 	void RefreshDevicePanels();
@@ -97,7 +100,7 @@ public:
 	ModbusDataEditDialog* m_StyleEditDialog = nullptr;
 	ModbusConditionalColorsDialog* m_ConditionalColorsDialog = nullptr;
 	ModbusScalingDialog* m_ScalingDialog = nullptr;
-	ModbusBitEditorDialog* m_BitfieldEditor = nullptr;
+	gui::BitFieldEditorDialog* m_BitfieldEditor = nullptr;
 
 	ModbusItemPanel* m_coil = nullptr;
 	ModbusItemPanel* m_input = nullptr;
@@ -107,6 +110,21 @@ public:
 private:
 	void OnCellValueChanged(wxGridEvent& ev);
 	void OnCellRightClick(wxGridEvent& ev);
+
+	/* The constructor was 249 lines. Each of these is one row of the layout it
+	   already had, so the constructor now reads as the layout. */
+	void CreateDialogs();
+	void BuildTablePanels(wxSizer& parent);
+	void BuildConnectionToolbar(wxSizer& parent);
+	void BuildPollingToolbar(wxSizer& parent);
+	void BuildActionToolbar(wxSizer& parent);
+	void BuildStatusBar(wxSizer& parent);
+
+	/* OnCellValueChanged was four near-identical per-grid blocks; these are the
+	   two halves that actually differed. */
+	[[nodiscard]] ModbusItemPanel* PanelForGrid(const wxObject* grid) const;
+	void ApplyCoilEdit(ModbusItemPanel& panel, int row, size_t index, const wxString& text);
+	void ApplyHoldingEdit(ModbusItemPanel& panel, int row, size_t index, const wxString& text);
 
 	/* One named action per context-menu entry. These were the bodies of a
 	   203-line switch inside OnCellRightClick. */
@@ -150,13 +168,18 @@ private:
 	ModbusGraphFrame* m_GraphFrame = nullptr;
 
 
+	/* The handler is handed in rather than fetched from wxGetApp() on every
+	   use. docs/code-style.md: "A class gets its collaborators through its
+	   constructor. It does not fetch them." */
+	ModbusEntryHandler& m_handler;
+
 	wxDECLARE_EVENT_TABLE();
 };
 
 class ModbusLogPanel : public wxPanel, public IModbusValueObserver, public IModbusLogView
 {
 public:
-	ModbusLogPanel(wxWindow* parent);
+	ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler);
 	~ModbusLogPanel() override;
 
 	void AppendLog(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint8_t fcode, uint8_t error, const std::vector<uint8_t>& data) override;
@@ -187,13 +210,18 @@ private:
 	std::size_t inserted_until = 0;
 	std::array<PendingModbusRowUpdates, 4> m_pendingValueChanges;
 
+	/* The handler is handed in rather than fetched from wxGetApp() on every
+	   use. docs/code-style.md: "A class gets its collaborators through its
+	   constructor. It does not fetch them." */
+	ModbusEntryHandler& m_handler;
+
 	wxDECLARE_EVENT_TABLE();
 };
 
 class ModbusSpecialRegisterPanel : public wxPanel
 {
 public:
-	ModbusSpecialRegisterPanel(wxWindow* parent);
+	ModbusSpecialRegisterPanel(wxWindow* parent, ModbusEntryHandler& handler);
 	~ModbusSpecialRegisterPanel() = default;
 
 	void On10MsTimer();
@@ -220,13 +248,18 @@ private:
 	bool is_something_inserted = false;
 	std::size_t inserted_until = 0;
 
+	/* The handler is handed in rather than fetched from wxGetApp() on every
+	   use. docs/code-style.md: "A class gets its collaborators through its
+	   constructor. It does not fetch them." */
+	ModbusEntryHandler& m_handler;
+
 	wxDECLARE_EVENT_TABLE();
 };
 
 class ModbusMasterPanel : public wxPanel
 {
 public:
-	ModbusMasterPanel(wxWindow* parent);
+	ModbusMasterPanel(wxWindow* parent, ModbusEntryHandler& handler);
 	~ModbusMasterPanel();
 
 	void UpdateSubpanels();
@@ -242,6 +275,11 @@ private:
 	void Changeing(wxAuiNotebookEvent& event);
 
 	wxAuiManager m_mgr;
+
+	/* The handler is handed in rather than fetched from wxGetApp() on every
+	   use. docs/code-style.md: "A class gets its collaborators through its
+	   constructor. It does not fetch them." */
+	ModbusEntryHandler& m_handler;
 
 	wxDECLARE_EVENT_TABLE();
 };

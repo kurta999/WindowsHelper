@@ -97,8 +97,43 @@ is a reduction somebody can silently undo.
 Do not schedule a bulk conversion. Converting every call site at once is a
 rewrite with no test net under it. Convert a class when you are already changing
 it for another reason, and lower the budget in the same commit.
-`MainPanel` and `MainFrame` hold the largest clusters and gate testability for
-the rest of the GUI, so they are the ones worth taking first.
+
+The panel clusters have been taken: `ModbusDataPanel`, `ModbusLogPanel`,
+`ModbusSpecialRegisterPanel`, `ModbusMasterPanel`, `CanPanel` and its three
+subpanels, `DidPanel`, `AlarmPanel` and `TimeTrackerPanel` all receive their
+handler through the constructor, which took `wxGetApp()` from 125 call sites to
+28. Most of what is left is `MyFrame` passing those services into `CreatePage`,
+which is the composition seam doing its job, plus `GetTopWindow`, `CallAfter`,
+and `TrayIcon` and `CanUdsRawDialog`, which are the next ones worth taking.
+
+Injecting a panel's collaborator usually means injecting its helper classes too:
+`ModbusItemPanel` and `TimeTrackerGrid` both reached for the service their owning
+panel now holds. Prefer passing the narrow thing - `TimeTrackerGrid::AddRow`
+takes an hourly rate, not a `TimeTracker`.
+
+## Parsing numbers
+
+Do not call `std::stoi`, `std::stof`, `std::stoull` or their siblings. They throw
+on input they cannot parse, and roughly half of this project's numeric parsing
+starts at a wxWidgets grid cell or dialog field the user can type anything into,
+inside an event handler with no catch above it.
+
+`utils::TryParse<T>` in [`utils/NumberParsing.hpp`](../src/utils/NumberParsing.hpp)
+returns `std::optional<T>`. It parses at `T`'s width, range-checks the result,
+and rejects trailing input, so `"12G"` is not silently `0x12`. Use
+`utils::ParseOr<T>(text, fallback)` where the whole error handling is "keep what
+was there before".
+
+`utils::stoi<T>` still exists and still throws. It is for settings values only:
+`boost::property_tree::ini_parser` does not strip an inline comment, so
+`Enable = 0 # Toggle TCP server` arrives as the whole string, and a settings read
+has to take the leading number. `Settings::LoadSettings` catches per binding and
+reports which key failed, which is the right shape for a malformed settings file
+and the wrong one for a grid cell.
+
+That header deliberately includes nothing but the standard library. The
+dependency-free core build compiles no source that reaches Boost, so anything a
+core test needs to exercise has to stay clear of it.
 
 ## Comments
 

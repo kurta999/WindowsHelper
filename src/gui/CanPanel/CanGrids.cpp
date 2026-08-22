@@ -3,17 +3,7 @@
 #include "../GridBuilder.hpp"
 #include "../MenuCommand.hpp"
 
-namespace
-{
-// !\brief The CAN frame ID held by a grid row, or nothing when that cell does
-// not contain a hexadecimal number.
-//
-// This was `std::stoi(grid->GetCellValue(row, Sender_Id).ToStdString(), nullptr, 16)`
-// written out at thirteen call sites. The ID column is user-editable and
-// std::stoi throws on input it cannot parse, so each of those thirteen could
-// take a std::invalid_argument straight out of a wxWidgets event handler. It
-// also stopped at the first bad character, so "12G" silently became 0x12 and
-// the operation ran against the wrong frame.
+// Declared in CanSenderPanel.hpp, next to the grids whose ID column it reads.
 [[nodiscard]] std::optional<uint32_t> FrameIdAt(wxGrid* grid, int row)
 {
     if(grid == nullptr || row < 0 || row >= grid->GetNumberRows())
@@ -25,17 +15,8 @@ namespace
     std::string_view digits{ text };
     if(digits.starts_with("0x") || digits.starts_with("0X"))
         digits.remove_prefix(2);
-    if(digits.empty())
-        return std::nullopt;
 
-    uint32_t frame_id = 0;
-    const char* const end = digits.data() + digits.size();
-    const auto result = std::from_chars(digits.data(), end, frame_id, 16);
-    if(result.ec != std::errc{} || result.ptr != end)
-        return std::nullopt;
-
-    return frame_id;
-}
+    return utils::TryParse<uint32_t>(digits, utils::ParseMode::Whole, 16);
 }
 
 CanGrid::CanGrid(wxWindow* parent)

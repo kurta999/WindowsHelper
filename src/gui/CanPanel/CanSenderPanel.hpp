@@ -1,16 +1,20 @@
 #pragma once
 
+#include "../BitFieldEditorDialog.hpp"
+#include "../TextStylePanel.hpp"
+
 #include <wx/wx.h>
 #include <wx/grid.h>
 #include <wx/clrpicker.h>
 #include <wx/fontpicker.h>
 
 #include <map>
+#include <optional>
 
+class CanEntryHandler;
 class CanTxEntry;
 class CanRxData;
 class CanByteEditorDialog;
-class BitEditorDialog;
 class CanLogForFrameDialog;
 class CanUdsRawDialog;
 class CanSenderEditDialog;
@@ -29,6 +33,21 @@ enum CanSenderGridCol : int
     Sender_Comment,
     Sender_Max
 };
+
+// !\brief The CAN frame ID held by a grid row, or nothing when that cell does
+// not contain a hexadecimal number.
+//
+// This replaced `std::stoi(grid->GetCellValue(row, Sender_Id).ToStdString(),
+// nullptr, 16)` at thirteen call sites. The ID column is user-editable and
+// std::stoi throws on input it cannot parse, so each of those could take a
+// std::invalid_argument straight out of a wxWidgets event handler. It also
+// stopped at the first bad character, so "12G" silently became 0x12 and the
+// operation ran against the wrong frame.
+//
+// It is declared here rather than in two anonymous namespaces: splitting the
+// grid classes out into CanGrids.cpp copied the definition along with them,
+// leaving one live copy and one dead one to drift apart.
+[[nodiscard]] std::optional<uint32_t> FrameIdAt(wxGrid* grid, int row);
 
 class CanGrid
 {
@@ -81,7 +100,7 @@ public:
 class CanSenderPanel : public wxPanel
 {
 public:
-    CanSenderPanel(wxWindow* parent);
+    CanSenderPanel(wxWindow* parent, CanEntryHandler& handler);
     void UpdatePanel();
 
     void On10MsTimer();
@@ -142,7 +161,7 @@ private:
     std::string m_LastDataInput;
     std::string m_LastIsoTpwResponseIDInput;
 
-    BitEditorDialog* m_BitfieldEditor = nullptr;
+    gui::BitFieldEditorDialog* m_BitfieldEditor = nullptr;
     CanLogForFrameDialog* m_LogForFrame = nullptr;
     CanUdsRawDialog* m_UdsRawDialog = nullptr;
     CanSenderEditDialog* m_StyleEditDialog = nullptr;
@@ -154,39 +173,36 @@ private:
     std::string search_pattern_tx;
     std::string search_pattern_rx;
 
+
+    /* Handed in rather than fetched from wxGetApp() on every use.
+       docs/code-style.md: "A class gets its collaborators through its
+       constructor. It does not fetch them." */
+    CanEntryHandler& m_handler;
+
     wxDECLARE_EVENT_TABLE();
 };
 
+// !\brief Restyles one TX frame's row.
+//
+// The five appearance controls are gui::TextStylePanel; this dialog is now the
+// frame around them. Its Modbus twin was identical apart from an extra spinner.
 class CanSenderEditDialog : public wxDialog
 {
 public:
     CanSenderEditDialog(wxWindow* parent);
 
-    void ShowDialog(std::optional<uint32_t> color, std::optional<uint32_t> bg_color, bool is_bold, const wxString& font_face, float scale);
+    void ShowDialog(const gui::TextStyleEdit& style);
 
-    std::optional<uint32_t> GetTextColor();
-    std::optional<uint32_t> GetBgColor();
+    [[nodiscard]] gui::TextStyleEdit GetStyle() const { return m_style->GetValue(); }
 
-    bool IsBold() { return m_isBold->GetValue(); }
-    wxString GetFontFace() { return m_fontFace->GetSelectedFont().GetFaceName(); }
-    float GetScale() { return static_cast<float>(m_scale->GetValue()); }
+    bool IsApplyClicked() const { return m_IsApplyClicked; }
 
-    bool IsApplyClicked() { return m_IsApplyClicked; }
 protected:
     void OnApply(wxCommandEvent& event);
-    //void OnTimer(wxTimerEvent& event);
-private:
-    wxCheckBox* m_useCustomColor = nullptr;
-    wxColourPickerCtrl* m_color = nullptr;
-    wxCheckBox* m_useCustomBackgroundColor = nullptr;
-    wxColourPickerCtrl* m_backgroundColor = nullptr;
-    wxCheckBox* m_isBold = nullptr;
-    wxFontPickerCtrl* m_fontFace = nullptr;
-    wxSpinCtrlDouble* m_scale = nullptr;
 
-    wxStaticText* m_labelResult = nullptr;
+private:
+    gui::TextStylePanel* m_style = nullptr;
     bool m_IsApplyClicked = false;
-    wxTimer* m_timer = nullptr;
 
     wxDECLARE_EVENT_TABLE();
     wxDECLARE_NO_COPY_CLASS(CanSenderEditDialog);

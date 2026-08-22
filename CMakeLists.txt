@@ -311,6 +311,7 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
     add_library(windowshelper_modbus STATIC
         src/ModbusFrameLog.cpp
         src/ModbusHandler.cpp
+        src/ModbusValueIo.cpp
         src/ModbusMasterSerialPort.cpp
     )
     target_include_directories(windowshelper_modbus PUBLIC
@@ -372,6 +373,8 @@ if(BUILD_TESTING)
         tests/HotkeyRegistryTests.cpp
         tests/ModbusEvolutionTests.cpp
         tests/ModbusItemRenderTests.cpp
+        tests/ModbusValueIoTests.cpp
+        src/ModbusValueIo.cpp
         tests/ModbusClientTests.cpp
         tests/ObserverTests.cpp
         tests/PresentationModelTests.cpp
@@ -381,6 +384,7 @@ if(BUILD_TESTING)
         tests/IsoTpTests.cpp
         tests/MacroKeyFrameTests.cpp
         tests/MeasurementTests.cpp
+        tests/NumberParsingTests.cpp
         tests/SensorDataParserTests.cpp
         tests/SettingsIniDocumentTests.cpp
         tests/SettingsSchemaTests.cpp
@@ -413,6 +417,12 @@ if(BUILD_TESTING)
     if(Python3_Interpreter_FOUND)
         add_test(NAME WindowsHelper.HeadlessBoundary
             COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_headless_boundary.py")
+
+        # ADR-0004 requires source changes in both build systems, but only CMake
+        # was ever checked, so nine sources reached MSBuild-breaking drift
+        # unnoticed. CI builds CMake; this is what watches the other half.
+        add_test(NAME WindowsHelper.ProjectSync
+            COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_project_sync.py")
     endif()
 
     if(WINDOWSHELPER_BUILD_EXTERNAL_TESTS)
@@ -552,7 +562,7 @@ set(WINDOWSHELPER_SOURCES
 
 set(WINDOWSHELPER_GUI_SOURCES
     src/gui/AlarmPanel.cpp
-    src/gui/CanPanel/BitEditorDialog.cpp
+    src/gui/BitFieldEditorDialog.cpp
     src/gui/CanPanel/CanLogPanel.cpp
     src/gui/CanPanel/CanPanel.cpp
     src/gui/CanPanel/CanScriptPanel.cpp
@@ -578,6 +588,7 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/ModbusMasterPanel.cpp
     src/gui/SettingsDialog.cpp
     src/gui/TimeTrackerPanel.cpp
+    src/gui/TextStylePanel.cpp
     src/gui/TrayIcon.cpp
     src/gui/WxClipboard.cpp
 )
@@ -807,6 +818,7 @@ if(BUILD_TESTING)
         src/DidHandler.cpp
         src/ModbusFrameLog.cpp
         src/ModbusHandler.cpp
+        src/ModbusValueIo.cpp
         src/ModbusMasterSerialPort.cpp
         src/SerialPortBase.cpp
         src/Sensors.cpp
@@ -817,6 +829,11 @@ if(BUILD_TESTING)
         src/SettingsSchema.cpp
         src/Utils.cpp
         src/utils/AsyncSerial.cpp
+        # Added when the XML prologue and the optional TextStyle read/write were
+        # factored out of the six loaders; the loaders above call them, so
+        # leaving them out only showed up as a link error.
+        src/utils/TextStyleXml.cpp
+        src/utils/XmlDocument.cpp
     )
     windowshelper_configure_app_test(WindowsHelperE2ETests)
 
@@ -857,6 +874,10 @@ if(BUILD_TESTING)
         src/Settings.cpp
         src/SettingsSchema.cpp
         src/Utils.cpp
+        # As in the end-to-end target: the XML loaders above call these, and
+        # they were never added when the shared prologue was factored out.
+        src/utils/TextStyleXml.cpp
+        src/utils/XmlDocument.cpp
     )
     windowshelper_configure_app_test(WindowsHelperAppTests)
     add_test(NAME WindowsHelper.App COMMAND WindowsHelperAppTests --gtest_shuffle)

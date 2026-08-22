@@ -50,7 +50,7 @@ LogPanel::LogPanel(wxFrame* parent)
 	m_ApplyFilter->SetToolTip("Filter log messages from logfile");
 	v_sizer->Add(m_ApplyFilter, 0, wxALL, 5);
 
-	m_ApplyFilter->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_ApplyFilter->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			ExecuteSearchInLogfile();
 		});
@@ -80,7 +80,7 @@ LogPanel::LogPanel(wxFrame* parent)
 	v_sizer_2->Add(m_DefaultLogLevel);
 
 	m_ApplyButton = new wxButton(this, wxID_ANY, wxT("Apply"), wxDefaultPosition, wxDefaultSize, 0);
-	m_ApplyButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_ApplyButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			int log_level = m_DefaultLogLevel->GetSelection();
 			Logger::Get()->SetDefaultLogLevel(static_cast<LogLevel>(log_level));
@@ -89,7 +89,7 @@ LogPanel::LogPanel(wxFrame* parent)
 	v_sizer_2->AddSpacer(15);
 
 	m_FilterList = new wxButton(this, wxID_ANY, wxT("Filters"), wxDefaultPosition, wxDefaultSize, 0);
-	m_FilterList->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_FilterList->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			std::string filters = Logger::Get()->GetLogFilters();
 			boost::algorithm::replace_all(filters, "|", "\n");
@@ -107,7 +107,7 @@ LogPanel::LogPanel(wxFrame* parent)
 
 	bSizer1->Add(v_sizer_2, 0, wxALL, 5);
 
-	m_AutoScrollBtn->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_AutoScrollBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			m_AutoScroll ^= 1;
 			if(m_AutoScroll)
@@ -131,7 +131,7 @@ LogPanel::LogPanel(wxFrame* parent)
 	m_ClearButton->SetToolTip("Clear log box");
 	bSizer1->Add(m_ClearButton, 0, wxALL, 5);
 
-	m_ClearButton->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event)
+	m_ClearButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			m_Log->Clear();
 		});

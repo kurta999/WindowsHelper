@@ -16,11 +16,13 @@
 #include "CanLogPanel.hpp"
 #include "CanScriptPanel.hpp"
 
+class CanEntryHandler;
+
 
 class CanTxEntry;
 class CanRxData;
 class CanByteEditorDialog;
-class BitEditorDialog;
+
 class CanLogForFrameDialog;
 class CanUdsRawDialog;
 class CanMap;
@@ -29,7 +31,7 @@ class IResultPanel;
 class CanPanel : public wxPanel
 {
 public:
-	CanPanel(wxWindow* parent);
+	CanPanel(wxWindow* parent, CanEntryHandler& handler);
     ~CanPanel();
 
     void On10MsTimer();
@@ -52,6 +54,12 @@ private:
 
     // !\brief AUI manager for subwindows
     wxAuiManager m_mgr;
+
+
+    /* Handed in rather than fetched from wxGetApp() on every use.
+       docs/code-style.md: "A class gets its collaborators through its
+       constructor. It does not fetch them." */
+    CanEntryHandler& m_handler;
 
 	wxDECLARE_EVENT_TABLE();
 };

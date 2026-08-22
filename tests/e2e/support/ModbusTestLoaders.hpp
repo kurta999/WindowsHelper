@@ -78,40 +78,42 @@ public:
     mutable std::filesystem::path last_saved_path;
     mutable std::size_t last_saved_holding_count = 0;
 
-    bool Load(const std::filesystem::path&, std::uint8_t& slave_id, ModbusItemType& coils,
-        ModbusItemType& input_status, ModbusItemType& holding, ModbusItemType& input,
-        NumModbusEntries& num_entries, std::uint32_t) override
+    // A seeded device always states its slave address, so the fallback the
+    // interface offers for a file that does not name one is unused here.
+    [[nodiscard]] std::optional<ModbusDeviceLayout> Load(const std::filesystem::path&, std::uint32_t,
+        std::uint8_t) override
     {
         ++load_count;
         if(fail_next_load)
         {
             fail_next_load = false;
-            return false;
+            return std::nullopt;
         }
 
         const auto device = devices.find(m_selected);
         if(device == devices.end())
-            return false;
+            return std::nullopt;
 
-        slave_id = device->second.slave_id;
-        Build(device->second.coils, coils);
-        Build(device->second.input_status, input_status);
-        Build(device->second.holding, holding);
-        Build(device->second.input, input);
-        num_entries = device->second.entries;
-        if(num_entries.coils == 0xFFFF) num_entries.coils = coils.size();
-        if(num_entries.inputStatus == 0xFFFF) num_entries.inputStatus = input_status.size();
-        if(num_entries.holdingRegisters == 0xFFFF) num_entries.holdingRegisters = holding.size();
-        if(num_entries.inputRegisters == 0xFFFF) num_entries.inputRegisters = input.size();
-        return true;
+        ModbusDeviceLayout layout;
+        layout.slaveId = device->second.slave_id;
+        Build(device->second.coils, layout.coils);
+        Build(device->second.input_status, layout.inputStatus);
+        Build(device->second.holding, layout.holding);
+        Build(device->second.input, layout.input);
+
+        layout.counts = device->second.entries;
+        if(layout.counts.coils == 0xFFFF) layout.counts.coils = layout.coils.size();
+        if(layout.counts.inputStatus == 0xFFFF) layout.counts.inputStatus = layout.inputStatus.size();
+        if(layout.counts.holdingRegisters == 0xFFFF) layout.counts.holdingRegisters = layout.holding.size();
+        if(layout.counts.inputRegisters == 0xFFFF) layout.counts.inputRegisters = layout.input.size();
+        return layout;
     }
 
-    bool Save(const std::filesystem::path& path, std::uint8_t&, ModbusItemType&, ModbusItemType&,
-        ModbusItemType& holding, ModbusItemType&, NumModbusEntries&) const override
+    bool Save(const std::filesystem::path& path, const ModbusDeviceLayout& layout) const override
     {
         ++save_count;
         last_saved_path = path;
-        last_saved_holding_count = holding.size();
+        last_saved_holding_count = layout.holding.size();
         return true;
     }
 

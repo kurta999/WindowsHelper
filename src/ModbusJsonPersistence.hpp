@@ -16,6 +16,7 @@
 #include <boost/property_tree/json_parser.hpp>
 #include <boost/property_tree/ptree.hpp>
 #include "ModbusTypeTraits.hpp"
+#include "Utils.hpp"
 
 namespace modbus_json
 {
@@ -186,7 +187,11 @@ inline uint32_t ColorStringToInt(const std::string& value)
         return named->second;
     size_t offset = value.starts_with('#') ? 1 :
         (value.starts_with("0x") || value.starts_with("0X") ? 2 : 0);
-    return static_cast<uint32_t>(std::stoul(value.substr(offset), nullptr, 16));
+
+    /* An unrecognised colour in a hand-edited layout used to throw
+       std::invalid_argument out of the JSON loader, losing the whole device.
+       Black is what an absent colour already means. */
+    return utils::ParseOr<uint32_t>(value.substr(offset), 0, utils::ParseMode::Whole, 16);
 }
 
 inline std::string ColorIntToString(uint32_t value)
@@ -416,5 +421,29 @@ inline bool SaveDeviceFile(const std::filesystem::path& path, uint8_t slave_id,
     counts.holdingOffset = 0;
     return SaveDeviceFile(path, slave_id, coils, input_status, holding, input, counts,
         device_name, backup_existing);
+}
+
+// !\brief The layout-shaped entry points, which is what IModbusEntryLoader
+// speaks. The out-parameter forms above stay for callers outside this
+// repository that already use them.
+[[nodiscard]] inline std::optional<ModbusDeviceLayout> LoadLayout(const std::filesystem::path& path,
+    uint32_t branch, uint8_t fallback_slave_id, const std::string& requested_device,
+    std::string* loaded_device = nullptr)
+{
+    ModbusDeviceLayout layout;
+    layout.slaveId = fallback_slave_id;
+    if(!LoadDeviceFile(path, layout.slaveId, layout.coils, layout.inputStatus, layout.holding,
+        layout.input, layout.counts, branch, requested_device, loaded_device))
+    {
+        return std::nullopt;
+    }
+    return layout;
+}
+
+inline bool SaveLayout(const std::filesystem::path& path, const ModbusDeviceLayout& layout,
+    const std::string& device_name, bool backup_existing)
+{
+    return SaveDeviceFile(path, layout.slaveId, layout.coils, layout.inputStatus, layout.holding,
+        layout.input, layout.counts, device_name, backup_existing);
 }
 }
