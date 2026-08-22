@@ -17,7 +17,7 @@ typedef struct
 
 constexpr size_t EVENTLOG_ENTRY_SIZE = sizeof(EventlogEntry_t);
 
-// !rief Wire the settings blocks, in the order they appear in settings.ini.
+// !\brief Wire the settings blocks, in the order they appear in settings.ini.
 //
 // This is the only place that knows which subsystems have settings. What each
 // one stores is the subsystem's own business, which is why Settings no longer
@@ -103,7 +103,7 @@ void TimeTrackerHotkey::OnHotkeyPressed()
     }
 }
 
-// !rief Give the services that report to the user their route to the window.
+// !\brief Give the services that report to the user their route to the window.
 //
 // Each of these used to downcast wxGetApp().GetTopWindow() at the moment it had
 // something to say, which is undefined behaviour whenever the top window is a

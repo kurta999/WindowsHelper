@@ -78,8 +78,7 @@ EscaperPanel::EscaperPanel(wxFrame* parent)
 			{
 				wxTheClipboard->SetData(new wxTextDataObject(str));
 				wxTheClipboard->Close();
-				MyFrame* frame = TryGetMainFrame();
-				frame->PostNotification(SimpleNotification{SimpleNotificationKind::StringEscaped});
+				PostAppNotification(SimpleNotification{SimpleNotificationKind::StringEscaped});
 			}
 		});
 	h_sizer->Add(m_OkButton);
@@ -94,8 +93,7 @@ EscaperPanel::EscaperPanel(wxFrame* parent)
 			{
 				wxTheClipboard->SetData(new wxTextDataObject(str));
 				wxTheClipboard->Close();
-				MyFrame* frame = TryGetMainFrame();
-				frame->PostNotification(SimpleNotification{SimpleNotificationKind::StringEscaped});
+				PostAppNotification(SimpleNotification{SimpleNotificationKind::StringEscaped});
 			}
 		});
 	h_sizer->Add(m_Base64EncodeButton);
@@ -110,8 +108,7 @@ EscaperPanel::EscaperPanel(wxFrame* parent)
 			{
 				wxTheClipboard->SetData(new wxTextDataObject(str));
 				wxTheClipboard->Close();
-				MyFrame* frame = TryGetMainFrame();
-				frame->PostNotification(SimpleNotification{SimpleNotificationKind::StringEscaped});
+				PostAppNotification(SimpleNotification{SimpleNotificationKind::StringEscaped});
 			}
 		});
 	h_sizer->Add(m_Base64DecodeButton);

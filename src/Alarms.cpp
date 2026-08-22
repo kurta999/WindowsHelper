@@ -1,5 +1,6 @@
 #include "pch_core.hpp"
 #include "Alarms.hpp"
+#include "utils/XmlDocument.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
 
@@ -82,11 +83,14 @@ std::chrono::seconds ParseAlarmDuration(const std::string& input)
 
 bool XmlAlarmEntryLoader::Load(const std::filesystem::path& path, std::vector<std::unique_ptr<AlarmEntry>>& e)
 {
+    auto document = utils::xml::Load(path);
+    if(!document)
+        return false;
+
     bool ret = true;
-    boost::property_tree::ptree pt;
+    boost::property_tree::ptree& pt = *document;
     try
     {
-        read_xml(path.generic_string(), pt);
         for (const boost::property_tree::ptree::value_type& v : pt.get_child("AlarmsXml")) /* loop over each Alarm */
         {
             std::string name = v.second.get_child("Name").get_value<std::string>();
@@ -135,17 +139,7 @@ bool XmlAlarmEntryLoader::Save(const std::filesystem::path& path, std::vector<st
         alarm_node.add("ShowDialog", i->show_dialog);
     }
 
-    try
-    {
-        boost::property_tree::write_xml(path.generic_string(), pt, std::locale(),
-            boost::property_tree::xml_writer_make_settings<boost::property_tree::ptree::key_type>('\t', 1));
-    }
-    catch (const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
-    }
-    return ret;
+    return utils::xml::Save(path, pt);
 }
 
 AlarmEntryHandler::AlarmEntryHandler(IAlarmEntryLoader& loader, IAlarmPrompt* prompt,

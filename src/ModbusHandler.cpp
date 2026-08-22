@@ -1,5 +1,7 @@
 #include "pch_core.hpp"
 #include "ModbusHandler.hpp"
+#include "utils/XmlDocument.hpp"
+#include "utils/TextStyleXml.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "ModbusJsonPersistence.hpp"
@@ -16,21 +18,24 @@ constexpr int MAX_INLINE_TIMEOUT_PACKETS = 15;
 bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slave_id, ModbusItemType& coils, ModbusItemType& input_status,
     ModbusItemType& holding, ModbusItemType& input, NumModbusEntries& num_entries, uint32_t branch)
 {
+    coils.clear();
+    input_status.clear();
+    holding.clear();
+    input.clear();
+    num_entries = {};
+    size_t register_offset_coils = 0;
+    size_t register_offset_input_status = 0;
+    size_t register_offset_holding = 0;
+    size_t register_offset_input = 0;
+
+    auto document = utils::xml::Load(path);
+    if(!document)
+        return false;
+
     bool ret = true;
-    boost::property_tree::ptree pt;
+    boost::property_tree::ptree& pt = *document;
     try
     {
-        coils.clear();
-        input_status.clear();
-        holding.clear();
-        input.clear();
-        num_entries = {};
-        size_t register_offset_coils = 0;
-        size_t register_offset_input_status = 0;
-        size_t register_offset_holding = 0;
-        size_t register_offset_input = 0;
-
-        read_xml(path.generic_string(), pt);
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("Modbus"))
         {
             if(v.first == "NumCoils")           { num_entries.coils           = v.second.get_value<size_t>(0); continue; }
@@ -106,30 +111,15 @@ bool XmlModbusEntryLoader::Load(const std::filesystem::path& path, uint8_t& slav
                     boost::algorithm::replace_all(description, "\\n", "\n");
                 }
 
-                boost::optional<std::string> color;
-                boost::optional<std::string> bg_color;
-                boost::optional<bool> is_bold;
-                boost::optional<float> is_scale;
-                boost::optional<std::string> is_font_face;
                 boost::optional<std::string> branch_str;
-                utils::xml::ReadChildIfexists<std::string>(m, "Color", color);
-                utils::xml::ReadChildIfexists<std::string>(m, "BackgroundColor", bg_color);
-                utils::xml::ReadChildIfexists<float>(m, "Scale", is_scale);
-                utils::xml::ReadChildIfexists<bool>(m, "Bold", is_bold);
-                utils::xml::ReadChildIfexists<std::string>(m, "FontFace", is_font_face);
                 utils::xml::ReadChildIfexists<std::string>(m, "Branch", branch_str);
 
-                std::optional<uint32_t> color_;
-                std::optional<uint32_t> bg_color_;
-                std::optional<bool> is_bold_;
-                std::optional<float> is_scale_;
-                std::optional<std::string> is_font_face_;
-
-                if(color)       color_       = utils::ColorStringToInt(*color);
-                if(bg_color)    bg_color_    = utils::ColorStringToInt(*bg_color);
-                if(is_bold && *is_bold) is_bold_ = true;
-                if(is_scale)    is_scale_    = *is_scale;
-                if(is_font_face) is_font_face_ = *is_font_face;
+                const utils::xml::OptionalTextStyle style = utils::xml::ReadOptionalTextStyle(m);
+                const std::optional<uint32_t>& color_ = style.color;
+                const std::optional<uint32_t>& bg_color_ = style.bg_color;
+                const std::optional<bool>& is_bold_ = style.is_bold;
+                const std::optional<float>& is_scale_ = style.scale;
+                const std::optional<std::string>& is_font_face_ = style.font_face;
 
                 ModbusMapping mapping;
                 for (const boost::property_tree::ptree::value_type& x : m.second)
@@ -323,25 +313,12 @@ bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slav
                 sub_node.add("Desc", desc_str);
             }
             sub_node.add("LastVal", m->m_Value.Integer());
-            if(m->m_color)   sub_node.add("Color", utils::ColorIntToString(*m->m_color));
-            if(m->m_bg_color) sub_node.add("BackgroundColor", utils::ColorIntToString(*m->m_bg_color));
-            if(m->m_is_bold) sub_node.add("Bold", "1");
-            if(m->m_scale != 1.0f) sub_node.add("Scale", std::format("{:.1f}", m->m_scale));
-            if(!m->m_font_face.empty()) sub_node.add("FontFace", m->m_font_face);
+            utils::xml::WriteOptionalTextStyle(sub_node, m->m_color, m->m_bg_color,
+                m->m_is_bold, m->m_scale, m->m_font_face);
         }
     }
 
-    try
-    {
-        boost::property_tree::write_xml(path.generic_string(), pt, std::locale(),
-            boost::property_tree::xml_writer_make_settings<boost::property_tree::ptree::key_type>('\t', 1));
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
-    }
-    return ret;
+    return utils::xml::Save(path, pt);
 }
 
 void ModbusEntryHandler::ClearValues()

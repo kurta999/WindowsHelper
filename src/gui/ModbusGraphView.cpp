@@ -6,7 +6,7 @@
 
 namespace
 {
-// !rief The palette a newly added series takes its colour from.
+// !\brief The palette a newly added series takes its colour from.
 wxColour GraphColor(size_t index)
 {
     static const std::array colors = { wxColour(30,117,219), wxColour(219,88,30), wxColour(28,143,75),

@@ -106,7 +106,7 @@ public:
     void SetMaxRecordedEntries(size_t max_entries) { m_Log.SetMaxEntries(max_entries); }
     size_t GetMaxRecordedEntries() const { return m_Log.GetMaxEntries(); }
 
-    // !rief The recording buffer. Rendering walks it incrementally, so it is
+    // !\brief The recording buffer. Rendering walks it incrementally, so it is
     // exposed rather than copied out on every refresh.
     [[nodiscard]] ModbusFrameLog& FrameLog() { return m_Log; }
     [[nodiscard]] const ModbusFrameLog& FrameLog() const { return m_Log; }

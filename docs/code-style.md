@@ -1,0 +1,80 @@
+# Code style
+
+Formatting is mechanical and lives in [`.clang-format`](../.clang-format).
+Naming is not mechanical, so it is written down here.
+
+## Formatting
+
+The `.clang-format` values were measured against the existing tree rather than
+picked from a preset, so running clang-format on a file you are already editing
+should produce a small diff, not a rewrite.
+
+```bash
+clang-format -i path/to/File.cpp
+```
+
+**The tree has deliberately not been reformatted wholesale.** A repo-wide pass
+touches every one of the 244 source files and roughly 37,000 lines, which makes
+review impossible and conflicts with anything in flight. When you do want to do
+it, do it as one commit on a quiet branch and record it so `git blame` skips it:
+
+```bash
+git ls-files '*.cpp' '*.hpp' | xargs clang-format -i
+```
+
+Then put that commit's full SHA in `.git-blame-ignore-revs`, one per line, and
+tell git to use it:
+
+```bash
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```
+
+Until then, the 29 tab-indented files stay as they are. Reformat a file when you
+are changing it substantially anyway, not as a standalone commit.
+
+## Naming
+
+Three member-naming conventions currently coexist: 334 distinct `m_PascalCase`
+members, 181 `m_snake_case`, and a tail of bare `snake_case`. Single classes mix
+all three — `ModbusEntryHandler` has `m_slaveId`, `m_Holding`, `auto_send` and
+`tx_frame_cnt` side by side. Methods vary too: `getBranchNameByID` sits next to
+`GetSelectedDevice`.
+
+New and touched code uses:
+
+| Kind | Convention | Example |
+| --- | --- | --- |
+| Type (class, struct, enum) | `PascalCase` | `ModbusEntryHandler` |
+| Interface / port | `I` + `PascalCase` | `ICanTransport` |
+| Free function, method | `PascalCase` | `ResolveAddress` |
+| Private/protected data member | `m_` + `camelCase` | `m_slaveId` |
+| Public data member | `camelCase`, no prefix | `frameId` |
+| Local variable, parameter | `snake_case` | `frame_id` |
+| Constant, `constexpr` | `k` + `PascalCase` | `kFrameIdMask` |
+| Enum constant | `PascalCase` | `SavedFileKind::Screenshot` |
+| Macro | `SCREAMING_SNAKE_CASE` | `MAX_ISOTP_FRAME_LEN` |
+| File | `PascalCase.cpp` / `.hpp` | `CanEntryHandler.cpp` |
+
+`m_` marks a member, so it belongs on members that are part of a class's own
+state and not on ones the outside world already addresses by name. A public data
+member is a design smell in its own right — see the encapsulation work in
+[`architecture.md`](architecture.md) — so treat needing the "public member" row
+as a hint that the member should be private with an accessor instead.
+
+### Renaming
+
+Do not bulk-rename. A rename commit that touches a file you are not otherwise
+changing costs review attention and blame history and buys nothing that day.
+Rename the members of a class when you are already restructuring that class,
+and rename the whole class's members together so it ends up internally
+consistent rather than half-converted.
+
+## Comments
+
+The prevailing style in this codebase is to explain *why*, especially where the
+current shape replaced a worse one — see the "Resolved design violations" table
+in [`architecture.md`](architecture.md). Keep that. A comment restating the code
+is noise; a comment saying which bug the code prevents stops someone reverting
+it by accident.
+
+`// !\brief` marks a doc comment. Plain `//` and `/* */` are ordinary comments.

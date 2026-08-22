@@ -1,0 +1,86 @@
+# Formatting for WindowsHelper.
+#
+# These values were measured against the existing tree rather than chosen from
+# a preset, so applying clang-format to a file should be close to a no-op:
+#
+#   spaces vs tabs      215 files : 29
+#   `if(` vs `if (`     1749 : 231
+#   `T* x` vs `T *x`     849 : 21
+#   un-indented         25 : 5
+#     namespace bodies
+#
+# The tree has not been reformatted wholesale; see docs/code-style.md.
+
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++20
+
+# --- Indentation -------------------------------------------------------------
+UseTab: Never
+IndentWidth: 4
+TabWidth: 4
+ContinuationIndentWidth: 4
+AccessModifierOffset: -4
+NamespaceIndentation: None
+IndentCaseLabels: true
+IndentPPDirectives: None
+
+# --- Braces ------------------------------------------------------------------
+# Allman, as the whole codebase already writes it.
+BreakBeforeBraces: Allman
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Empty
+
+# --- Spacing -----------------------------------------------------------------
+# `if(x)`, `while(x)`, `switch(x)` - no space before the parenthesis.
+SpaceBeforeParens: Custom
+SpaceBeforeParensOptions:
+  AfterControlStatements: false
+  AfterFunctionDeclarationName: false
+  AfterFunctionDefinitionName: false
+  AfterOverloadedOperator: false
+SpaceAfterCStyleCast: false
+SpacesBeforeTrailingComments: 2
+
+# --- Pointers and references -------------------------------------------------
+PointerAlignment: Left
+ReferenceAlignment: Left
+DerivePointerAlignment: false
+
+# --- Line breaking -----------------------------------------------------------
+# p95 of the current tree is 94 columns and p99 is 130. 120 leaves the vast
+# majority of lines untouched while still catching the genuinely unreadable
+# ones.
+ColumnLimit: 120
+ReflowComments: false
+BinPackArguments: true
+BinPackParameters: true
+BreakConstructorInitializers: BeforeColon
+PackConstructorInitializers: NextLine
+AlwaysBreakTemplateDeclarations: MultiLine
+
+# --- Includes ----------------------------------------------------------------
+# Include order is not enforced. Several headers here depend on being included
+# after a platform header (<windows.h> in particular), so letting clang-format
+# reorder them would break the build in ways that are tedious to find.
+SortIncludes: Never
+SortUsingDeclarations: false
+
+# --- Alignment ---------------------------------------------------------------
+# The codebase lines up columns of related assignments and trailing comments by
+# hand in the protocol tables; leaving these on preserves that.
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
+AlignTrailingComments: true
+AlignAfterOpenBracket: Align
+AlignEscapedNewlines: Left
+
+# --- Misc --------------------------------------------------------------------
+FixNamespaceComments: true
+KeepEmptyLinesAtTheStartOfBlocks: false
+MaxEmptyLinesToKeep: 2
+EmptyLineBeforeAccessModifier: LogicalBlock
+InsertNewlineAtEOF: true

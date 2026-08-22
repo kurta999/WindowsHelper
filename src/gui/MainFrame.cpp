@@ -235,8 +235,7 @@ void MyFrame::OnSaveCmdExecutor(wxCommandEvent& event)
 #ifdef _WIN32
 		GetCurrentDirectoryA(sizeof(work_dir) - 1, work_dir);
 #endif
-		MyFrame* frame = TryGetMainFrame();
-		frame->PostNotification(FileSavedNotification{SavedFileKind::Commands, dif,
+		PostAppNotification(FileSavedNotification{SavedFileKind::Commands, dif,
 			std::string(work_dir) + "\\Cmds.xml"});
 	}
 }
@@ -267,8 +266,7 @@ void MyFrame::OnSaveEverything(wxCommandEvent& event)
 	if(cmd_executor)
 		cmd_executor->Save();
 
-	MyFrame* frame = TryGetMainFrame();
-	frame->PostNotification(SimpleNotification{SimpleNotificationKind::EverythingSaved});
+	PostAppNotification(SimpleNotification{SimpleNotificationKind::EverythingSaved});
 }
 
 void MyFrame::OnEditSettings(wxCommandEvent& WXUNUSED(event))
@@ -628,6 +626,12 @@ void MyFrame::HandleNotification(const SimpleNotification& notification)
 			title = message = "RX List Load failed"; icon = wxICON_ERROR; break;
 		case SimpleNotificationKind::FrameMappingLoadError:
 			title = message = "Frame Mapping Load failed"; icon = wxICON_ERROR; break;
+		case SimpleNotificationKind::TxListSaveError:
+			title = message = "TX List Save failed"; icon = wxICON_ERROR; break;
+		case SimpleNotificationKind::RxListSaveError:
+			title = message = "RX List Save failed"; icon = wxICON_ERROR; break;
+		case SimpleNotificationKind::FrameMappingSaveError:
+			title = message = "Frame Mapping Save failed"; icon = wxICON_ERROR; break;
 		case SimpleNotificationKind::DidUpdated:
 			title = "DID updated"; message = "DID value has been updated!"; break;
 		case SimpleNotificationKind::SelectedLogsCopied:

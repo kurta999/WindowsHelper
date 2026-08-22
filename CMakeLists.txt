@@ -149,9 +149,22 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
     )
     windowshelper_configure_own_target(windowshelper_platform)
 
-    # Headless application services. These used to live in the WindowsHelper
-    # executable, which made the "composition root holds wiring, not business
-    # logic" rule unenforceable: everything reached wxWidgets through pch.hpp.
+    add_library(WindowsHelper::Protocols ALIAS windowshelper_protocols)
+    add_library(WindowsHelper::Automation ALIAS windowshelper_automation)
+    add_library(WindowsHelper::Platform ALIAS windowshelper_platform)
+endif()
+
+# Headless application services. These used to live in the WindowsHelper
+# executable, which made the "composition root holds wiring, not business
+# logic" rule unenforceable: everything reached wxWidgets through pch.hpp.
+#
+# This target needs Boost headers and SQLite, and those are only located in the
+# configurations that ask for them. It used to share the block above, so the
+# dependency-free core configuration - the one CI builds - defined a target that
+# linked Boost::headers without any find_package(Boost) ever having run, and
+# failed at generate time. The guard is the same one windowshelper_persistence
+# uses, for the same reason.
+if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS))
     add_library(windowshelper_services STATIC
         src/Alarms.cpp
         src/AntiLock.cpp
@@ -194,6 +207,8 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
         src/TcpMessageExecutor.cpp
         src/TerminalHotkey.cpp
         src/Utils.cpp
+        src/utils/TextStyleXml.cpp
+        src/utils/XmlDocument.cpp
         src/WorkingDays.cpp
         src/WorkingDaysCalendar.cpp
         src/utils/AsyncSerial.cpp
@@ -220,10 +235,6 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
     # reason the GUI ones do, so they carry the same narrow suppression set.
     windowshelper_allow_legacy_gui_warnings(windowshelper_services)
     add_library(WindowsHelper::Services ALIAS windowshelper_services)
-
-    add_library(WindowsHelper::Protocols ALIAS windowshelper_protocols)
-    add_library(WindowsHelper::Automation ALIAS windowshelper_automation)
-    add_library(WindowsHelper::Platform ALIAS windowshelper_platform)
 endif()
 
 if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS))
@@ -245,6 +256,7 @@ if(BUILD_TESTING)
     add_executable(WindowsHelperCoreTests
         tests/BitfieldTests.cpp
         tests/CanCodecTests.cpp
+        tests/CanModelsTests.cpp
         tests/CommandTextResolverTests.cpp
         tests/CryptoPriceParserTests.cpp
         tests/DirectoryBackupTests.cpp
@@ -383,7 +395,14 @@ else()
     set(WINDOWSHELPER_WX_LIBRARIES ${wxWidgets_LIBRARIES})
 endif()
 
-find_package(fmt CONFIG REQUIRED)
+# fmt is only reached from non-Windows code: Logger.hpp guards its includes
+# with #ifndef _WIN32, and the three fmt::format calls in CustomMacro.cpp are in
+# the POSIX half of an #ifdef _WIN32/#else. Requiring it on Windows made the
+# Windows build fail on a package it never links a symbol from.
+if(NOT WIN32)
+    find_package(fmt CONFIG REQUIRED)
+    set(WINDOWSHELPER_FMT_LIBRARY fmt::fmt)
+endif()
 find_package(Threads REQUIRED)
 
 # vcpkg (Windows) ships a lodepng CONFIG package; Linux distro packages
@@ -397,7 +416,7 @@ if(NOT TARGET lodepng)
 endif()
 
 if(TARGET windowshelper_services)
-    target_link_libraries(windowshelper_services PUBLIC fmt::fmt lodepng Threads::Threads)
+    target_link_libraries(windowshelper_services PUBLIC ${WINDOWSHELPER_FMT_LIBRARY} lodepng Threads::Threads)
 endif()
 
 if(WINDOWSHELPER_USE_HIDAPI)
@@ -437,6 +456,7 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/FilePanel.cpp
     src/gui/LogPanel.cpp
     src/gui/MainFrame.cpp
+    src/gui/GridBuilder.cpp
     src/gui/MainFrameAccess.cpp
     src/gui/MainPanel.cpp
     src/gui/ModbusDialogs.cpp
@@ -533,7 +553,7 @@ set(WINDOWSHELPER_APP_LIBRARIES
     ${WINDOWSHELPER_WX_LIBRARIES}
     Boost::system
     Boost::program_options
-    fmt::fmt
+    ${WINDOWSHELPER_FMT_LIBRARY}
     Threads::Threads
     ${WINDOWSHELPER_SQLITE_TARGET}
     lodepng

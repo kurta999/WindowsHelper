@@ -1,15 +1,20 @@
 #include "pch_core.hpp"
 #include "CanXmlLoaders.hpp"
+#include "utils/XmlDocument.hpp"
+#include "utils/TextStyleXml.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
 
 bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std::unique_ptr<CanTxEntry>>& e)
 {
+    auto document = utils::xml::Load(path);
+    if(!document)
+        return false;
+
     bool ret = true;
-    boost::property_tree::ptree pt;
+    boost::property_tree::ptree& pt = *document;
     try
     {
-        read_xml(path.generic_string(), pt);
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("CanUsbXml"))
         {
             std::string frame_id_str = v.second.get_child("ID").get_value<std::string>();
@@ -42,20 +47,7 @@ bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std:
                 continue;
             }
 
-            boost::optional<std::string> color, bg_color, is_font_face;
-            boost::optional<bool>  is_bold;
-            boost::optional<float> is_scale;
-            utils::xml::ReadChildIfexists<std::string>(v, "Color",           color);
-            utils::xml::ReadChildIfexists<std::string>(v, "BackgroundColor", bg_color);
-            utils::xml::ReadChildIfexists<bool>       (v, "Bold",            is_bold);
-            utils::xml::ReadChildIfexists<float>      (v, "Scale",           is_scale);
-            utils::xml::ReadChildIfexists<std::string>(v, "FontFace",        is_font_face);
-
-            std::optional<uint32_t> color_    = color    ? std::optional{utils::ColorStringToInt(*color)}    : std::nullopt;
-            std::optional<uint32_t> bg_color_ = bg_color ? std::optional{utils::ColorStringToInt(*bg_color)} : std::nullopt;
-            std::optional<bool>     is_bold_  = (is_bold && *is_bold) ? std::optional{true} : std::nullopt;
-            std::optional<float>    is_scale_ = is_scale   ? std::optional{*is_scale}   : std::nullopt;
-            std::optional<std::string> font_  = is_font_face ? std::optional{*is_font_face} : std::nullopt;
+            const utils::xml::OptionalTextStyle style = utils::xml::ReadOptionalTextStyle(v);
 
             size_t data_len = hex_str.length() / 2;
             e.push_back(std::make_unique<CanTxEntry>(frame_id, reinterpret_cast<uint8_t*>(bytes), static_cast<uint8_t>(data_len),
@@ -63,7 +55,7 @@ bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std:
                 v.second.get_child("LogLevel").get_value<uint8_t>(),
                 v.second.get_child("Favourite").get_value<uint8_t>(),
                 v.second.get_child("Comment").get_value<std::string>(),
-                color_, bg_color_, is_bold_, is_scale_, font_));
+                style.color, style.bg_color, style.is_bold, style.scale, style.font_face));
         }
     }
     catch(const boost::property_tree::xml_parser_error& e)
@@ -97,33 +89,23 @@ bool XmlCanEntryLoader::Save(const std::filesystem::path& path, std::vector<std:
         frame_node.add("Favourite", i->favourite_level);
         frame_node.add("Comment",   i->comment);
 
-        if(i->m_color)             frame_node.add("Color",           utils::ColorIntToString(*i->m_color));
-        if(i->m_bg_color)          frame_node.add("BackgroundColor", utils::ColorIntToString(*i->m_bg_color));
-        if(i->m_is_bold)           frame_node.add("Bold", "1");
-        if(i->m_scale != 1.0f)    frame_node.add("Scale",    std::format("{:.1f}", i->m_scale));
-        if(!i->m_font_face.empty()) frame_node.add("FontFace", i->m_font_face);
+        utils::xml::WriteOptionalTextStyle(frame_node, i->m_color, i->m_bg_color,
+            i->m_is_bold, i->m_scale, i->m_font_face);
     }
 
-    try
-    {
-        boost::property_tree::write_xml(path.generic_string(), pt, std::locale(),
-            boost::property_tree::xml_writer_make_settings<boost::property_tree::ptree::key_type>('\t', 1));
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
-    }
-    return ret;
+    return utils::xml::Save(path, pt);
 }
 
 bool XmlCanRxEntryLoader::Load(const std::filesystem::path& path, std::unordered_map<uint32_t, std::string>& e, std::unordered_map<uint32_t, uint8_t>& loglevels)
 {
+    auto document = utils::xml::Load(path);
+    if(!document)
+        return false;
+
     bool ret = true;
-    boost::property_tree::ptree pt;
+    boost::property_tree::ptree& pt = *document;
     try
     {
-        read_xml(path.generic_string(), pt);
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("CanUsbRxXml"))
         {
             std::string frame_id_str = v.second.get_child("ID").get_value<std::string>();
@@ -174,26 +156,19 @@ bool XmlCanRxEntryLoader::Save(const std::filesystem::path& path, std::unordered
         frame_node.add("LogLevel", loglevels[id]);
     }
 
-    try
-    {
-        boost::property_tree::write_xml(path.generic_string(), pt, std::locale(),
-            boost::property_tree::xml_writer_make_settings<boost::property_tree::ptree::key_type>('\t', 1));
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
-    }
-    return ret;
+    return utils::xml::Save(path, pt);
 }
 
 bool XmlCanMappingLoader::Load(const std::filesystem::path& path, CanMapping& mapping, CanFrameMetadataMap& metadata)
 {
+    auto document = utils::xml::Load(path);
+    if(!document)
+        return false;
+
     bool ret = true;
-    boost::property_tree::ptree pt;
+    boost::property_tree::ptree& pt = *document;
     try
     {
-        read_xml(path.generic_string(), pt);
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("CanFrameMapping"))
         {
             std::string frame_id_str = v.second.get_child("ID").get_value<std::string>();
@@ -339,17 +314,7 @@ bool XmlCanMappingLoader::Save(const std::filesystem::path& path, CanMapping& ma
         }
     }
 
-    try
-    {
-        boost::property_tree::write_xml(path.generic_string(), pt, std::locale(),
-            boost::property_tree::xml_writer_make_settings<boost::property_tree::ptree::key_type>('\t', 1));
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
-    }
-    return ret;
+    return utils::xml::Save(path, pt);
 }
 
 CanBitfieldType XmlCanMappingLoader::GetTypeFromString(std::string_view input)

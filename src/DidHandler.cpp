@@ -1,5 +1,6 @@
 #include "pch_core.hpp"
 #include "DidHandler.hpp"
+#include "utils/XmlDocument.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
 
@@ -150,11 +151,14 @@ XmlDidCacheLoader::~XmlDidCacheLoader()
 
 bool XmlDidLoader::Load(const std::filesystem::path& path, DidMap& m)
 {
+    auto document = utils::xml::Load(path);
+    if(!document)
+        return false;
+
     bool ret = true;
-    boost::property_tree::ptree pt;
+    boost::property_tree::ptree& pt = *document;
     try
     {
-        read_xml(path.generic_string(), pt);
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("DidListXml")) /* loop over each entry */
         {
             std::string did_str = v.second.get_child("DID").get_value<std::string>();
@@ -235,17 +239,7 @@ bool XmlDidLoader::Save(const std::filesystem::path& path, const DidMap& m) cons
         frame_node.add("Max", i.second->max);
     }
 
-    try
-    {
-        boost::property_tree::write_xml(path.generic_string(), pt, std::locale(),
-            boost::property_tree::xml_writer_make_settings<boost::property_tree::ptree::key_type>('\t', 1));
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
-    }
-    return ret;
+    return utils::xml::Save(path, pt);
 }
 
 bool XmlDidCacheLoader::Load(const std::filesystem::path& path, DidMap& m)
@@ -256,11 +250,14 @@ bool XmlDidCacheLoader::Load(const std::filesystem::path& path, DidMap& m)
         return false;
     }
 
+    auto document = utils::xml::Load(path);
+    if(!document)
+        return false;
+
     bool ret = true;
-    boost::property_tree::ptree pt;
+    boost::property_tree::ptree& pt = *document;
     try
     {
-        read_xml(path.generic_string(), pt);
         for(const boost::property_tree::ptree::value_type& v : pt.get_child("DidCacheXml")) /* loop over each entry */
         {
             std::string did_str = v.second.get_child("DID").get_value<std::string>();
@@ -331,17 +328,7 @@ bool XmlDidCacheLoader::Save(const std::filesystem::path& path, const DidMap& m)
         frame_node.add("Timestamp", last_update_str);
     }
 
-    try
-    {
-        boost::property_tree::write_xml(path.generic_string(), pt, std::locale(),
-            boost::property_tree::xml_writer_make_settings<boost::property_tree::ptree::key_type>('\t', 1));
-    }
-    catch(const std::exception& e)
-    {
-        LOG(LogLevel::Error, "Exception thrown: {}", e.what());
-        ret = false;
-    }
-    return ret;
+    return utils::xml::Save(path, pt);
 }
 
 DidEntryType XmlDidLoader::GetTypeFromString(const std::string_view& input)

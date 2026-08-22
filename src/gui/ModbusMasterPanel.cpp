@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "GridBuilder.hpp"
 #include "ModbusConditionalColors.hpp"
 #include "ModbusRegisterValueCodec.hpp"
 #include "ModbusCustomCommand.hpp"
@@ -101,38 +102,20 @@ ModbusItemPanel::ModbusItemPanel(wxWindow* parent, const wxString& header_name, 
     static_box->GetStaticBox()->SetFont(static_box->GetStaticBox()->GetFont().Bold());
     static_box->GetStaticBox()->SetForegroundColour(wxColor(235, 52, 204));
 
-    m_grid = new wxGrid(parent, wxID_ANY, wxDefaultPosition, wxSize(250, 700), 0);
+    /* In ModbusGridCol order. */
+    static constexpr gui::GridColumn kColumns[]{
+        { "Name", 130 },  // Modbus_Name
+        { "Value" },      // Modbus_Value
+    };
+    static_assert(std::size(kColumns) == ModbusGridCol::Modbus_Max);
 
-    // Grid
-    m_grid->CreateGrid(0, ModbusGridCol::Modbus_Max);
-    m_grid->EnableEditing(true);
-    m_grid->EnableGridLines(true);
-    m_grid->EnableDragGridSize(false);
-    m_grid->SetMargins(0, 0);
-
-    m_grid->SetColLabelValue(ModbusGridCol::Modbus_Name, "Name");
-    m_grid->SetColLabelValue(ModbusGridCol::Modbus_Value, "Value");
-
-    m_grid->SetColSize(ModbusGridCol::Modbus_Name, 130);
-
-    // Columns
-    m_grid->EnableDragColMove(true);
-    m_grid->EnableDragColSize(true);
-
-    m_grid->SetColLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-
-    m_grid->SetSelectionMode(wxGrid::wxGridSelectionModes::wxGridSelectCells);
-
-    // Rows
-    m_grid->EnableDragRowSize(true);
-    m_grid->SetRowLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-
-
-    // Label Appearance
-
-    // Cell Defaults
-    m_grid->SetDefaultCellAlignment(wxALIGN_LEFT, wxALIGN_TOP);
-    m_grid->SetRowLabelSize(60);
+    m_grid = gui::BuildGrid(parent, gui::GridSpec{
+        .size = wxSize(250, 700),
+        .initial_rows = 0,
+        .columns = kColumns,
+        .selection_mode = wxGrid::wxGridSelectCells,
+        .row_label_width = 60,
+    });
 
     //m_grid->HideRowLabels();
     static_box->Add(m_grid);
@@ -1198,40 +1181,25 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent) :
     static_box->GetStaticBox()->SetFont(static_box->GetStaticBox()->GetFont().Bold());
     static_box->GetStaticBox()->SetForegroundColour(*wxBLUE);
 
-    m_grid = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxSize(800, 600), 0);
+    /* In ModbusLogGridCol order. */
+    static constexpr gui::GridColumn kColumns[]{
+        { "Time", 50 },  // ModbusLog_Time
+        { "Dir", 30 },   // ModbusLog_Direction
+        { "FC", 20 },    // ModbusLog_FCode
+        { "Size", 30 },  // ModbusLog_DataSize
+        { "Err", 70 },   // ModbusLog_ErrorType
+        { "Data", 550 }, // ModbusLog_Data
+    };
+    static_assert(std::size(kColumns) == ModbusLogGridCol::ModbusLog_Max);
 
-    // Grid
-    m_grid->CreateGrid(1, ModbusLogGridCol::ModbusLog_Max);
-    m_grid->EnableEditing(true);
-    m_grid->EnableGridLines(true);
-    m_grid->EnableDragGridSize(false);
-    m_grid->SetMargins(0, 0);
-
-    m_grid->SetColLabelValue(ModbusLogGridCol::ModbusLog_Time, "Time");
-    m_grid->SetColLabelValue(ModbusLogGridCol::ModbusLog_Direction, "Dir");
-    m_grid->SetColLabelValue(ModbusLogGridCol::ModbusLog_FCode, "FC");
-    m_grid->SetColLabelValue(ModbusLogGridCol::ModbusLog_DataSize, "Size");
-    m_grid->SetColLabelValue(ModbusLogGridCol::ModbusLog_ErrorType, "Err");
-    m_grid->SetColLabelValue(ModbusLogGridCol::ModbusLog_Data, "Data");
-
-    m_grid->SetColSize(ModbusLogGridCol::ModbusLog_Time, 50);
-    m_grid->SetColSize(ModbusLogGridCol::ModbusLog_Direction, 30);
-    m_grid->SetColSize(ModbusLogGridCol::ModbusLog_FCode, 20);
-    m_grid->SetColSize(ModbusLogGridCol::ModbusLog_DataSize, 30);
-    m_grid->SetColSize(ModbusLogGridCol::ModbusLog_ErrorType, 70);
-    m_grid->SetColSize(ModbusLogGridCol::ModbusLog_Data, 550);
-
-    // Columns
-    m_grid->EnableDragColMove(true);
-    m_grid->EnableDragColSize(true);
-    m_grid->SetColLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-
-    m_grid->SetSelectionMode(wxGrid::wxGridSelectionModes::wxGridSelectRows);
-
-    // Rows
-    m_grid->EnableDragRowSize(true);
-    m_grid->SetRowLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-    m_grid->SetRowLabelSize(40);
+    m_grid = gui::BuildGrid(this, gui::GridSpec{
+        .size = wxSize(800, 600),
+        .initial_rows = 1,
+        .columns = kColumns,
+        .selection_mode = wxGrid::wxGridSelectRows,
+        .default_cell_alignment = false,
+        .row_label_width = 40,
+    });
 
     static_box->Add(m_grid);
     v_sizer->Add(static_box, wxSizerFlags(1).Top().Expand());
@@ -1333,35 +1301,23 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent) :
     static_box->GetStaticBox()->SetFont(static_box->GetStaticBox()->GetFont().Bold());
     static_box->GetStaticBox()->SetForegroundColour(*wxBLUE);
 
-    m_grid = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxSize(800, 600), 0);
+    /* In ModbusSpecialRegisterCol order. */
+    static constexpr gui::GridColumn kColumns[]{
+        { "Time", 50 },  // ModbusSpec_Time
+        { "Hex", 300 },  // ModbusSpec_DataHex
+        { "Data", 300 }, // ModbusSpec_Data
+    };
+    static_assert(std::size(kColumns) == ModbusSpecialRegisterCol::ModbusSpec_Max);
 
-    // Grid
-    m_grid->CreateGrid(1, ModbusSpecialRegisterCol::ModbusSpec_Max);
-    m_grid->EnableEditing(true);
-    m_grid->EnableGridLines(true);
-    m_grid->EnableDragGridSize(false);
-    m_grid->SetMargins(0, 0);
-
-    m_grid->SetColLabelValue(ModbusSpecialRegisterCol::ModbusSpec_Time, "Time");
-    m_grid->SetColLabelValue(ModbusSpecialRegisterCol::ModbusSpec_DataHex, "Hex");
-    m_grid->SetColLabelValue(ModbusSpecialRegisterCol::ModbusSpec_Data, "Data");
-
-    m_grid->SetColSize(ModbusSpecialRegisterCol::ModbusSpec_Time, 50);
-    m_grid->SetColSize(ModbusSpecialRegisterCol::ModbusSpec_DataHex, 300);
-    m_grid->SetColSize(ModbusSpecialRegisterCol::ModbusSpec_Data, 300);
-
-    // Columns
-    m_grid->EnableDragColMove(true);
-    m_grid->EnableDragColSize(true);
-    m_grid->SetColLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-
-    m_grid->SetSelectionMode(wxGrid::wxGridSelectionModes::wxGridSelectRows);
-
-    // Rows
-    m_grid->EnableDragRowSize(true);
-    m_grid->SetRowLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-    m_grid->SetRowLabelSize(40);
-    m_grid->GetGridWindow()->SetDoubleBuffered(true);
+    m_grid = gui::BuildGrid(this, gui::GridSpec{
+        .size = wxSize(800, 600),
+        .initial_rows = 1,
+        .columns = kColumns,
+        .selection_mode = wxGrid::wxGridSelectRows,
+        .default_cell_alignment = false,
+        .row_label_width = 40,
+        .double_buffered = true,
+    });
 
     static_box->Add(m_grid);
     v_sizer->Add(static_box, wxSizerFlags(1).Top().Expand());
@@ -1733,8 +1689,7 @@ void ModbusLogPanel::OnKeyDown(wxKeyEvent& evt)
                     {
                         wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
                         wxTheClipboard->Close();
-                        MyFrame* frame = TryGetMainFrame();
-                        frame->PostNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
+                        PostAppNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
                     }
                 }
                 break;

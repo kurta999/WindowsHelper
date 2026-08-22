@@ -141,7 +141,7 @@ private:
 
 class CanSerialPort;
 
-// !rief The [CANSender] block, which configures both the transport and the
+// !\brief The [CANSender] block, which configures both the transport and the
 // frame handler, so it is a collaborator of the two rather than a member of one.
 class CanSenderSettings : public ISettingsBinding
 {

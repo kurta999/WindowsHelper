@@ -29,7 +29,7 @@
 
 template<class> inline constexpr bool always_false_v = false;
 
-// !rief Narrow a log line for the byte-oriented sinks (log file, log panel).
+// !\brief Narrow a log line for the byte-oriented sinks (log file, log panel).
 // Log text is ASCII in practice; this makes the conversion explicit rather than
 // relying on an implicit wchar_t -> char truncation.
 template<class StringT>

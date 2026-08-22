@@ -85,13 +85,13 @@ public:
     std::unique_ptr<ScriptLauncher> script_launcher;
 
 private:
-    // !rief Register every subsystem's settings block with Settings.
+    // !\brief Register every subsystem's settings block with Settings.
     void RegisterSettingsBindings();
 
-    // !rief Fill the global hotkey chain.
+    // !\brief Fill the global hotkey chain.
     void RegisterHotkeyHandlers();
 
-    // !rief Hand the services that talk to the user their GUI ports.
+    // !\brief Hand the services that talk to the user their GUI ports.
     void ConnectGuiPorts(MyFrame& frame);
 
     WxClipboard m_Clipboard;

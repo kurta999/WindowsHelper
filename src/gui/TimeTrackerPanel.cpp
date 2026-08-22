@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "GridBuilder.hpp"
 #include "MainFrameAccess.hpp"
 
 wxBEGIN_EVENT_TABLE(TimeTrackerPanel, wxPanel)
@@ -28,48 +29,26 @@ std::string SecondsToDecimalHours(long total_seconds)
 
 TimeTrackerGrid::TimeTrackerGrid(wxWindow* parent)
 {
-    m_grid = new wxGrid(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, 0);
+    /* In TimeTrackerCol order. */
+    static constexpr gui::GridColumn kColumns[]{
+        { "Time", 70 },        // TimeTracker_Date
+        { "Start", 50 },       // TimeTracker_Start
+        { "End", 50 },         // TimeTracker_End
+        { "Comment", 400 },    // TimeTracker_Comment
+        { "Hours", 50 },       // TimeTracker_Hours
+        { "Total Work", 135 }, // TimeTracker_TotalWork
+    };
+    static_assert(std::size(kColumns) == TimeTrackerCol::TimeTracker_Max);
+
+    m_grid = gui::BuildGrid(parent, gui::GridSpec{
+        .size = wxDefaultSize,
+        .initial_rows = 1,
+        .columns = kColumns,
+        .selection_mode = wxGrid::wxGridSelectRows,
+        .hide_row_labels = true,
+    });
     m_grid->SetMinSize(wxSize(1024, 768));
     m_grid->SetMaxSize(wxSize(2048, 2048));
-
-    // Grid
-    m_grid->CreateGrid(1, TimeTrackerCol::TimeTracker_Max);
-    m_grid->EnableEditing(true);
-    m_grid->EnableGridLines(true);
-    m_grid->EnableDragGridSize(false);
-    m_grid->SetMargins(0, 0);
-
-    m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_Date, "Time");
-    m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_Start, "Start");
-    m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_End, "End");
-    m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_Comment, "Comment");
-    m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_Hours, "Hours");
-    m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_TotalWork, "Total Work");
-
-    // Columns
-    m_grid->EnableDragColMove(true);
-    m_grid->EnableDragColSize(true);
-    m_grid->SetColLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-
-    m_grid->SetSelectionMode(wxGrid::wxGridSelectionModes::wxGridSelectRows);
-
-    // Rows
-    m_grid->EnableDragRowSize(true);
-    m_grid->SetRowLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-
-
-    // Label Appearance
-
-    // Cell Defaults
-    m_grid->SetDefaultCellAlignment(wxALIGN_LEFT, wxALIGN_TOP);
-    m_grid->HideRowLabels();
-
-    m_grid->SetColSize(TimeTrackerCol::TimeTracker_Date, 70);
-    m_grid->SetColSize(TimeTrackerCol::TimeTracker_Start, 50);
-    m_grid->SetColSize(TimeTrackerCol::TimeTracker_End, 50);
-    m_grid->SetColSize(TimeTrackerCol::TimeTracker_Comment, 400);
-    m_grid->SetColSize(TimeTrackerCol::TimeTracker_Hours, 50);
-    m_grid->SetColSize(TimeTrackerCol::TimeTracker_TotalWork, 135);
 
     m_grid->AutoSizeRows();
     m_grid->AutoSizeColumns();
@@ -305,12 +284,8 @@ void TimeTrackerPanel::ToggleWorktime()
         SetWorktimeUi(false);
     }
 
-    MyFrame* frame = TryGetMainFrame();
-    if(frame)
-    {
-        frame->PostNotification(WorktimeToggledNotification{is_working,
-            std::chrono::seconds{duration.total_seconds()}});
-    }
+    PostAppNotification(WorktimeToggledNotification{is_working,
+        std::chrono::seconds{duration.total_seconds()}});
 }
 
 TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent) :
@@ -651,8 +626,7 @@ void TimeTrackerPanel::OnKeyDown(wxKeyEvent& evt)
                     {
                         wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
                         wxTheClipboard->Close();
-                        MyFrame* frame = TryGetMainFrame();
-                        frame->PostNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
+                        PostAppNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
                     }
                 }
                 break;
@@ -749,9 +723,7 @@ void TimeTrackerPanel::HandleElapsedTime()
         is_working = false;
         lastTimeEntryId.reset();
         SetWorktimeUi(false);
-        MyFrame* frame = TryGetMainFrame();
-        if(frame)
-            frame->PostNotification(WorktimeToggledNotification{false, std::chrono::seconds{elapsed_seconds}});
+        PostAppNotification(WorktimeToggledNotification{false, std::chrono::seconds{elapsed_seconds}});
         return;
     }
 
@@ -783,9 +755,7 @@ void TimeTrackerPanel::HandleElapsedTime()
                 is_working = false;
                 lastTimeEntryId.reset();
                 SetWorktimeUi(false);
-                MyFrame* frame = TryGetMainFrame();
-                if(frame)
-                    frame->PostNotification(WorktimeToggledNotification{false, std::chrono::seconds{elapsed_seconds}});
+                PostAppNotification(WorktimeToggledNotification{false, std::chrono::seconds{elapsed_seconds}});
                 return;
             }
         }

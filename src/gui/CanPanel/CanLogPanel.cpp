@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "../GridBuilder.hpp"
 #include "../MainFrameAccess.hpp"
 
 wxBEGIN_EVENT_TABLE(CanLogPanel, wxPanel)
@@ -19,42 +20,24 @@ CanLogPanel::CanLogPanel(wxWindow* parent)
     static_box->GetStaticBox()->SetFont(static_box->GetStaticBox()->GetFont().Bold());
     static_box->GetStaticBox()->SetForegroundColour(*wxBLUE);
 
-    m_grid = new wxGrid(this, wxID_ANY, wxDefaultPosition, wxSize(800, 600), 0);
+    /* In CanLogGridCol order. */
+    static constexpr gui::GridColumn kColumns[]{
+        { "Time" },          // Log_Time
+        { "Direction" },     // Log_Direction
+        { "Id" },            // Log_Id
+        { "Size" },          // Log_DataSize
+        { "Data", 200 },     // Log_Data
+        { "Comment", 200 },  // Log_Comment
+    };
+    static_assert(std::size(kColumns) == CanLogGridCol::Log_Max);
 
-    // Grid
-    m_grid->CreateGrid(1, CanLogGridCol::Log_Max);
-    m_grid->EnableEditing(true);
-    m_grid->EnableGridLines(true);
-    m_grid->EnableDragGridSize(false);
-    m_grid->SetMargins(0, 0);
-
-    m_grid->SetColLabelValue(CanLogGridCol::Log_Time, "Time");
-    m_grid->SetColLabelValue(CanLogGridCol::Log_Direction, "Direction");
-    m_grid->SetColLabelValue(CanLogGridCol::Log_Id, "Id");
-    m_grid->SetColLabelValue(CanLogGridCol::Log_DataSize, "Size");
-    m_grid->SetColLabelValue(CanLogGridCol::Log_Data, "Data");
-    m_grid->SetColLabelValue(CanLogGridCol::Log_Comment, "Comment");
-
-    // Columns
-    m_grid->EnableDragColMove(true);
-    m_grid->EnableDragColSize(true);
-    m_grid->SetColLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-
-    m_grid->SetSelectionMode(wxGrid::wxGridSelectionModes::wxGridSelectRows);
-
-    // Rows
-    m_grid->EnableDragRowSize(true);
-    m_grid->SetRowLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-
-
-    // Label Appearance
-
-    // Cell Defaults
-    m_grid->SetDefaultCellAlignment(wxALIGN_LEFT, wxALIGN_TOP);
-    m_grid->HideRowLabels();
-
-    m_grid->SetColSize(CanLogGridCol::Log_Data, 200);
-    m_grid->SetColSize(CanLogGridCol::Log_Comment, 200);
+    m_grid = gui::BuildGrid(this, gui::GridSpec{
+        .size = wxSize(800, 600),
+        .initial_rows = 1,
+        .columns = kColumns,
+        .selection_mode = wxGrid::wxGridSelectRows,
+        .hide_row_labels = true,
+    });
     static_box->Add(m_grid);
 
     m_RecordingStart = new wxButton(this, wxID_ANY, "Record", wxDefaultPosition, wxDefaultSize);
@@ -318,8 +301,7 @@ void CanLogPanel::OnKeyDown(wxKeyEvent& evt)
                     {
                         wxTheClipboard->SetData(new wxTextDataObject(str_to_copy));
                         wxTheClipboard->Close();
-                        MyFrame* frame = TryGetMainFrame();
-                        frame->PostNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
+                        PostAppNotification(SimpleNotification{SimpleNotificationKind::SelectedLogsCopied});
                     }
                 }
                 break;

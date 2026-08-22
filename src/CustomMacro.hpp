@@ -5,28 +5,32 @@
 #include "Settings.hpp"
 
 #include <inttypes.h>
-#include <unordered_map>
-#include <map>
-#include <string>
-#include <string_view>
-#include <variant>
 #include <array>
 #include <filesystem>
-
-#include "Logger.hpp"
+#include <functional>
+#include <iosfwd>
+#include <map>
+#include <random>
+#include <string>
+#include <string_view>
 #include <thread>
+#include <unordered_map>
+#include <variant>
 
 #include <boost/tokenizer.hpp>
-#include <random>
 
+#include "HotkeyRegistry.hpp"
+#include "Logger.hpp"
+#include "interface/ISettingsBinding.hpp"
+
+/* MacroSettings derives from ISettingsBinding and CustomMacro holds a
+   HotkeyRegistry*, on every platform. Those two headers, <functional> and
+   <iosfwd> used to sit inside this #ifdef alongside <windows.h>, so a non-
+   Windows build only compiled because the precompiled header happened to pull
+   them in first. Only the genuinely Windows-only headers are guarded. */
 #ifdef _WIN32
 #include <windows.h>
 #include <shellapi.h>
-#include "interface/ISettingsBinding.hpp"
-#include <iosfwd>
-#include <string_view>
-#include "HotkeyRegistry.hpp"
-#include <functional>
 #endif
 
 #ifndef _WINDEF_
@@ -343,7 +347,7 @@ public:
     std::vector<std::unique_ptr<MacroAppProfile>>& GetMacros() { return macros; }
     [[nodiscard]] const std::vector<std::unique_ptr<MacroAppProfile>>& GetMacros() const { return macros; }
 
-    // !rief Replace the loaded macro set. The settings binding uses these, so
+    // !\brief Replace the loaded macro set. The settings binding uses these, so
     // Settings no longer needs to be a friend of this class.
     void ResetMacros() { macros.clear(); }
     void AddMacroProfile(std::unique_ptr<MacroAppProfile> profile) { macros.push_back(std::move(profile)); }

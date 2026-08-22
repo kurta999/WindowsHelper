@@ -1,5 +1,6 @@
 #include "pch_core.hpp"
 #include "CmdExecutor.hpp"
+#include "utils/XmlDocument.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
 
@@ -164,11 +165,14 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
         LOG(LogLevel::Normal, "Default {} is missing, creating one", COMMAND_FILE_PATH);
     }
 
+    auto document = utils::xml::Load(path);
+    if(!document)
+        return false;
+
     bool ret = true;
-    boost::property_tree::ptree pt;
+    boost::property_tree::ptree& pt = *document;
     try
     {
-        read_xml(path.generic_string(), pt);
 
         storage.clear();
         m_Pages = pt.get_child("Commands").get_child("Pages").get_value<uint8_t>();
@@ -385,16 +389,7 @@ bool XmlCommandLoader::Save(const std::filesystem::path& path, CommandStorage& s
         page_cnt++;
     }
 
-    try
-    {
-        boost::property_tree::write_xml(path.generic_string(), pt, std::locale(),
-            boost::property_tree::xml_writer_make_settings<boost::property_tree::ptree::key_type>('\t', 1));
-    }
-    catch(...)
-    {
-        ret = false;
-    }
-    return ret;
+    return utils::xml::Save(path, pt);
 }
 
 void CmdExecutor::Init()

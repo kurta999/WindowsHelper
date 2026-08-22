@@ -1,0 +1,6 @@
+# Commits that only reformat. Tell git to skip them in blame with:
+#
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+#
+# Add the full 40-character SHA of a whitespace-only commit below, one per line,
+# with a comment naming what it did. See docs/code-style.md.

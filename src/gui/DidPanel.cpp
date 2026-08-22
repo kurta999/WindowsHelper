@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "GridBuilder.hpp"
 #include "MainFrameAccess.hpp"
 
 wxBEGIN_EVENT_TABLE(DidPanel, wxPanel)
@@ -10,46 +11,26 @@ wxEND_EVENT_TABLE()
 
 DidGrid::DidGrid(wxWindow* parent)
 {
-    m_grid = new wxGrid(parent, wxID_ANY, wxDefaultPosition, wxSize(1024, 600), 0);
+    /* In DidGridCol order. */
+    static constexpr gui::GridColumn kColumns[]{
+        { "DID", 50 },        // Did_ID
+        { "Type", 100 },      // Did_Type
+        { "Name", 200 },      // Did_Name
+        { "Value", 250 },     // Did_Value
+        { "Len" },            // Did_Len
+        { "Min" },            // Did_MinVal
+        { "Max" },            // Did_MaxVal
+        { "Timestamp", 135 }, // Did_Timestamp
+    };
+    static_assert(std::size(kColumns) == DidGridCol::Did_Max);
 
-    // Grid
-    m_grid->CreateGrid(1, DidGridCol::Did_Max);
-    m_grid->EnableEditing(true);
-    m_grid->EnableGridLines(true);
-    m_grid->EnableDragGridSize(false);
-    m_grid->SetMargins(0, 0);
-
-    m_grid->SetColLabelValue(DidGridCol::Did_ID, "DID");
-    m_grid->SetColLabelValue(DidGridCol::Did_Type, "Type");
-    m_grid->SetColLabelValue(DidGridCol::Did_Name, "Name");
-    m_grid->SetColLabelValue(DidGridCol::Did_Value, "Value");
-    m_grid->SetColLabelValue(DidGridCol::Did_Len, "Len");
-    m_grid->SetColLabelValue(DidGridCol::Did_MinVal, "Min");
-    m_grid->SetColLabelValue(DidGridCol::Did_MaxVal, "Max");
-    m_grid->SetColLabelValue(DidGridCol::Did_Timestamp, "Timestamp");
-
-    // Columns
-    m_grid->EnableDragColMove(true);
-    m_grid->EnableDragColSize(true);
-    m_grid->SetColLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-
-    m_grid->SetSelectionMode(wxGrid::wxGridSelectionModes::wxGridSelectRows);
-
-    // Rows
-    m_grid->EnableDragRowSize(true);
-    m_grid->SetRowLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
-
-    // Label Appearance
-
-    // Cell Defaults
-    m_grid->SetDefaultCellAlignment(wxALIGN_LEFT, wxALIGN_TOP);
-    m_grid->HideRowLabels();
-
-    m_grid->SetColSize(DidGridCol::Did_ID, 50);
-    m_grid->SetColSize(DidGridCol::Did_Type, 100);
-    m_grid->SetColSize(DidGridCol::Did_Name, 200);
-    m_grid->SetColSize(DidGridCol::Did_Value, 250);
-    m_grid->SetColSize(DidGridCol::Did_Timestamp, 135);
+    m_grid = gui::BuildGrid(parent, gui::GridSpec{
+        .size = wxSize(1024, 600),
+        .initial_rows = 1,
+        .columns = kColumns,
+        .selection_mode = wxGrid::wxGridSelectRows,
+        .hide_row_labels = true,
+    });
 }
 
 void DidGrid::AddRow(std::unique_ptr<DidEntry>& entry)
@@ -197,8 +178,7 @@ DidPanel::DidPanel(wxFrame* parent)
 #ifdef _WIN32
                 GetCurrentDirectoryA(sizeof(work_dir) - 1, work_dir);
 #endif
-                MyFrame* frame = TryGetMainFrame();
-                frame->PostNotification(FileSavedNotification{SavedFileKind::DidCache, dif,
+                PostAppNotification(FileSavedNotification{SavedFileKind::DidCache, dif,
                     std::string(work_dir) + "\\" + DID_CACHE_FILENAME});
             }
         });
@@ -309,8 +289,7 @@ void DidPanel::WriteDid(uint16_t did, uint8_t* data_to_write, uint16_t size)
     did_handler->WriteDid(did, data_to_write, size);
     did_handler->NotifyDidUpdate();
 
-    MyFrame* frame = TryGetMainFrame();
-    frame->PostNotification(SimpleNotification{SimpleNotificationKind::DidUpdated});
+    PostAppNotification(SimpleNotification{SimpleNotificationKind::DidUpdated});
 
 }
 void DidPanel::OnSize(wxSizeEvent& evt)

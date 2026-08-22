@@ -24,7 +24,11 @@ of boost and every GUI panel, so nothing prevented a service from calling
 library, boost and platform headers, `pch.hpp` for the GUI half - and
 `tools/check_headless_boundary.py` runs as the `WindowsHelper.HeadlessBoundary`
 test, failing the build if a headless target reaches wxWidgets, `MyApp`,
-`MyFrame`, a `gui/` header or `pch.hpp`.
+`MyFrame`, a `gui/` header or `pch.hpp`. It takes the headless file set from the
+`add_library(... STATIC ...)` blocks in `CMakeLists.txt`, so adding a source to a
+headless target puts it under the rule automatically, and it strips comments
+first - the notes throughout this codebase name `wxGetApp()` and `MyFrame` while
+explaining why a service must not use them.
 
 ```mermaid
 flowchart TD
@@ -194,6 +198,20 @@ copies of their implementation.
 | wxWidgets headers silently disabled MSVC conversion warnings project-wide | The headless targets see `/W4 /WX` for real; the narrowings it exposed are fixed. |
 | A command name branch modified execution inside `Command` | Command preparation is an injected, extensible resolver strategy. |
 | Measurement copies corrupted the integration sample count | `Measurement` is a regular value object whose aggregation uses the actual accumulated count. |
+| `CanTxEntry`'s copy constructor incremented the frame ID and dropped `m_scale` and `m_font_face` | Copying is `= default`; the TX list's Copy button asks for `Duplicate()`, which renumbers and clears the send history deliberately. |
+| `CanEntryBase` and `CanEntryTransmitInfo` copy constructors silently dropped `last_execution` and `count` | Both are `= default`; only `Duplicate()` resets runtime state. |
+| `CanLogEntry` packed its ID and direction into a nameless union nothing ever read | Two plain members. The nameless struct was a Microsoft extension that `/W4` rejects. |
+| `ISettingsBinding.hpp` and `HotkeyRegistry.hpp` were included inside `#ifdef _WIN32` although both are used unconditionally | Only `<windows.h>` and `<shellapi.h>` stay guarded; the rest compile everywhere on their own. |
+| Fifteen of seventeen `TryGetMainFrame()` call sites dereferenced the result without checking it | `PostAppNotification()` performs the check once; the nullable accessor is left for the cases that genuinely need the frame. |
+| `windowshelper_services` linked `Boost::headers` and SQLite in a configuration that never looked for them | The target now carries the same guard as `windowshelper_persistence`, so the dependency-free core configuration generates again. |
+| `tools/check_headless_boundary.py` was described as enforcing the headless rule but had never been committed | The checker exists, reads the headless file set out of CMakeLists.txt, and ignores comments so the architecture notes do not trip it. |
+| `fmt` was a hard `find_package` requirement on every platform, although Logger.hpp guards its includes with `#ifndef _WIN32` | Required only where it is used. |
+| Sixteen copies of the same read/write XML prologue across six loaders | `utils::xml::Load` / `utils::xml::Save`. The writer settings that decide what the configuration files look like on disk now exist once. |
+| `CanMap` re-declared TextStyle's five presentation fields | It inherits `TextStyle`, as `Command`, `ModbusMap` and `DataEntryPresentation` already did. |
+| CAN and Modbus loaders each hand-rolled the same optional presentation read and conditional write | `utils::xml::ReadOptionalTextStyle` / `WriteOptionalTextStyle`, with the five element names declared once. |
+| Six near-identical CAN load/save handlers, each repeating the file dialog, the wildcard and the notification | One `CanFileAction` table row each, run by `RunCanFileAction`. Three of them discarded the saver's result and reported success whatever happened. |
+| The frame ID was parsed out of a grid cell with `std::stoi` at thirteen call sites | `FrameIdAt` returns `std::optional`. `std::stoi` threw out of a wxWidgets event handler on a cell the user could type anything into, and truncated "12G" to 0x12. |
+| Eight wxGrid constructors carried the same twenty lines of setup | `gui::BuildGrid` takes a `GridSpec`; each panel states only its columns and what is unusual about it. |
 
 These rules are covered by headless regression tests and by a full application
 compile. New code must not reintroduce raw positional events, reverse singleton
