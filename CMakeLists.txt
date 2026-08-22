@@ -116,6 +116,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
         src/CanCodecs.cpp
         src/MacroKeyFrame.cpp
         src/ModbusClient.cpp
+        src/ModbusItemRender.cpp
         src/SensorDataParser.cpp
         src/TcpMessageParser.cpp
     )
@@ -262,6 +263,7 @@ if(BUILD_TESTING)
         tests/DirectoryBackupTests.cpp
         tests/HotkeyRegistryTests.cpp
         tests/ModbusEvolutionTests.cpp
+        tests/ModbusItemRenderTests.cpp
         tests/ModbusClientTests.cpp
         tests/ObserverTests.cpp
         tests/PresentationModelTests.cpp
@@ -446,6 +448,7 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/CanPanel/CanLogPanel.cpp
     src/gui/CanPanel/CanPanel.cpp
     src/gui/CanPanel/CanScriptPanel.cpp
+    src/gui/CanPanel/CanGrids.cpp
     src/gui/CanPanel/CanSenderPanel.cpp
     src/gui/CanPanel/CanUdsRawDialog.cpp
     src/gui/CmdExecutorPanel.cpp
@@ -456,11 +459,14 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/FilePanel.cpp
     src/gui/LogPanel.cpp
     src/gui/MainFrame.cpp
+    src/gui/BackupProgressDialog.cpp
     src/gui/GridBuilder.cpp
+    src/gui/MenuCommand.cpp
     src/gui/MainFrameAccess.cpp
     src/gui/MainPanel.cpp
     src/gui/ModbusDialogs.cpp
     src/gui/ModbusGraphView.cpp
+    src/gui/ModbusDataPanel.cpp
     src/gui/ModbusMasterPanel.cpp
     src/gui/SettingsDialog.cpp
     src/gui/TimeTrackerPanel.cpp

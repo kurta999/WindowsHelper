@@ -321,6 +321,35 @@ bool XmlModbusEntryLoader::Save(const std::filesystem::path& path, uint8_t& slav
     return utils::xml::Save(path, pt);
 }
 
+ModbusItemType& ModbusEntryHandler::TableRef(Table table)
+{
+    switch(table)
+    {
+        case Table::Coils:       return m_coils;
+        case Table::InputStatus: return m_inputStatus;
+        case Table::Holding:     return m_Holding;
+        case Table::Input:       return m_Input;
+    }
+    return m_coils;
+}
+
+const ModbusItemType& ModbusEntryHandler::TableRef(Table table) const
+{
+    return const_cast<ModbusEntryHandler*>(this)->TableRef(table);
+}
+
+void ModbusEntryHandler::SetRegisterCount(Table table, size_t count)
+{
+    std::scoped_lock lock(m);
+    switch(table)
+    {
+        case Table::Coils:       m_numEntries.coils = count; break;
+        case Table::InputStatus: m_numEntries.inputStatus = count; break;
+        case Table::Holding:     m_numEntries.holdingRegisters = count; break;
+        case Table::Input:       m_numEntries.inputRegisters = count; break;
+    }
+}
+
 void ModbusEntryHandler::ClearValues()
 {
     for (auto* items : { &m_coils, &m_inputStatus, &m_Holding, &m_Input })

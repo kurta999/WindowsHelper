@@ -43,21 +43,38 @@ using ModbusBitfieldInfo = std::vector<std::tuple<std::string, std::string, Modb
 class ModbusItemPanel
 {
 public:
-	ModbusItemPanel(wxWindow* parent, const wxString& header_name, ModbusItemType& items, bool is_read_only);
+	ModbusItemPanel(wxWindow* parent, const wxString& header_name,
+		ModbusEntryHandler::Table table, bool is_read_only);
 
-	void AddItem(std::unique_ptr<ModbusItem>& e);
+	void AddItem(size_t item_index, const ModbusItem& item);
 	void UpdatePanel();
 	void QueueChanges(const std::vector<uint8_t>& changed_rows) { m_pendingChanges.Add(changed_rows); }
 	void ApplyPendingChanges();
 	void RefreshItemValues(bool is_clear);
-	void UpdateItem(int has_value, int num_row, ModbusItem* item);
+
+	// !\brief Paint one row from an already-rendered cell.
+	void ShowRender(int num_row, const ModbusCellRender& render);
+
+	// !\brief Blank one row, for when polling is stopped.
+	void ClearRow(int num_row);
+
+	// !\brief Which register table this panel shows.
+	[[nodiscard]] ModbusEntryHandler::Table TableId() const { return m_table; }
+
+	// !\brief The item index shown in a grid row, if that row holds one.
+	[[nodiscard]] std::optional<size_t> ItemIndexForRow(int row) const;
 
 	wxGrid* m_grid = nullptr;
 	wxStaticBoxSizer* static_box = nullptr;
-	ModbusItemType& m_items;
-	std::map<uint16_t, ModbusItem*> grid_to_entry;  /* Helper map for storing an additional ID to CanRxData */
+
+	/* Grid row -> index into the handler's table.
+	   This was a map to ModbusItem*, which meant every lookup was a linear
+	   scan comparing pointers, and every entry dangled the moment the handler
+	   reloaded its tables for a different device. An index survives that. */
+	std::map<uint16_t, size_t> grid_to_entry;
 	std::string search_pattern;
 private:
+	ModbusEntryHandler::Table m_table;
 	bool m_isReadOnly;
 	PendingModbusRowUpdates m_pendingChanges;
 
@@ -90,6 +107,16 @@ public:
 private:
 	void OnCellValueChanged(wxGridEvent& ev);
 	void OnCellRightClick(wxGridEvent& ev);
+
+	/* One named action per context-menu entry. These were the bodies of a
+	   203-line switch inside OnCellRightClick. */
+	void ShowItemBits(ModbusItemPanel* item_panel, size_t item_index);
+	void EditItemStyle(ModbusItemPanel* item_panel, size_t item_index);
+	void EditConditionalColors(ModbusItemPanel* item_panel, size_t item_index);
+	void ChangeItemType(ModbusItemPanel* item_panel, size_t item_index, ModbusBitfieldType new_type);
+	void EditItemScaling(ModbusItemPanel* item_panel, size_t item_index);
+	void WatchItemInGraph(ModbusItemPanel* item_panel, size_t item_index);
+	void SetItemFormat(ModbusItemPanel* item_panel, size_t item_index, ModbusValueFormat format);
 	void OnGridLabelLeftClick(wxGridEvent& ev);
 	void OnGridLabelRightClick(wxGridEvent& ev);
 	void OnKeyDown(wxKeyEvent& evt);

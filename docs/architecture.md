@@ -212,6 +212,24 @@ copies of their implementation.
 | Six near-identical CAN load/save handlers, each repeating the file dialog, the wildcard and the notification | One `CanFileAction` table row each, run by `RunCanFileAction`. Three of them discarded the saver's result and reported success whatever happened. |
 | The frame ID was parsed out of a grid cell with `std::stoi` at thirteen call sites | `FrameIdAt` returns `std::optional`. `std::stoi` threw out of a wxWidgets event handler on a cell the user could type anything into, and truncated "12G" to 0x12. |
 | Eight wxGrid constructors carried the same twenty lines of setup | `gui::BuildGrid` takes a `GridSpec`; each panel states only its columns and what is unusual about it. |
+| `ModbusEntryHandler` published its four register tables, entry counts and mutex as public members; one GUI access in thirty took the lock | The tables are private behind `WithTable`, `RenderItem`, `ItemCount` and `EntryCounts`, each of which takes the lock itself. |
+| The Modbus panel identified rows by `ModbusItem*`, so every lookup was a linear pointer scan and every entry dangled after a device change | Rows map to an item index, which survives a reload. |
+| Deciding how a register displays - six numeric formats, scaling, conditional colours - happened on the UI thread inside the panel and could not be tested | `RenderModbusItem` is headless, runs under the handler's lock, and has ten tests in the dependency-free build. |
+| `ModbusGraphFrame` stored raw `ModbusItem*` and sampled them with no lock and no liveness check; its `RecordSamples` took the table as a parameter and ignored it | Series hold a table plus an index and sample through `SampleValue`, which locks and reports a register that is gone. |
+| `ModbusMasterPanel::On10MsTimer` and `CanPanel::On10MsTimer` held the model lock across the whole repaint | Each read takes the lock for as long as it needs it. |
+| `CanEntryHandler` published five containers and its mutex; roughly half the GUI accesses locked and half did not | All five are private behind `WithModel`. |
+| The CAN log panel walked `m_LogEntries` while the receive thread appended to it, calling wxGrid from inside the loop | New rows are copied out under the lock and drawn afterwards. |
+| The CAN RX grid iterated `m_rxData` unlocked, held raw `CanRxData*` per row, and erased from the map with no lock | The grid holds owning row values keyed by frame ID. |
+| `m_rxData[frame_id]` inserted a null `unique_ptr` for a frame that was never received and then dereferenced it | Lookups use `find` and skip a missing frame. |
+| A new TX entry searched for a free frame ID unlocked and inserted under the lock, so two frames could take the same ID | The search and the insert are one critical section. |
+| `CustomMacro` held the macro editor's cursor as two public raw pointers | Removed: nothing had referenced them. |
+| Every panel was named in three places - constructed, added to the notebook, and ticked - so a new one that forgot the third simply never updated | `MyFrame::CreatePage` does all three; `if constexpr` picks up `On10MsTimer`/`On100msTimer` when the panel declares one. |
+| `MyFrame` owned the backup progress dialog, its pointer and the thirty lines reconciling the two | `gui::BackupProgressDialog` owns its own state and is driven like any other tick. |
+| Both timer handlers were hard-coded lists of features | `gui::TickRegistry`; the frame's own ticks are registered around the page list so the original order is unchanged. |
+| Context menus were built by hand and dispatched through a `switch` whose cases held their handlers inline - 203 lines in one, 167 in the other | `gui::MenuEntry` describes an item next to what it does; building and dispatch are one loop each, and the case bodies are named methods. |
+| 24 menu ids and two id-to-enum mapping functions existed only to carry a choice from the build to the switch | Deleted; the table carries the action directly. |
+| 20 `dynamic_cast<wxObject*>` calls were used to compare an event's source against a widget | They were upcasts, so `static_cast` says what is meant without the RTTI lookup. |
+| `ModbusMasterPanel.cpp` held five classes in 1,800 lines and `CanSenderPanel.cpp` four in 1,600 | Split along the natural seam: the data grid and the two CAN grid classes moved to `ModbusDataPanel.cpp` and `CanGrids.cpp`. |
 
 These rules are covered by headless regression tests and by a full application
 compile. New code must not reintroduce raw positional events, reverse singleton

@@ -8,13 +8,20 @@
 #include <string>
 #include <vector>
 
-class ModbusItem;
+#include "ModbusHandler.hpp"
+
 class ModbusGraphFrame;
 
 struct ModbusGraphPoint { double seconds = 0.0; double value = 0.0; };
+
+/* A watched register used to be held as a raw ModbusItem*, sampled with no
+   lock and no check that it still existed - so switching device left the graph
+   reading freed memory. A table plus an index survives a reload, and the
+   handler reports when the index has gone. */
 struct ModbusGraphSeries
 {
-	ModbusItem* item = nullptr;
+	ModbusEntryHandler::Table table = ModbusEntryHandler::Table::Holding;
+	size_t index = 0;
 	wxString name;
 	wxColour color;
 	std::deque<ModbusGraphPoint> points;
@@ -33,9 +40,12 @@ public:
 	static constexpr size_t MaxItems = 10;
 	static constexpr size_t MaxSamplesPerItem = 300;
 	explicit ModbusGraphFrame(wxWindow* parent);
-	bool AddItem(ModbusItem* item);
-	void RemoveItem(ModbusItem* item);
-	void RecordSamples(const ModbusItemType& items);
+	bool AddItem(ModbusEntryHandler::Table table, size_t index, const wxString& name);
+	void RemoveItem(ModbusEntryHandler::Table table, size_t index);
+
+	// !\brief Take one sample per watched register. A register whose index no
+	// longer exists is skipped rather than dereferenced.
+	void RecordSamples();
 	std::vector<ModbusGraphSeries> GetSeriesSnapshot() const;
 private:
 	void OnRemoveSelected(wxCommandEvent& event);

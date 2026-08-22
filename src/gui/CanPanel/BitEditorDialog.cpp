@@ -181,7 +181,7 @@ void BitEditorDialog::OnClose(wxCloseEvent& event)
 
 void BitEditorDialog::OnRadioButtonClicked(wxCommandEvent& event)
 {
-    if(event.GetEventObject() == dynamic_cast<wxObject*>(m_IsDecimal))
+    if(event.GetEventObject() == static_cast<wxObject*>(m_IsDecimal))
     {
         uint8_t cnt = 0;
         for(const auto& [label, value, frame] : m_BitfieldInfo)
@@ -192,7 +192,7 @@ void BitEditorDialog::OnRadioButtonClicked(wxCommandEvent& event)
         }
         bit_sel = BitSelection::Decimal;
     }
-    else if(event.GetEventObject() == dynamic_cast<wxObject*>(m_IsHex))
+    else if(event.GetEventObject() == static_cast<wxObject*>(m_IsHex))
     {
         uint8_t cnt = 0;
         for(const auto& [label, value, frame] : m_BitfieldInfo)
@@ -209,7 +209,7 @@ void BitEditorDialog::OnRadioButtonClicked(wxCommandEvent& event)
         }
         bit_sel = BitSelection::Hex;
     }
-    else if(event.GetEventObject() == dynamic_cast<wxObject*>(m_IsBinary))
+    else if(event.GetEventObject() == static_cast<wxObject*>(m_IsBinary))
     {
         uint8_t cnt = 0;
         for(const auto& [label, value, frame] : m_BitfieldInfo)

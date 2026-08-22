@@ -114,7 +114,7 @@ protected:
     CanSerialPort& Port() { return fixture->port; }
     RecordingCanListener& Listener() { return fixture->listener; }
 
-    // !rief Puts an echoing device on the bus. The node is a member so it
+    // !\brief Puts an echoing device on the bus. The node is a member so it
     // outlives the simulator that holds a pointer to it.
     void AttachEcho(std::uint32_t id_offset)
     {

@@ -84,20 +84,47 @@ public:
     std::optional<std::reference_wrapper<CanTxEntry>> FindTxCanEntryByFrame(uint32_t frame_id);
     void AssignNewBufferToTxEntry(uint32_t frame_id, uint8_t* buffer, size_t size);
 
-    /* --- Publicly visible state (consumed by GUI layer) --- */
+    // !\brief The mutable state the GUI shares with the CAN worker threads.
+    //
+    // These five containers were public, next to the mutex that guards them.
+    // Roughly half the GUI accesses took the lock and half did not - the CAN
+    // log panel walked m_LogEntries while the receive thread was appending to
+    // it, and the RX grid iterated and erased from m_rxData unlocked - so the
+    // guarded half only made the unguarded half harder to spot.
+    struct Model
+    {
+        std::vector<std::unique_ptr<CanTxEntry>>& tx_entries;
+        std::unordered_map<uint32_t, std::unique_ptr<CanRxData>>& rx_data;
+        std::unordered_map<uint32_t, std::string>& rx_comments;
+        std::unordered_map<uint32_t, uint8_t>& rx_log_levels;
+        std::vector<std::unique_ptr<CanLogEntry>>& log_entries;
+    };
+
+    // !\brief Run `fn` over the shared state with the model lock held.
+    //
+    // `fn` must not call back into a CanEntryHandler method that takes the same
+    // lock, and must not keep any pointer or iterator it is given: the worker
+    // threads are free to reallocate these containers as soon as `fn` returns.
+    template <typename F> decltype(auto) WithModel(F&& fn)
+    {
+        std::scoped_lock lock(m);
+        Model model{ entries, m_rxData, rx_entry_comment, m_RxLogLevels, m_LogEntries };
+        return std::forward<F>(fn)(model);
+    }
+
+    std::filesystem::path default_tx_list = "TxList.xml";
+    std::filesystem::path default_rx_list = "RxList.xml";
+    std::filesystem::path default_mapping = "FrameMapping.xml";
+
+private:
     std::vector<std::unique_ptr<CanTxEntry>>          entries;
     std::unordered_map<uint32_t, std::unique_ptr<CanRxData>> m_rxData;
     std::unordered_map<uint32_t, std::string>         rx_entry_comment;
     std::unordered_map<uint32_t, uint8_t>             m_RxLogLevels;
     std::vector<std::unique_ptr<CanLogEntry>>         m_LogEntries;
 
-    std::filesystem::path default_tx_list = "TxList.xml";
-    std::filesystem::path default_rx_list = "RxList.xml";
-    std::filesystem::path default_mapping = "FrameMapping.xml";
-
     std::mutex m;
 
-private:
     static int IsoTpSendCan(void* context, uint32_t arbitration_id, const uint8_t* data, uint8_t size);
     static uint32_t IsoTpGetMilliseconds(void* context);
 

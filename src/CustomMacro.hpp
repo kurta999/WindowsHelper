@@ -358,8 +358,6 @@ public:
     bool use_per_app_macro = true;
     bool advanced_key_binding = true;
     std::string bring_to_foreground_key = "N/A";
-    std::vector<std::unique_ptr<IKey>>* editing_macro = nullptr;
-    IKey* editing_item = nullptr;
 
 private:
     bool IsKeyReserved(const std::string& key_code) const;

@@ -75,9 +75,9 @@ void CanPanel::SaveMapping()
 
 void CanPanel::On10MsTimer()
 {
-    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    std::scoped_lock lock{ can_handler->m };
-
+    /* This used to hold the CAN model lock across both sub-panel ticks, so the
+       receive thread was blocked for the whole repaint. Each panel now takes
+       the lock only while it copies out what it is about to draw. */
     sender->On10MsTimer();
     log->On10MsTimer();
 }

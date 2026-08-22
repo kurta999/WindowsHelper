@@ -300,7 +300,7 @@ void DidPanel::OnSize(wxSizeEvent& evt)
 void DidPanel::OnCellValueChanged(wxGridEvent& ev)
 {
     int row = ev.GetRow(), col = ev.GetCol();
-    if(ev.GetEventObject() == dynamic_cast<wxObject*>(did_grid->m_grid))
+    if(ev.GetEventObject() == static_cast<wxObject*>(did_grid->m_grid))
     {
         std::unique_ptr<DidHandler>& did_handler = wxGetApp().did_handler;
         std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;

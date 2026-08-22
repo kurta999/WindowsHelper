@@ -150,63 +150,73 @@ void CanLogPanel::On10MsTimer()
     last_rx_cnt = can_handler->GetRxFrameCount();
     last_search_pattern = search_pattern;
 
-    if(!can_handler->m_LogEntries.empty())
+    if(!is_something_inserted)
+        inserted_until = 0;
+
+    /* Copy the new entries out under the lock, then draw them.
+       This used to walk m_LogEntries directly and call InsertRow - a run of
+       wxGrid calls - from inside the loop, while the CAN receive thread was
+       appending to the very same vector. A push_back that reallocated left this
+       iterating freed memory. */
+    struct PendingLogRow
     {
-        if(!is_something_inserted)
-            inserted_until = 0;
+        std::chrono::steady_clock::time_point timestamp;
+        uint8_t direction = 0;
+        uint32_t frame_id = 0;
+        std::vector<uint8_t> data;
+        std::string comment;
+    };
 
-        auto it = can_handler->m_LogEntries.begin();
-        std::advance(it, inserted_until);
-        if(it == can_handler->m_LogEntries.end())
-        {
-            //DBG("shit happend");
+    std::vector<PendingLogRow> rows;
+    can_handler->WithModel([&](CanEntryHandler::Model& model)
+    {
+        if(inserted_until >= model.log_entries.size())
             return;
-        }
 
-        if(it != can_handler->m_LogEntries.end())
+        rows.reserve(model.log_entries.size() - inserted_until);
+        for(size_t i = inserted_until; i < model.log_entries.size(); ++i)
         {
-            for(; it != can_handler->m_LogEntries.end(); ++it)
+            const auto& entry = model.log_entries[i];
+            if(!entry)
+                continue;
+
+            PendingLogRow row;
+            row.timestamp = entry->last_execution;
+            row.direction = entry->direction;
+            row.frame_id = entry->frame_id;
+            row.data = entry->data;
+
+            if(entry->direction == CAN_LOG_DIR_RX)
             {
-                std::string comment;
-                if((*it)->direction == 1)
-                {
-                    auto comment_it = can_handler->rx_entry_comment.find((*it)->frame_id);
-                    if(comment_it != can_handler->rx_entry_comment.end())
-                    {
-                        comment = comment_it->second;
-                    }
-                }
-                else
-                {
-                    for(auto& i : can_handler->entries)
-                    {
-                        if(i->id == (*it)->frame_id)
-                        {
-                            comment = i->comment;
-                            break;
-                        }
-                    }
-                }
-
-                bool insert_row = false;
-                if(search_pattern.empty())
-                {
-                    insert_row = true;
-                }
-                else
-                {
-                    if(boost::icontains(comment, search_pattern))
-                        insert_row = true;
-                }
-
-                if(insert_row)
-                    InsertRow((*it)->last_execution, (*it)->direction, (*it)->frame_id, (*it)->data, comment);
-                inserted_until++;
+                const auto comment_it = model.rx_comments.find(entry->frame_id);
+                if(comment_it != model.rx_comments.end())
+                    row.comment = comment_it->second;
             }
-            //inserted_until = std::distance(can_handler->m_LogEntries.begin(), it);
-            is_something_inserted = true;
+            else
+            {
+                for(const auto& tx : model.tx_entries)
+                {
+                    if(tx && tx->id == entry->frame_id)
+                    {
+                        row.comment = tx->comment;
+                        break;
+                    }
+                }
+            }
+            rows.push_back(std::move(row));
         }
+        inserted_until = model.log_entries.size();
+    });
+
+    if(rows.empty())
+        return;
+
+    for(auto& row : rows)
+    {
+        if(search_pattern.empty() || boost::icontains(row.comment, search_pattern))
+            InsertRow(row.timestamp, row.direction, row.frame_id, row.data, row.comment);
     }
+    is_something_inserted = true;
 }
 
 void CanLogPanel::InsertRow(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint32_t id, std::vector<uint8_t>& data, std::string& comment)

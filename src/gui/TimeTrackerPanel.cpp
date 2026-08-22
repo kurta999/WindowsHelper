@@ -548,7 +548,7 @@ void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
 
 void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
 {
-    if (ev.GetEventObject() == dynamic_cast<wxObject*>(tracker_grid->m_grid))
+    if (ev.GetEventObject() == static_cast<wxObject*>(tracker_grid->m_grid))
     {
         FinishActiveEdit();
         wxMenu menu;

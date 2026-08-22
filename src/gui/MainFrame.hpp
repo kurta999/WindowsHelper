@@ -11,6 +11,8 @@
 #include "AlarmPanel.hpp"
 #include "TimeTrackerPanel.hpp"
 #include "AppNotification.hpp"
+#include "BackupProgressDialog.hpp"
+#include "TickRegistry.hpp"
 #include "interface/INotificationSink.hpp"
 
 #include <wx/wx.h>
@@ -59,8 +61,8 @@ public:
 	DidPanel* did_panel = nullptr;
 	LogPanel* log_panel = nullptr;
 	wxAuiNotebook* ctrl = nullptr;
-	wxProgressDialog* backup_prog = NULL;
-	std::atomic<bool> show_backup_dlg = false;
+	// !\brief The backup progress dialog, asked for from the backup worker.
+	gui::BackupProgressDialog backup_progress{ this };
 	bool is_initialized = false;
 
 	wxDECLARE_EVENT_TABLE();
@@ -86,6 +88,46 @@ private:
 	void OnHotkey(wxKeyEvent& evt);
 
 	// !\brief Fast timer for frame
+	// !\brief Construct one notebook page, add it, and register whatever timer
+	// ticks its type declares.
+	//
+	// Every panel used to be named in three places - constructed, added to the
+	// notebook, and ticked - so adding a feature meant three edits and omitting
+	// the third produced a panel that simply never updated. `if constexpr` picks
+	// up On10MsTimer/On100msTimer when the panel has one, so the tick list can
+	// no longer disagree with the page list.
+	template <typename PanelT, typename... Args>
+	PanelT* CreatePage(bool enabled, const char* title, const wxArtID& icon, Args&&... args)
+	{
+		if(!enabled)
+			return nullptr;
+
+		PanelT* panel = new PanelT(std::forward<Args>(args)...);
+		m_pendingPages.push_back({ panel, title, icon });
+
+		if constexpr(requires(PanelT& p) { p.On10MsTimer(); })
+			m_tick10ms.Register([panel] { panel->On10MsTimer(); });
+		if constexpr(requires(PanelT& p) { p.On100msTimer(); })
+			m_tick100ms.Register([panel] { panel->On100msTimer(); });
+
+		return panel;
+	}
+
+	/* The frame's own ticks, split around CreatePage so the order the two
+	   timer handlers used to spell out is preserved exactly. */
+	void RegisterLeadingFrameTicks();
+	void RegisterTrailingFrameTicks();
+
+	struct PendingPage
+	{
+		wxWindow* panel = nullptr;
+		const char* title = nullptr;
+		wxArtID icon;
+	};
+	std::vector<PendingPage> m_pendingPages;
+	gui::TickRegistry m_tick10ms;
+	gui::TickRegistry m_tick100ms;
+
 	void On10msTimer(wxTimerEvent& event);
 
 	// !\brief Main timer for frame
@@ -94,17 +136,11 @@ private:
 	// !\brief Handles debug panel related updates
 	void HandleDebugPanelUpdate();
 
-	// !\brief Handles backup progress dialog
-	void HandleBackupProgressDialog();
-
 	// !\brief Handles numlock to be always on
 	void HandleAlwaysOnNumlock();		
 	
 	// !\brief Handles crypto price update
 	void HandleCryptoPriceUpdate();
-
-	// !\brief Handles DID panel update
-	void HandleDidPanelUpdate();
 
 private:
 	// !\brief Handles notifications

@@ -318,7 +318,7 @@ void MyApp::OnBackupStarted()
     CallAfter([this]
     {
         if(auto* frame = dynamic_cast<MyFrame*>(GetTopWindow()))
-            frame->show_backup_dlg = true;
+            frame->backup_progress.SetWanted(true);
     });
 }
 
@@ -340,6 +340,6 @@ void MyApp::OnBackupFinished(const BackupSummary& summary)
         {
             frame->PostNotification(BackupFailedNotification{summary.destination});
         }
-        frame->show_backup_dlg = false;
+        frame->backup_progress.SetWanted(false);
     });
 }

@@ -1,6 +1,7 @@
 #include "pch.hpp"
 #include "../MainFrameAccess.hpp"
 #include "../GridBuilder.hpp"
+#include "../MenuCommand.hpp"
 
 wxBEGIN_EVENT_TABLE(CanSenderPanel, wxPanel)
 EVT_SIZE(CanSenderPanel::OnSize)
@@ -51,217 +52,6 @@ namespace
 
     return frame_id;
 }
-}
-
-CanGrid::CanGrid(wxWindow* parent)
-{
-    /* In CanSenderGridCol order; the static_assert below catches a column
-       added to the enum without a heading here. */
-    static constexpr gui::GridColumn kColumns[]{
-        { "ID" },            // Sender_Id
-        { "Size" },          // Sender_DataSize
-        { "Data", 200 },     // Sender_Data
-        { "Period" },        // Sender_Period
-        { "Count" },         // Sender_Count
-        { "Log", 35 },       // Sender_LogLevel
-        { "Fav", 35 },       // Sender_FavouriteLevel
-        { "Comment", 160 },  // Sender_Comment
-    };
-    static_assert(std::size(kColumns) == CanSenderGridCol::Sender_Max);
-
-    m_grid = gui::BuildGrid(parent, gui::GridSpec{
-        .size = wxSize(800, 250),
-        .initial_rows = 1,
-        .columns = kColumns,
-        .selection_mode = wxGrid::wxGridSelectRows,
-        .hide_row_labels = true,
-    });
-
-    m_grid->GetGridWindow()->Bind(wxEVT_MIDDLE_DOWN, [this](wxMouseEvent& event)
-        {
-            DBG("middle down\n");
-        });
-}
-
-void CanGrid::AddRow(wxString id, wxString dlc, wxString data, wxString period, wxString count, wxString loglevel, wxString comment)
-{
-    int num_rows = m_grid->GetNumberRows();
-    if(num_rows <= cnt)
-        m_grid->AppendRows(1);
-
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Id), id);
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_DataSize), dlc);
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Data), data);
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Period), period);
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Count), count);
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_LogLevel), loglevel);
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Comment), comment);
-
-    m_grid->SetCellEditor(cnt, CanSenderGridCol::Sender_DataSize, new wxGridCellNumberEditor);
-    m_grid->SetCellEditor(cnt, CanSenderGridCol::Sender_Period, new wxGridCellNumberEditor);
-    m_grid->SetCellEditor(cnt, CanSenderGridCol::Sender_LogLevel, new wxGridCellNumberEditor);
-    m_grid->SetCellEditor(cnt, CanSenderGridCol::Sender_FavouriteLevel, new wxGridCellNumberEditor);
-
-    cnt++;
-}
-
-void CanGrid::AddRow(std::unique_ptr<CanTxEntry>& e)
-{
-    int num_rows = m_grid->GetNumberRows();
-    if(num_rows <= cnt)
-        m_grid->AppendRows(1);
-
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Id), wxString::Format("%X", e->id));
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_DataSize), wxString::Format("%lld", e->data.size()));
-
-    std::string hex;
-    utils::ConvertHexBufferToString(e->data, hex);
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Data), hex);
-
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Period), wxString::Format("%d", e->period));
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Count), "0");
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_LogLevel), wxString::Format("%d", e->log_level));
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_FavouriteLevel), wxString::Format("%d", e->favourite_level));
-    m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Comment), e->comment);
-
-    m_grid->SetCellEditor(cnt, CanSenderGridCol::Sender_DataSize, new wxGridCellNumberEditor);
-    m_grid->SetCellEditor(cnt, CanSenderGridCol::Sender_Period, new wxGridCellNumberEditor);
-    m_grid->SetCellEditor(cnt, CanSenderGridCol::Sender_LogLevel, new wxGridCellNumberEditor);
-    m_grid->SetCellEditor(cnt, CanSenderGridCol::Sender_FavouriteLevel, new wxGridCellNumberEditor);
-
-    m_grid->SetReadOnly(cnt, CanSenderGridCol::Sender_Count, true);
-
-    if(e->m_color)
-    {
-        for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-            m_grid->SetCellTextColour(cnt, i, RGB_TO_WXCOLOR(*e->m_color));
-    }
-
-    if(e->m_bg_color)  /* Set custom color if it's given */
-    {
-        for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-            m_grid->SetCellBackgroundColour(cnt, i, RGB_TO_WXCOLOR(*e->m_bg_color));
-    }
-    else  /* Otherway use two colors alternately for all of the lines */
-    {
-        for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-            m_grid->SetCellBackgroundColour(cnt, i, (cnt & 1) ? 0xE6E6E6 : 0xFFFFFF);
-    }
-
-    if(e->m_is_bold || e->m_scale != 1.0 || !e->m_font_face.empty())
-    {
-        wxFont font;
-        font.SetWeight(e->m_is_bold ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL);
-        font.Scale(1.0f);  /* Scale has to be set to default first */
-        
-        for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-            m_grid->SetCellFont(cnt, i, font);
-        
-        font.Scale(e->m_scale);
-
-        if(!e->m_font_face.empty())
-            font.SetFaceName(e->m_font_face);
-
-        for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-            m_grid->SetCellFont(cnt, i, font);
-    }
-
-    grid_to_entry[cnt] = e.get();
-    cnt++;
-}
-
-void CanGrid::RemoveLastRow()
-{
-    int num_rows = m_grid->GetNumberRows();
-    if(num_rows < 1)
-        return;
-    m_grid->DeleteRows(m_grid->GetNumberRows() - 1, 1);
-    cnt--;
-    grid_to_entry.erase(cnt);
-}
-
-void CanGrid::UpdateTxCounter(uint32_t frame_id, size_t count)
-{
-    for(auto& i : grid_to_entry)
-    {
-        if(i.second->id == frame_id)
-        {
-            int max_rows = m_grid->GetNumberRows();
-            if(i.first < max_rows)
-                m_grid->SetCellValue(wxGridCellCoords(i.first, CanSenderGridCol::Sender_Count), wxString::Format("%lld", count));
-            else
-                DBG("invalid column");
-        }
-    }
-}
-
-CanGridRx::CanGridRx(wxWindow* parent)
-{
-    /* In CanSenderGridCol order. The RX grid shows the same columns as TX but
-       sizes three of them differently. */
-    static constexpr gui::GridColumn kColumns[]{
-        { "ID" },            // Sender_Id
-        { "Size" },          // Sender_DataSize
-        { "Data", 200 },     // Sender_Data
-        { "Period" },        // Sender_Period
-        { "Count" },         // Sender_Count
-        { "Log", 30 },       // Sender_LogLevel
-        { "Fav", 30 },       // Sender_FavouriteLevel
-        { "Comment", 160 },  // Sender_Comment
-    };
-    static_assert(std::size(kColumns) == CanSenderGridCol::Sender_Max);
-
-    m_grid = gui::BuildGrid(parent, gui::GridSpec{
-        .size = wxSize(800, 250),
-        .initial_rows = 1,
-        .columns = kColumns,
-        .selection_mode = wxGrid::wxGridSelectRows,
-        .hide_row_labels = true,
-    });
-
-    m_grid->SetCellEditor(cnt, CanSenderGridCol::Sender_LogLevel, new wxGridCellNumberEditor);
-    m_grid->SetCellEditor(cnt, CanSenderGridCol::Sender_FavouriteLevel, new wxGridCellNumberEditor);
-}
-
-void CanGridRx::AddRow(std::unique_ptr<CanRxData>& e)
-{
-    m_grid->AppendRows(1);
-    int num_row = m_grid->GetNumberRows() - 1;
-    m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_Period), "0");
-    m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_Count), "1");
-    rx_grid_to_entry[num_row] = e.get();
-
-    for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-        m_grid->SetCellBackgroundColour(num_row, i, (num_row & 1) ? 0xE6E6E6 : 0xFFFFFF);
-
-    m_grid->SetReadOnly(num_row, CanSenderGridCol::Sender_Id);
-    m_grid->SetReadOnly(num_row, CanSenderGridCol::Sender_DataSize);
-    m_grid->SetReadOnly(num_row, CanSenderGridCol::Sender_Data);
-    m_grid->SetReadOnly(num_row, CanSenderGridCol::Sender_Period);
-    m_grid->SetReadOnly(num_row, CanSenderGridCol::Sender_Count);
-}
-
-void CanGridRx::UpdateRow(int num_row, uint32_t frame_id, std::unique_ptr<CanRxData>& e, std::string& comment)
-{
-    m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_Id), wxString::Format("%X", frame_id));
-    m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_DataSize), wxString::Format("%lld", e->data.size()));
-
-    std::string hex;
-    utils::ConvertHexBufferToString(e->data, hex);
-    m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_Data), hex);
-    m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_Period), wxString::Format("%d", e->period));
-    m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_Count), wxString::Format("%lld", e->count));
-    m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_LogLevel), wxString::Format("%d", e->log_level));
-    m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_FavouriteLevel), wxString::Format("%d", e->favourite_level));
-    m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_Comment), comment);
-}
-
-void CanGridRx::ClearGrid()
-{
-    rx_grid_to_entry.clear();  /* Clear entrie RX grid */
-    cnt = 0;
-    if(m_grid->GetNumberRows())
-        m_grid->DeleteRows(0, m_grid->GetNumberRows());
 }
 
 CanSenderPanel::CanSenderPanel(wxWindow* parent)
@@ -398,17 +188,19 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent)
                 entry->data = { 0, 0, 0, 0, 0, 0, 0, 0 };
                 entry->id = 0x123;
 
-                while(std::find_if(can_handler->entries.begin(), can_handler->entries.end(),
-                    [frame_id = entry->id](const auto& item) { return item->id == frame_id; }) != can_handler->entries.end())  /* Protection against same Frame IDs */
+                /* Choosing a free frame ID and inserting under it has to be one
+                   critical section: the search used to run unlocked, so two
+                   frames could be handed the same ID. */
+                can_handler->WithModel([&](CanEntryHandler::Model& model)
                 {
-                    entry->id++;
-                }
-
-                can_grid_tx->AddRow(entry);
-                {
-                    std::scoped_lock lock{ can_handler->m };
-                    can_handler->entries.insert(can_handler->entries.begin() + (rows[0] + 1), std::move(entry));
-                }
+                    while(std::ranges::any_of(model.tx_entries,
+                        [frame_id = entry->id](const auto& item) { return item && item->id == frame_id; }))
+                    {
+                        entry->id++;
+                    }
+                    can_grid_tx->AddRow(entry);
+                    model.tx_entries.insert(model.tx_entries.begin() + (rows[0] + 1), std::move(entry));
+                });
 
                 RefreshTx();
                 m_grid->SelectRow(rows[0] + 1);
@@ -430,10 +222,8 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent)
                     const CanTxEntry* entry = can_grid_tx->grid_to_entry[i];
                     std::unique_ptr<CanTxEntry> new_entry = std::make_unique<CanTxEntry>(entry->Duplicate());
                     can_grid_tx->AddRow(new_entry);
-                    {
-                        std::scoped_lock lock{ can_handler->m };
-                        can_handler->entries.push_back(std::move(new_entry));
-                    }
+                    can_handler->WithModel([&](CanEntryHandler::Model& model)
+                        { model.tx_entries.push_back(std::move(new_entry)); });
                 }
                 m_grid->SelectRow(m_grid->GetNumberRows() - 1);
             });
@@ -456,23 +246,28 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent)
                 {
                     uint32_t frame_id = std::stoi(can_grid_tx->m_grid->GetCellValue(wxGridCellCoords(i, CanSenderGridCol::Sender_Id)).ToStdString(), nullptr, 16);
                     const CanTxEntry* entry = can_grid_tx->grid_to_entry[i];
+                    can_handler->WithModel([&](CanEntryHandler::Model& model)
                     {
-                        std::scoped_lock lock{ can_handler->m };
+                        auto& tx = model.tx_entries;
+                        if(tx.empty())
+                            return;
 
-                        if(can_handler->entries.front()->id == frame_id)
+                        if(tx.front()->id == frame_id)
                         {
-                            std::rotate(can_handler->entries.begin(), can_handler->entries.begin() + 1, can_handler->entries.end());
+                            std::rotate(tx.begin(), tx.begin() + 1, tx.end());
                         }
                         else
                         {
                             uint32_t frame_id_new = std::stoi(can_grid_tx->m_grid->GetCellValue(wxGridCellCoords(i - 1, CanSenderGridCol::Sender_Id)).ToStdString(), nullptr, 16);
-                            auto this_entry = std::find_if(can_handler->entries.begin(), can_handler->entries.end(), [&frame_id](const auto& item) { return item->id == frame_id; });
-                            auto new_entry = std::find_if(can_handler->entries.begin(), can_handler->entries.end(), [&frame_id_new](const auto& item) { return item->id == frame_id_new; });
+                            auto this_entry = std::ranges::find_if(tx, [&frame_id](const auto& item) { return item->id == frame_id; });
+                            auto new_entry = std::ranges::find_if(tx, [&frame_id_new](const auto& item) { return item->id == frame_id_new; });
+                            if(this_entry == tx.end() || new_entry == tx.end())
+                                return;
 
                             std::iter_swap(this_entry, new_entry);
-                            selection = std::distance(can_handler->entries.begin(), new_entry);
+                            selection = std::distance(tx.begin(), new_entry);
                         }
-                    }
+                    });
                 }
 
                 RefreshTx();
@@ -495,23 +290,28 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent)
                 {
                     uint32_t frame_id = std::stoi(can_grid_tx->m_grid->GetCellValue(wxGridCellCoords(i, CanSenderGridCol::Sender_Id)).ToStdString(), nullptr, 16);
                     const CanTxEntry* entry = can_grid_tx->grid_to_entry[i];
+                    can_handler->WithModel([&](CanEntryHandler::Model& model)
                     {
-                        std::scoped_lock lock{ can_handler->m };
+                        auto& tx = model.tx_entries;
+                        if(tx.empty())
+                            return;
 
-                        if(can_handler->entries.back()->id == frame_id)
+                        if(tx.back()->id == frame_id)
                         {
-                            std::rotate(can_handler->entries.rbegin(), can_handler->entries.rbegin() + 1, can_handler->entries.rend());
+                            std::rotate(tx.rbegin(), tx.rbegin() + 1, tx.rend());
                         }
                         else
                         {
                             uint32_t frame_id_new = std::stoi(can_grid_tx->m_grid->GetCellValue(wxGridCellCoords(i + 1, CanSenderGridCol::Sender_Id)).ToStdString(), nullptr, 16);
-                            auto this_entry = std::find_if(can_handler->entries.begin(), can_handler->entries.end(), [&frame_id](const auto& item) { return item->id == frame_id; });
-                            auto new_entry = std::find_if(can_handler->entries.begin(), can_handler->entries.end(), [&frame_id_new](const auto& item) { return item->id == frame_id_new; });
+                            auto this_entry = std::ranges::find_if(tx, [&frame_id](const auto& item) { return item->id == frame_id; });
+                            auto new_entry = std::ranges::find_if(tx, [&frame_id_new](const auto& item) { return item->id == frame_id_new; });
+                            if(this_entry == tx.end() || new_entry == tx.end())
+                                return;
 
                             std::iter_swap(this_entry, new_entry);
-                            selection = std::distance(can_handler->entries.begin(), new_entry);
+                            selection = std::distance(tx.begin(), new_entry);
                         }
-                    }
+                    });
                 }
 
                 RefreshTx();
@@ -534,8 +334,8 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent)
                     uint32_t frame_id = std::stoi(can_grid_tx->m_grid->GetCellValue(wxGridCellCoords(i, CanSenderGridCol::Sender_Id)).ToStdString(), nullptr, 16);
                     const CanTxEntry* entry = can_grid_tx->grid_to_entry[i];
                     {
-                        std::scoped_lock lock{ can_handler->m };
-                        std::erase_if(can_handler->entries, [frame_id](auto& item) { return item->id == frame_id;  });
+                        can_handler->WithModel([frame_id](CanEntryHandler::Model& model)
+                            { std::erase_if(model.tx_entries, [frame_id](auto& item) { return item->id == frame_id; }); });
                     }
                 }
 
@@ -614,10 +414,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent)
         m_ClearRx->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
             {
                 std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-                {
-                    std::scoped_lock lock{ can_handler->m };
-                    can_handler->m_rxData.clear();
-                }
+                can_handler->WithModel([](CanEntryHandler::Model& model) { model.rx_data.clear(); });
                 can_grid_rx->ClearGrid();
             });
         h_sizer_3->Add(m_ClearRx);
@@ -632,59 +429,48 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent)
 void CanSenderPanel::On10MsTimer()
 {
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    if(search_pattern_rx.empty())
+
+    /* Snapshot the received frames under the lock, then draw.
+       This used to iterate m_rxData directly - a map the CAN receive thread
+       inserts into - and hand a live unique_ptr to the grid, while also
+       recording raw CanRxData pointers that "Clear RX" invalidated. */
+    std::vector<CanGridRx::RxRow> rows;
+    can_handler->WithModel([&](CanEntryHandler::Model& model)
     {
-        for(auto& entry : can_handler->m_rxData)
+        rows.reserve(model.rx_data.size());
+        for(const auto& [frame_id, data] : model.rx_data)
         {
-            bool found_in_grid = false;
-            for(auto& i : can_grid_rx->rx_grid_to_entry)
-            {
-                if(can_grid_rx->rx_grid_to_entry[i.first] == entry.second.get())
-                {
-                    std::string comment;
-                    auto it = can_handler->rx_entry_comment.find(entry.first);
-                    if(it != can_handler->rx_entry_comment.end())
-                        comment = it->second;
-                    can_grid_rx->UpdateRow(i.first, entry.first, entry.second, comment);
+            if(!data)
+                continue;
 
-                    found_in_grid = true;
-                    break;
-                }
-            }
+            CanGridRx::RxRow row;
+            row.frame_id = frame_id;
+            row.data = data->data;
+            row.period = data->period;
+            row.count = data->count;
+            row.log_level = data->log_level;
+            row.favourite_level = data->favourite_level;
 
-            if(!found_in_grid)
-            {
-                can_grid_rx->AddRow(entry.second);
-            }
+            const auto comment_it = model.rx_comments.find(frame_id);
+            if(comment_it != model.rx_comments.end())
+                row.comment = comment_it->second;
+
+            rows.push_back(std::move(row));
         }
-    }
-    else
+    });
+
+    for(const auto& row : rows)
     {
-        for(auto& entry : can_handler->m_rxData)
-        {
-            std::string comment;
-            auto it = can_handler->rx_entry_comment.find(entry.first);
-            if(it != can_handler->rx_entry_comment.end())
-                comment = it->second;
-            if(boost::icontains(comment, search_pattern_rx))
-            {
-                bool found_in_grid = false;
-                for(auto& i : can_grid_rx->rx_grid_to_entry)
-                {
-                    if(can_grid_rx->rx_grid_to_entry[i.first] == entry.second.get())
-                    {
-                        can_grid_rx->UpdateRow(i.first, entry.first, entry.second, comment);
-                        found_in_grid = true;
-                        break;
-                    }
-                }
+        if(!search_pattern_rx.empty() && !boost::icontains(row.comment, search_pattern_rx))
+            continue;
 
-                if(!found_in_grid)
-                {
-                    can_grid_rx->AddRow(entry.second);
-                }
-            }
-        }
+        const auto existing = std::ranges::find_if(can_grid_rx->rx_grid_to_entry,
+            [&row](const auto& entry) { return entry.second == row.frame_id; });
+
+        if(existing != can_grid_rx->rx_grid_to_entry.end())
+            can_grid_rx->UpdateRow(existing->first, row);
+        else
+            can_grid_rx->AddRow(row);
     }
 }
 
@@ -698,45 +484,45 @@ void CanSenderPanel::RefreshSubpanels()
 void CanSenderPanel::RefreshTx()
 {
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    std::scoped_lock lock{ can_handler->m };
     if(can_grid_tx->m_grid->GetNumberRows())
         can_grid_tx->m_grid->DeleteRows(0, can_grid_tx->m_grid->GetNumberRows());
     can_grid_tx->cnt = 0;
     can_grid_tx->grid_to_entry.clear();
 
-    uint8_t default_favourite_level = can_handler->GetFavouriteLevel();
-    if(search_pattern_tx.empty())
+    const uint8_t default_favourite_level = can_handler->GetFavouriteLevel();
+    can_handler->WithModel([&](CanEntryHandler::Model& model)
     {
-        for(auto& i : can_handler->entries)
+        for(auto& i : model.tx_entries)
         {
-            if(default_favourite_level <= i->favourite_level)
-                can_grid_tx->AddRow(i);
+            if(!i || default_favourite_level > i->favourite_level)
+                continue;
+            if(!search_pattern_tx.empty() && !boost::icontains(i->comment, search_pattern_tx))
+                continue;
+            can_grid_tx->AddRow(i);
         }
-    }
-    else
-    {
-        for(auto& i : can_handler->entries)
-        {
-            if(default_favourite_level <= i->favourite_level)
-            {
-                if(boost::icontains(i->comment, search_pattern_tx))
-                    can_grid_tx->AddRow(i);
-            }
-        }
-    }
+    });
 }
 
 void CanSenderPanel::RefreshRx()
 {
     std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    std::scoped_lock lock{ can_handler->m };
 
-    for(int i = 0; i != can_grid_rx->m_grid->GetNumberRows(); i++)
+    /* Collect the comments first so the grid is filled with the lock released. */
+    std::vector<std::pair<int, std::string>> comments;
+    can_handler->WithModel([&](CanEntryHandler::Model& model)
     {
-        uint32_t frame_id = std::stoi(can_grid_rx->m_grid->GetCellValue(wxGridCellCoords(i, CanSenderGridCol::Sender_Id)).ToStdString(), nullptr, 16);
-        auto it = can_handler->rx_entry_comment.find(frame_id);
-        can_grid_rx->m_grid->SetCellValue(wxGridCellCoords(i, CanSenderGridCol::Sender_Comment), it != can_handler->rx_entry_comment.end() ? it->second : "");
-    }
+        for(int i = 0; i != can_grid_rx->m_grid->GetNumberRows(); i++)
+        {
+            const auto frame_id = FrameIdAt(can_grid_rx->m_grid, i);
+            if(!frame_id)
+                continue;
+            const auto it = model.rx_comments.find(*frame_id);
+            comments.emplace_back(i, it != model.rx_comments.end() ? it->second : std::string{});
+        }
+    });
+
+    for(const auto& [row, comment] : comments)
+        can_grid_rx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_Comment), comment);
 }
 
 void CanSenderPanel::RefreshGuiIconsBasedOnSettings()
@@ -749,7 +535,7 @@ void CanSenderPanel::RefreshGuiIconsBasedOnSettings()
 void CanSenderPanel::OnCellValueChanged(wxGridEvent& ev)
 {
     int row = ev.GetRow(), col = ev.GetCol();
-    if(ev.GetEventObject() == dynamic_cast<wxObject*>(can_grid_rx->m_grid))
+    if(ev.GetEventObject() == static_cast<wxObject*>(can_grid_rx->m_grid))
     {
         wxString new_value = can_grid_rx->m_grid->GetCellValue(row, col);
         switch(col)
@@ -763,17 +549,37 @@ void CanSenderPanel::OnCellValueChanged(wxGridEvent& ev)
 
                 wxString log_str = can_grid_rx->m_grid->GetCellValue(row, CanSenderGridCol::Sender_LogLevel);
                 std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
+                uint8_t log_level = 0;
+                bool parsed = true;
                 try
                 {
-                    uint8_t log_level = static_cast<uint8_t>(std::stoi(log_str.ToStdString()));
-                    can_handler->m_rxData[frame_id]->log_level = log_level;
-                    can_handler->m_RxLogLevels[frame_id] = log_level;
+                    log_level = static_cast<uint8_t>(std::stoi(log_str.ToStdString()));
                 }
                 catch(const std::exception& e)
                 {
                     LOG(LogLevel::Error, "stoi exception: {}", e.what());
-                    can_grid_rx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_LogLevel), wxString::Format("%d", can_handler->m_rxData[frame_id]->log_level));
+                    parsed = false;
                 }
+
+                /* m_rxData[frame_id] used to be indexed with operator[], which
+                   inserts a null unique_ptr for a frame that was never received
+                   and then dereferences it. */
+                uint8_t current = 0;
+                can_handler->WithModel([&](CanEntryHandler::Model& model)
+                {
+                    const auto it = model.rx_data.find(frame_id);
+                    if(it == model.rx_data.end() || !it->second)
+                        return;
+                    if(parsed)
+                    {
+                        it->second->log_level = log_level;
+                        model.rx_log_levels[frame_id] = log_level;
+                    }
+                    current = it->second->log_level;
+                });
+
+                if(!parsed)
+                    can_grid_rx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_LogLevel), wxString::Format("%d", current));
                 break;
             }
             case CanSenderGridCol::Sender_FavouriteLevel:
@@ -785,17 +591,31 @@ void CanSenderPanel::OnCellValueChanged(wxGridEvent& ev)
 
                 wxString fav_str = can_grid_rx->m_grid->GetCellValue(row, CanSenderGridCol::Sender_FavouriteLevel);
                 std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
+                uint8_t fav_level = 0;
+                bool parsed = true;
                 try
                 {
-                    uint8_t fav_level = static_cast<uint8_t>(std::stoi(fav_str.ToStdString()));
-                    can_handler->m_rxData[frame_id]->favourite_level = fav_level;
-                    //can_handler->m_RxLogLevels[frame_id] = log_level;
+                    fav_level = static_cast<uint8_t>(std::stoi(fav_str.ToStdString()));
                 }
                 catch(const std::exception& e)
                 {
                     LOG(LogLevel::Error, "stoi exception: {}", e.what());
-                    can_grid_rx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_FavouriteLevel), wxString::Format("%d", can_handler->m_rxData[frame_id]->favourite_level));
+                    parsed = false;
                 }
+
+                uint8_t current = 0;
+                can_handler->WithModel([&](CanEntryHandler::Model& model)
+                {
+                    const auto it = model.rx_data.find(frame_id);
+                    if(it == model.rx_data.end() || !it->second)
+                        return;
+                    if(parsed)
+                        it->second->favourite_level = fav_level;
+                    current = it->second->favourite_level;
+                });
+
+                if(!parsed)
+                    can_grid_rx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_FavouriteLevel), wxString::Format("%d", current));
                 break;
             }
             case CanSenderGridCol::Sender_Comment:
@@ -806,31 +626,50 @@ void CanSenderPanel::OnCellValueChanged(wxGridEvent& ev)
                 const uint32_t frame_id = *parsed_id;
 
                 std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-                std::scoped_lock lock{ can_handler->m };
-                can_handler->rx_entry_comment[frame_id] = std::move(new_value.ToStdString());
+                can_handler->WithModel([&](CanEntryHandler::Model& model)
+                    { model.rx_comments[frame_id] = new_value.ToStdString(); });
                 break;
             }
         }
     }
-    else if(ev.GetEventObject() == dynamic_cast<wxObject*>(can_grid_tx->m_grid))
+    else if(ev.GetEventObject() == static_cast<wxObject*>(can_grid_tx->m_grid))
     {
         wxString new_value = can_grid_tx->m_grid->GetCellValue(row, col);
         switch(col)
         {
             case CanSenderGridCol::Sender_Id:
             {
-                uint32_t frame_id = std::stoi(new_value.ToStdString(), nullptr, 16);
+                const std::optional<uint32_t> parsed_id = FrameIdAt(can_grid_tx->m_grid, row);
+                if(!parsed_id)
+                    break;
+                const uint32_t frame_id = *parsed_id;
                 std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-                for(auto& i : can_handler->entries)
+
+                /* Check for a clash and renumber in one critical section; the
+                   dialog is shown afterwards, with the lock released. The
+                   entry itself is excluded from the check, so re-entering a
+                   frame's existing ID is not reported as a duplicate. */
+                bool duplicate = false;
+                uint32_t previous_id = 0;
+                can_handler->WithModel([&](CanEntryHandler::Model& model)
                 {
-                    if(i->id == frame_id)
-                    {
-                        wxMessageDialog(this, "Given CAN Fame ID already added to the list!", "Error", wxOK).ShowModal();
-                        can_grid_tx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_Id), wxString::Format("%X", can_grid_tx->grid_to_entry[row]->id));
+                    CanTxEntry* target = can_grid_tx->grid_to_entry[row];
+                    if(!target)
                         return;
-                    }
+                    previous_id = target->id;
+                    duplicate = std::ranges::any_of(model.tx_entries, [&](const auto& i)
+                        { return i && i.get() != target && i->id == frame_id; });
+                    if(!duplicate)
+                        target->id = frame_id;
+                });
+
+                if(duplicate)
+                {
+                    wxMessageDialog(this, "Given CAN Frame ID already added to the list!", "Error", wxOK).ShowModal();
+                    can_grid_tx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_Id),
+                        wxString::Format("%X", previous_id));
+                    return;
                 }
-                can_grid_tx->grid_to_entry[row]->id = frame_id;
                 break;
             }
             case CanSenderGridCol::Sender_DataSize:
@@ -945,184 +784,145 @@ void CanSenderPanel::OnCellLeftDoubleClick(wxGridEvent& ev)
     DBG("left dclick");
     int row = ev.GetRow(), col = ev.GetCol();
 
-    if(ev.GetEventObject() == dynamic_cast<wxObject*>(can_grid_tx->m_grid))
+    if(ev.GetEventObject() == static_cast<wxObject*>(can_grid_tx->m_grid))
         can_grid_tx->m_grid->SetReadOnly(row, col, can_grid_tx->m_grid->IsReadOnly(row, col));
     ev.Skip();
 }
 */
-void CanSenderPanel::OnCellRightClick(wxGridEvent& ev)
+// !\brief Show the bit editor for a received frame.
+void CanSenderPanel::ShowRxFrameBits(uint32_t frame_id)
 {
-    int row = ev.GetRow(), col = ev.GetCol();
-    if(ev.GetEventObject() == dynamic_cast<wxObject*>(can_grid_rx->m_grid))
+    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
+    CanBitfieldInfo info = can_handler->GetMapForFrameId(frame_id, true);
+    if(info.empty())
     {
-        wxMenu menu;
-        menu.Append(ID_CanSenderMoreInfo, "&Show bits")->SetBitmap(wxArtProvider::GetBitmap(wxART_CDROM, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        menu.Append(ID_CanSenderLogForFrame, "&Log")->SetBitmap(wxArtProvider::GetBitmap(wxART_FOLDER, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        menu.Append(ID_CanSenderEditStyle, "&Edit style")->SetBitmap(wxArtProvider::GetBitmap(wxART_EDIT, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        menu.Append(ID_CanSenderRemoveRxFrame, "&Remove")->SetBitmap(wxArtProvider::GetBitmap(wxART_DELETE, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        int ret = GetPopupMenuSelectionFromUser(menu);
-
-        switch(ret)
-        {
-            case ID_CanSenderMoreInfo:
-            {
-                std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-                const std::optional<uint32_t> parsed_id = FrameIdAt(can_grid_rx->m_grid, row);
-                if(!parsed_id)
-                    break;
-                const uint32_t frame_id = *parsed_id;
-
-                CanBitfieldInfo info = can_handler->GetMapForFrameId(frame_id, true);
-                if(info.size() == 0)
-                {
-                    wxMessageDialog(this, "There are no mapping found for selected CAN Frame", "Error", wxOK).ShowModal();
-                    return;
-                }
-
-                m_BitfieldEditor->ShowDialog(frame_id, true, info);
-                break;
-            }
-            case ID_CanSenderLogForFrame:
-            {
-                std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-                const std::optional<uint32_t> parsed_id = FrameIdAt(can_grid_rx->m_grid, row);
-                if(!parsed_id)
-                    break;
-                const uint32_t frame_id = *parsed_id;
-
-                std::vector<std::string> logs;
-                can_handler->GenerateLogForFrame(frame_id, true, logs);
-
-                if(logs.empty())
-                {
-                    wxMessageDialog(this, "In order to see the logs for frames, enable Recording in Log panel", "Error", wxOK).ShowModal();
-                }
-                else
-                    m_LogForFrame->ShowDialog(logs);
-                break;
-            }
-            case ID_CanSenderEditStyle:
-            {
-
-                break;
-            }
-            case ID_CanSenderRemoveRxFrame:
-            {
-                std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-                const std::optional<uint32_t> parsed_id = FrameIdAt(can_grid_rx->m_grid, row);
-                if(!parsed_id)
-                    break;
-                const uint32_t frame_id = *parsed_id;
-
-                can_handler->m_rxData.erase(frame_id);  /* Remove this entry from CanEntryHandler's map */
-                can_grid_rx->ClearGrid();
-                break;
-            }
-        }
+        wxMessageDialog(this, "There are no mapping found for selected CAN Frame", "Error", wxOK).ShowModal();
+        return;
     }
-    else if(ev.GetEventObject() == dynamic_cast<wxObject*>(can_grid_tx->m_grid))
+    m_BitfieldEditor->ShowDialog(frame_id, true, info);
+}
+
+// !\brief Edit a transmitted frame's payload bit by bit, reapplying until the
+// user stops pressing Apply.
+void CanSenderPanel::EditTxFrameBits(uint32_t frame_id, int row)
+{
+    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
+    for(;;)
     {
-        wxMenu menu;
-        menu.Append(ID_CanSenderMoreInfo, "&Edit bits")->SetBitmap(wxArtProvider::GetBitmap(wxART_CDROM, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        menu.Append(ID_CanSenderEditStyle, "&Edit style")->SetBitmap(wxArtProvider::GetBitmap(wxART_EDIT, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        menu.Append(ID_CanSenderLogForFrame, "&Log")->SetBitmap(wxArtProvider::GetBitmap(wxART_FOLDER, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        int ret = GetPopupMenuSelectionFromUser(menu);
-
-        switch(ret)
+        CanBitfieldInfo info = can_handler->GetMapForFrameId(frame_id, false);
+        if(info.empty())
         {
-            case ID_CanSenderMoreInfo:
+            wxMessageDialog(this, "There are no mapping found for selected CAN Frame", "Error", wxOK).ShowModal();
+            return;
+        }
+
+        m_BitfieldEditor->ShowDialog(frame_id, false, info);
+        const auto click = m_BitfieldEditor->GetClickType();
+        if(click == BitEditorDialog::ClickType::Apply || click == BitEditorDialog::ClickType::Ok)
+        {
+            can_handler->ApplyEditingOnFrameId(frame_id, m_BitfieldEditor->GetOutput());
+
+            const CanTxEntry* entry = can_grid_tx->grid_to_entry[row];
+            if(entry)
             {
-                std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-                const std::optional<uint32_t> parsed_id = FrameIdAt(can_grid_tx->m_grid, row);
-                if(!parsed_id)
-                    break;
-                const uint32_t frame_id = *parsed_id;
-
-                bool to_exit = false;
-                while(!to_exit)
-                {
-                    CanBitfieldInfo info = can_handler->GetMapForFrameId(frame_id, false);
-                    if(info.size() == 0)
-                    {
-                        wxMessageDialog(this, "There are no mapping found for selected CAN Frame", "Error", wxOK).ShowModal();
-                        return;
-                    }
-
-                    m_BitfieldEditor->ShowDialog(frame_id, false, info);
-                    if(m_BitfieldEditor->GetClickType() == BitEditorDialog::ClickType::Apply || m_BitfieldEditor->GetClickType() == BitEditorDialog::ClickType::Ok)
-                    {
-                        std::vector<std::string> ret = m_BitfieldEditor->GetOutput();
-                        can_handler->ApplyEditingOnFrameId(frame_id, ret);
-
-                        std::string hex;
-                        utils::ConvertHexBufferToString(can_grid_tx->grid_to_entry[row]->data, hex);
-                        can_grid_tx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_Data), wxString(hex));
-                        can_grid_tx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_DataSize),
-                            wxString::Format("%lld", can_grid_tx->grid_to_entry[row]->data.size()));
-                    }
-
-                    if(m_BitfieldEditor->GetClickType() != BitEditorDialog::ClickType::Apply)
-                    {
-                        to_exit = true;
-                        break;
-                    }
-                }
-                break;
-            }
-            case ID_CanSenderEditStyle:
-            {
-                std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-                const std::optional<uint32_t> parsed_id = FrameIdAt(can_grid_tx->m_grid, row);
-                if(!parsed_id)
-                    break;
-                const uint32_t frame_id = *parsed_id;
-
-                auto tx_entry_opt = can_handler->FindTxCanEntryByFrame(frame_id);
-                if(tx_entry_opt.has_value())
-                {
-                    CanTxEntry& tx_entry = tx_entry_opt->get();
-                    m_StyleEditDialog->ShowDialog(tx_entry.m_color, tx_entry.m_bg_color, tx_entry.m_is_bold, tx_entry.m_font_face, tx_entry.m_scale);
-
-                    if(m_StyleEditDialog->IsApplyClicked())
-                    {
-                        tx_entry.m_color = m_StyleEditDialog->GetTextColor();
-                        tx_entry.m_bg_color = m_StyleEditDialog->GetBgColor();
-                        tx_entry.m_is_bold = m_StyleEditDialog->IsBold();
-                        tx_entry.m_scale = m_StyleEditDialog->GetScale();
-                        tx_entry.m_font_face = m_StyleEditDialog->GetFontFace();
-
-                        RefreshTx();
-                    }
-                }
-                break;
-            }
-            case ID_CanSenderLogForFrame:
-            {
-                std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-                const std::optional<uint32_t> parsed_id = FrameIdAt(can_grid_tx->m_grid, row);
-                if(!parsed_id)
-                    break;
-                const uint32_t frame_id = *parsed_id;
-
-                std::vector<std::string> logs;
-                can_handler->GenerateLogForFrame(frame_id, false, logs);
-
-                if(logs.empty())
-                {
-                    wxMessageDialog(this, "In order to see the logs for frames, enable Recording in Log panel", "Error", wxOK).ShowModal();
-                    return;
-                }
-
-                m_LogForFrame->ShowDialog(logs);
-                break;
+                std::string hex;
+                utils::ConvertHexBufferToString(entry->data, hex);
+                can_grid_tx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_Data), wxString(hex));
+                can_grid_tx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_DataSize),
+                    wxString::Format("%lld", entry->data.size()));
             }
         }
+
+        if(click != BitEditorDialog::ClickType::Apply)
+            return;
     }
 }
 
+// !\brief Show the recorded traffic for one frame, or explain why there is none.
+void CanSenderPanel::ShowLogForFrame(uint32_t frame_id, bool is_rx)
+{
+    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
+    std::vector<std::string> logs;
+    can_handler->GenerateLogForFrame(frame_id, is_rx, logs);
+
+    if(logs.empty())
+    {
+        wxMessageDialog(this, "In order to see the logs for frames, enable Recording in Log panel",
+            "Error", wxOK).ShowModal();
+        return;
+    }
+    m_LogForFrame->ShowDialog(logs);
+}
+
+// !\brief Restyle one transmitted frame's row.
+void CanSenderPanel::EditTxFrameStyle(uint32_t frame_id)
+{
+    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
+    auto tx_entry_opt = can_handler->FindTxCanEntryByFrame(frame_id);
+    if(!tx_entry_opt.has_value())
+        return;
+
+    CanTxEntry& tx_entry = tx_entry_opt->get();
+    m_StyleEditDialog->ShowDialog(tx_entry.m_color, tx_entry.m_bg_color, tx_entry.m_is_bold,
+        tx_entry.m_font_face, tx_entry.m_scale);
+    if(!m_StyleEditDialog->IsApplyClicked())
+        return;
+
+    tx_entry.m_color = m_StyleEditDialog->GetTextColor();
+    tx_entry.m_bg_color = m_StyleEditDialog->GetBgColor();
+    tx_entry.m_is_bold = m_StyleEditDialog->IsBold();
+    tx_entry.m_scale = m_StyleEditDialog->GetScale();
+    tx_entry.m_font_face = m_StyleEditDialog->GetFontFace();
+    RefreshTx();
+}
+
+// !\brief Stop showing a received frame.
+void CanSenderPanel::RemoveRxFrame(uint32_t frame_id)
+{
+    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
+    can_handler->WithModel([frame_id](CanEntryHandler::Model& model)
+        { model.rx_data.erase(frame_id); });
+    can_grid_rx->ClearGrid();
+}
+
+void CanSenderPanel::OnCellRightClick(wxGridEvent& ev)
+{
+    const int row = ev.GetRow();
+
+    if(ev.GetEventObject() == static_cast<wxObject*>(can_grid_rx->m_grid))
+    {
+        const auto frame_id = FrameIdAt(can_grid_rx->m_grid, row);
+        if(!frame_id)
+            return;
+
+        const gui::MenuEntry entries[]{
+            gui::MenuCommand{ "&Show bits", [this, id = *frame_id] { ShowRxFrameBits(id); }, wxART_CDROM },
+            gui::MenuCommand{ "&Log", [this, id = *frame_id] { ShowLogForFrame(id, true); }, wxART_FOLDER },
+            gui::MenuCommand{ "&Remove", [this, id = *frame_id] { RemoveRxFrame(id); }, wxART_DELETE },
+        };
+        gui::RunContextMenu(this, entries);
+        return;
+    }
+
+    if(ev.GetEventObject() == static_cast<wxObject*>(can_grid_tx->m_grid))
+    {
+        const auto frame_id = FrameIdAt(can_grid_tx->m_grid, row);
+        if(!frame_id)
+            return;
+
+        const gui::MenuEntry entries[]{
+            gui::MenuCommand{ "&Edit bits", [this, id = *frame_id, row] { EditTxFrameBits(id, row); }, wxART_CDROM },
+            gui::MenuCommand{ "&Edit style", [this, id = *frame_id] { EditTxFrameStyle(id); }, wxART_EDIT },
+            gui::MenuCommand{ "&Log", [this, id = *frame_id] { ShowLogForFrame(id, false); }, wxART_FOLDER },
+        };
+        gui::RunContextMenu(this, entries);
+    }
+}
+
+
 void CanSenderPanel::OnGridLabelRightClick(wxGridEvent& ev)
 {
-    if(ev.GetEventObject() == dynamic_cast<wxObject*>(can_grid_rx->m_grid) || ev.GetEventObject() == dynamic_cast<wxObject*>(can_grid_tx->m_grid))
+    if(ev.GetEventObject() == static_cast<wxObject*>(can_grid_rx->m_grid) || ev.GetEventObject() == static_cast<wxObject*>(can_grid_tx->m_grid))
     {
         wxMenu menu;
         menu.Append(ID_CanSenderEditLogLevel, "&Edit log level")->SetBitmap(wxArtProvider::GetBitmap(wxART_CDROM, wxART_OTHER, FromDIP(wxSize(14, 14))));
@@ -1560,3 +1360,4 @@ void CanSenderEditDialog::OnApply(wxCommandEvent& WXUNUSED(event))
     Close();
     m_IsApplyClicked = true;
 }
+

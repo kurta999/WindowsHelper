@@ -90,32 +90,45 @@ ModbusGraphFrame::ModbusGraphFrame(wxWindow* parent)
     Bind(wxEVT_CLOSE_WINDOW, &ModbusGraphFrame::OnClose, this);
 }
 
-bool ModbusGraphFrame::AddItem(ModbusItem* item)
+bool ModbusGraphFrame::AddItem(ModbusEntryHandler::Table table, size_t index, const wxString& name)
 {
-    if(!item)
-        return false;
     std::scoped_lock lock(m_seriesMutex);
-    if(m_series.size() >= MaxItems || std::ranges::any_of(m_series, [item](const auto& s) { return s.item == item; }))
+    const bool already_watched = std::ranges::any_of(m_series,
+        [table, index](const auto& s) { return s.table == table && s.index == index; });
+    if(m_series.size() >= MaxItems || already_watched)
         return false;
-    m_series.push_back({ item, item->m_Name, GraphColor(m_series.size()), {} });
+    m_series.push_back({ table, index, name, GraphColor(m_series.size()), {} });
     RefreshWatchedItems();
     return true;
 }
 
-void ModbusGraphFrame::RemoveItem(ModbusItem* item)
+void ModbusGraphFrame::RemoveItem(ModbusEntryHandler::Table table, size_t index)
 {
     std::scoped_lock lock(m_seriesMutex);
-    std::erase_if(m_series, [item](const auto& series) { return series.item == item; });
+    std::erase_if(m_series,
+        [table, index](const auto& series) { return series.table == table && series.index == index; });
     RefreshWatchedItems();
 }
 
-void ModbusGraphFrame::RecordSamples(const ModbusItemType&)
+void ModbusGraphFrame::RecordSamples()
 {
+    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
+    if(!modbus_handler)
+        return;
+
     std::scoped_lock lock(m_seriesMutex);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_startTime).count();
     for(auto& series : m_series)
     {
-        series.points.push_back({ seconds, GetModbusItemDisplayNumericValue(*series.item) });
+        /* The previous version took the table as a parameter, ignored it, and
+           dereferenced a stored ModbusItem* that a device change could already
+           have freed. Asking the handler both takes its lock and reports a
+           register that is no longer there. */
+        const auto value = modbus_handler->SampleValue(series.table, series.index);
+        if(!value)
+            continue;
+
+        series.points.push_back({ seconds, *value });
         if(series.points.size() > MaxSamplesPerItem)
             series.points.pop_front();
     }

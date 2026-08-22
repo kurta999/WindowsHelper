@@ -7,6 +7,7 @@
 #include "ModbusWriteQueue.hpp"
 #include "ModbusFrameLog.hpp"
 #include "ModbusTypeTraits.hpp"
+#include "ModbusItemRender.hpp"
 #include <atomic>
 #include <map>
 #include "ModbusMasterSerialPort.hpp"
@@ -135,7 +136,7 @@ public:
     size_t GetTxFrameCount() const { return tx_frame_cnt.load(std::memory_order_relaxed); }
     size_t GetRxFrameCount() const { return rx_frame_cnt.load(std::memory_order_relaxed); }
     size_t GetErrFrameCount() const { return err_frame_cnt.load(std::memory_order_relaxed); }
-    std::chrono::steady_clock::time_point GetStartTime() { return start_time; }
+    std::chrono::steady_clock::time_point GetStartTime() const { std::scoped_lock lock(m); return start_time; }
 
     // !\brief Frame recording starts only once the composition root has finished
     // wiring everything up. The flag is pushed in from there rather than read
@@ -153,7 +154,83 @@ public:
     static uint32_t getBranchIDByName(const std::string& name);
     static const std::map<uint32_t, std::string> gModbusBranches;
 
-    // Public data accessed by GUI panels
+    // !\brief Which register table an operation addresses.
+    using Table = IModbusValueObserver::Table;
+
+    // !\brief Run `fn` over one register table with the model lock held.
+    //
+    // The four tables used to be public members. The GUI took a reference to
+    // one at construction and read the items on its 10 ms timer while the
+    // polling worker wrote the same items under `m` - a data race that the
+    // mutex sitting next to them did nothing to prevent, because nothing
+    // obliged a reader to take it. One call site out of thirty did.
+    //
+    // Reaching a table only through a visitor makes the lock impossible to
+    // forget. `fn` receives `ModbusItemType&` (or a const reference from the
+    // const overload) and may return a value, which is forwarded on.
+    //
+    // `fn` must not call back into a handler method that takes the model lock -
+    // SetSlaveId, GetSlaveId, GetStartTime, ChangeDevice, SetPollingStatus,
+    // ApplyEditingOnHolding or GetMapForHolding - because `m` is not recursive.
+    template <typename F> decltype(auto) WithTable(Table table, F&& fn)
+    {
+        std::scoped_lock lock(m);
+        return std::forward<F>(fn)(TableRef(table));
+    }
+
+    template <typename F> decltype(auto) WithTable(Table table, F&& fn) const
+    {
+        std::scoped_lock lock(m);
+        return std::forward<F>(fn)(TableRef(table));
+    }
+
+    // !\brief How many items a table holds.
+    [[nodiscard]] size_t ItemCount(Table table) const
+    {
+        std::scoped_lock lock(m);
+        return TableRef(table).size();
+    }
+
+    // !\brief How one item should currently appear, or nothing when `index` is
+    // no longer in range - which happens when the device changed underneath the
+    // caller.
+    [[nodiscard]] std::optional<ModbusCellRender> RenderItem(Table table, size_t index) const
+    {
+        std::scoped_lock lock(m);
+        const ModbusItemType& items = TableRef(table);
+        if(index >= items.size() || !items[index])
+            return std::nullopt;
+        return RenderModbusItem(*items[index]);
+    }
+
+    // !\brief One register's current value as a number, for the live graph, or
+    // nothing when `index` no longer exists.
+    [[nodiscard]] std::optional<double> SampleValue(Table table, size_t index) const
+    {
+        std::scoped_lock lock(m);
+        const ModbusItemType& items = TableRef(table);
+        if(index >= items.size() || !items[index])
+            return std::nullopt;
+        return GetModbusItemDisplayNumericValue(*items[index]);
+    }
+
+    // !\brief The configured entry counts, as an owning copy.
+    [[nodiscard]] NumModbusEntries EntryCounts() const
+    {
+        std::scoped_lock lock(m);
+        return m_numEntries;
+    }
+
+    // !\brief Record how many registers a table now spans, after the register
+    // editor has added or removed one.
+    void SetRegisterCount(Table table, size_t count);
+
+private:
+    enum class RegisterTable { Holding, Input };
+
+    [[nodiscard]] ModbusItemType& TableRef(Table table);
+    [[nodiscard]] const ModbusItemType& TableRef(Table table) const;
+
     uint8_t m_slaveId = 1;
     ModbusItemType m_coils;
     ModbusItemType m_inputStatus;
@@ -166,9 +243,6 @@ public:
     uint16_t m_used_branch = 1;
     std::chrono::steady_clock::time_point start_time;
     mutable std::mutex m;
-
-private:
-    enum class RegisterTable { Holding, Input };
 
     void HandleBoolReading(std::vector<uint8_t>& reg, ModbusItemType& items, size_t num_items);
     void HandleBoolReadingByOffset(const std::map<size_t, uint8_t>& reg, ModbusItemType& items,

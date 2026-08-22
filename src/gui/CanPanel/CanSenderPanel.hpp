@@ -51,12 +51,29 @@ class CanGridRx
 public:
     CanGridRx(wxWindow* parent);
 
-    void AddRow(std::unique_ptr<CanRxData>& e);
-    void UpdateRow(int num_row, uint32_t frame_id, std::unique_ptr<CanRxData>& e, std::string& comment);
+    // !\brief One received frame as the grid needs it: an owning copy taken
+    // under the handler's lock, so nothing here points into the live model.
+    struct RxRow
+    {
+        uint32_t frame_id = 0;
+        std::vector<uint8_t> data;
+        uint32_t period = 0;
+        size_t count = 0;
+        uint8_t log_level = 0;
+        uint8_t favourite_level = 0;
+        std::string comment;
+    };
+
+    void AddRow(const RxRow& row);
+    void UpdateRow(int num_row, const RxRow& row);
     void ClearGrid();
 
     wxGrid* m_grid = nullptr;
-    std::map<uint16_t, CanRxData*> rx_grid_to_entry;  /* Helper map for storing an additional ID to CanRxData */
+
+    /* Grid row -> CAN frame ID. This was a map to CanRxData*, so every lookup
+       compared pointers into a map the receive thread could rehash, and a
+       cleared RX list left every entry dangling. */
+    std::map<uint16_t, uint32_t> rx_grid_to_entry;
 
     size_t cnt = 0;
 };
@@ -93,6 +110,14 @@ private:
     void OnCellLeftDoubleClick(wxGridEvent& ev);
     */
     void OnCellRightClick(wxGridEvent& ev);
+
+    /* One named action per context-menu entry. These were the bodies of a
+       167-line switch. */
+    void ShowRxFrameBits(uint32_t frame_id);
+    void EditTxFrameBits(uint32_t frame_id, int row);
+    void ShowLogForFrame(uint32_t frame_id, bool is_rx);
+    void EditTxFrameStyle(uint32_t frame_id);
+    void RemoveRxFrame(uint32_t frame_id);
     void OnGridLabelRightClick(wxGridEvent& ev);
     void OnSize(wxSizeEvent& evt);
 

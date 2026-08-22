@@ -290,28 +290,38 @@ void MyFrame::OnReloadSettings(wxCommandEvent& WXUNUSED(event))
 
 void MyFrame::On10msTimer(wxTimerEvent& event)
 {
-	HandleAlwaysOnNumlock();
-	if(can_panel)
-		can_panel->On10MsTimer();
-	if(modbus_master_panel)
-		modbus_master_panel->On10MsTimer();
-	if(alarm_panel)
-		alarm_panel->On10MsTimer();	
-	if(timesheet_panel)
-		timesheet_panel->On10MsTimer();
-
-	Logger::Get()->Tick();
+	m_tick10ms.TickAll();
 }
 
 void MyFrame::On100msTimer(wxTimerEvent& event)
 {
-	HandleDebugPanelUpdate();
-	AntiLock::Get()->Process();
-	AntiLock::Get()->ProcessPause();
-	HandleNotifications();
-	HandleBackupProgressDialog();
-	HandleCryptoPriceUpdate();
-	HandleDidPanelUpdate();
+	m_tick100ms.TickAll();
+}
+
+// !\brief What the frame drives that ran before the panels did.
+//
+// Panels register themselves in CreatePage, so the frame's own work is split
+// around that call to keep the original tick order: numlock and the 100 ms
+// housekeeping ran before every panel, and only Logger::Tick ran after.
+void MyFrame::RegisterLeadingFrameTicks()
+{
+	m_tick10ms.Register([this] { HandleAlwaysOnNumlock(); });
+
+	m_tick100ms.Register([this] { HandleDebugPanelUpdate(); });
+	m_tick100ms.Register([]
+	{
+		AntiLock::Get()->Process();
+		AntiLock::Get()->ProcessPause();
+	});
+	m_tick100ms.Register([this] { HandleNotifications(); });
+	m_tick100ms.Register([this] { backup_progress.Tick(); });
+	m_tick100ms.Register([this] { HandleCryptoPriceUpdate(); });
+}
+
+// !\brief What the frame drives after every panel has ticked.
+void MyFrame::RegisterTrailingFrameTicks()
+{
+	m_tick10ms.Register([] { Logger::Get()->Tick(); });
 }
 
 void MyFrame::HandleDebugPanelUpdate()
@@ -326,43 +336,6 @@ void MyFrame::HandleDebugPanelUpdate()
 	{
 		if(debug_panel)
 			debug_panel->HandleUpdate();
-	}
-}
-
-void MyFrame::HandleBackupProgressDialog()
-{
-	if(show_backup_dlg && backup_prog == NULL && !DirectoryBackup::Get()->IsCancelled())
-	{
-		backup_prog = new wxProgressDialog("Backing up files", 
-			"Please wait while files being backed up\nIt can take a few minutes...Be patient", 100, 0, wxPD_CAN_ABORT | wxPD_ELAPSED_TIME | wxPD_SMOOTH);
-		backup_prog->Show();
-	}
-
-	if(backup_prog != NULL)
-	{
-		try
-		{
-			std::string current_file = DirectoryBackup::Get()->GetCurrentFile();
-			if(!current_file.empty())
-				backup_prog->Pulse(wxString::Format("Please wait while files being backed up\nIt can take a few minutes...Be patient\nCurrent file: %s", current_file));
-			if(backup_prog && backup_prog->WasCancelled())
-			{
-				backup_prog->Destroy();
-				backup_prog = NULL;
-				DirectoryBackup::Get()->RequestCancel();
-			}
-		}
-		catch(const std::exception& e)
-		{
-			LOG(LogLevel::Error, "Exception: {}", e.what());
-		}
-	}
-
-	if(!show_backup_dlg && backup_prog != NULL)
-	{
-		show_backup_dlg = false;
-		backup_prog->Destroy();
-		backup_prog = NULL;
 	}
 }
 
@@ -390,12 +363,6 @@ void MyFrame::HandleCryptoPriceUpdate()
 		if(main_panel)
 			main_panel->UpdateCryptoPrices(CryptoPrice::Get()->GetEthBuy(), CryptoPrice::Get()->GetEthSell(), CryptoPrice::Get()->GetBtcBuy(), CryptoPrice::Get()->GetBtcSell());
 	}
-}
-
-void MyFrame::HandleDidPanelUpdate()
-{
-	if(did_panel)
-		did_panel->On100msTimer();
 }
 
 void MyFrame::RegisterTerminalHotkey(int vkey)
@@ -503,59 +470,38 @@ MyFrame::MyFrame(const wxString& title)
 
 	SetClientSize(wxSize(Settings::Get()->window_size.width, Settings::Get()->window_size.height));
 
+	/* One line per page: construct it, remember its notebook entry, and pick up
+	   whichever timer ticks the panel declares. */
+	RegisterLeadingFrameTicks();
+
 	UsedPages used_pages = Settings::Get()->used_pages;
-	if(used_pages.main)
-	{
-		main_panel = new MainPanel(this);
+	main_panel          = CreatePage<MainPanel>(used_pages.main, "Main Page", wxART_GO_HOME, this);
+	escape_panel        = CreatePage<EscaperPanel>(used_pages.escaper, "C StrEscape", wxART_LIST_VIEW, this);
+	debug_panel         = CreatePage<DebugPanel>(used_pages.debug, "Debug Page", wxART_HELP, this);
+	file_panel          = CreatePage<FilePanel>(used_pages.file_browser, "File Browser", wxART_FILE_OPEN, this);
+	cmd_panel           = CreatePage<CmdExecutorPanelBase>(used_pages.cmd_executor, "CMD Executor", wxART_FILE_OPEN, this, *wxGetApp().cmd_executor);
+	can_panel           = CreatePage<CanPanel>(used_pages.can, "CAN Sender", wxART_REMOVABLE, this);
+	did_panel           = CreatePage<DidPanel>(used_pages.did, "DID", wxART_FIND, this);
+	modbus_master_panel = CreatePage<ModbusMasterPanel>(used_pages.modbus_master, "ModbusMaster", wxART_PRINT, this);
+	alarm_panel         = CreatePage<AlarmPanel>(used_pages.alarm_panel, "AlarmPanel", wxART_TICK_MARK, this);
+	timesheet_panel     = CreatePage<TimeTrackerPanel>(used_pages.time_tracker, "Timesheet", wxART_PLUS, this);
+	log_panel           = CreatePage<LogPanel>(used_pages.log, "Log", wxART_TIP, this);
+
+	if(main_panel)
 		Sensors::Get()->AddObserver(main_panel);
-	}
-	if(used_pages.escaper)
-		escape_panel = new EscaperPanel(this);
-	if(used_pages.debug)
-		debug_panel = new DebugPanel(this);
-	if(used_pages.file_browser)
-		file_panel = new FilePanel(this);
-	if(used_pages.cmd_executor)
-		cmd_panel = new CmdExecutorPanelBase(this, *wxGetApp().cmd_executor);
-	if(used_pages.can)
-		can_panel = new CanPanel(this);
-	if(used_pages.did)
-		did_panel = new DidPanel(this);
-	if(used_pages.modbus_master)
-		modbus_master_panel = new ModbusMasterPanel(this);
-	if (used_pages.alarm_panel)
-		alarm_panel = new AlarmPanel(this);
-	if (used_pages.time_tracker)
-		timesheet_panel = new TimeTrackerPanel(this);
-	if(used_pages.log)
-		log_panel = new LogPanel(this);
+
+	RegisterTrailingFrameTicks();
 	Logger::Get()->AppendPreinitedEntries();
 	
 	wxSize client_size = GetClientSize();
 	ctrl = new wxAuiNotebook(this, wxID_ANY, wxPoint(client_size.x, client_size.y), FromDIP(wxSize(430, 200)), wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
 	ctrl->Freeze();
-	if(used_pages.main)
-		ctrl->AddPage(main_panel, "Main Page", false, wxArtProvider::GetBitmap(wxART_GO_HOME, wxART_OTHER, FromDIP(wxSize(16, 16))));
-	if(used_pages.escaper)
-		ctrl->AddPage(escape_panel, "C StrEscape", false, wxArtProvider::GetBitmap(wxART_LIST_VIEW, wxART_OTHER, FromDIP(wxSize(16, 16))));
-	if(used_pages.debug)
-		ctrl->AddPage(debug_panel, "Debug Page", false, wxArtProvider::GetBitmap(wxART_HELP, wxART_OTHER, FromDIP(wxSize(16, 16))));
-	if(used_pages.file_browser)
-		ctrl->AddPage(file_panel, "File Browser", false, wxArtProvider::GetBitmap(wxART_FILE_OPEN, wxART_OTHER, FromDIP(wxSize(16, 16))));
-	if(used_pages.cmd_executor)
-		ctrl->AddPage(cmd_panel, "CMD Executor", false, wxArtProvider::GetBitmap(wxART_FILE_OPEN, wxART_OTHER, FromDIP(wxSize(16, 16))));
-	if(used_pages.can)
-		ctrl->AddPage(can_panel, "CAN Sender", false, wxArtProvider::GetBitmap(wxART_REMOVABLE, wxART_OTHER, FromDIP(wxSize(16, 16))));
-	if(used_pages.did)
-		ctrl->AddPage(did_panel, "DID", false, wxArtProvider::GetBitmap(wxART_FIND, wxART_OTHER, FromDIP(wxSize(16, 16))));
-	if(used_pages.modbus_master)
-		ctrl->AddPage(modbus_master_panel, "ModbusMaster", false, wxArtProvider::GetBitmap(wxART_PRINT, wxART_OTHER, FromDIP(wxSize(16, 16))));
-	if (used_pages.alarm_panel)
-		ctrl->AddPage(alarm_panel, "AlarmPanel", false, wxArtProvider::GetBitmap(wxART_TICK_MARK, wxART_OTHER, FromDIP(wxSize(16, 16))));	
-	if (used_pages.time_tracker)
-		ctrl->AddPage(timesheet_panel, "Timesheet", false, wxArtProvider::GetBitmap(wxART_PLUS, wxART_OTHER, FromDIP(wxSize(16, 16))));
-	if(used_pages.log)
-		ctrl->AddPage(log_panel, "Log", false, wxArtProvider::GetBitmap(wxART_TIP, wxART_OTHER, FromDIP(wxSize(16, 16))));
+	for(const PendingPage& page : m_pendingPages)
+	{
+		ctrl->AddPage(page.panel, page.title, false,
+			wxArtProvider::GetBitmap(page.icon, wxART_OTHER, FromDIP(wxSize(16, 16))));
+	}
+	m_pendingPages.clear();
 	ctrl->Thaw();
 
 	SetCurrentPage(Settings::Get()->default_page);
