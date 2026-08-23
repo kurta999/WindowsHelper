@@ -2,8 +2,9 @@
 #include "Server.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
-#include "DatabaseLogic.hpp"
-#include "Sensors.hpp"
+#include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
+#include "utils/XmlDocument.hpp"
 
 Server::Server()
 {
@@ -17,6 +18,38 @@ Server::~Server()
         m_worker.reset(nullptr);
 }
 
+void Server::LoadSettingsFrom(SettingsReader& reader, std::string_view section)
+{
+    const std::string block(section);
+    SetEnabled(utils::stob(reader.Required(block, "Enable")));
+    SetPort(utils::stoi<uint16_t>(reader.Required(block, "TCP_Port")));
+
+    /* Optional so existing settings.ini files keep working. When it is absent
+       the server stays on loopback, which is the safe default. */
+    std::string listening_ip = "127.0.0.1";
+    if(auto values = reader.OptionalSection(block))
+        utils::ini::ReadValueIfexists(values, "ListeningIp", listening_ip);
+    SetBindAddress(listening_ip);
+
+    SetForwardIpAddress(reader.Required(block, "MeasurementForward"));
+    SetForwardIpAddress2(reader.Required(block, "MeasurementForward2"));
+}
+
+void Server::WriteSettingsTo(SettingsWriter& writer) const
+{
+    writer.Key("Enable", IsEnabled(), "Toggle TCP server")
+        .Key("TCP_Port", GetPort(), "TCP Port for receiving measurements from sensors")
+        .Comment("Interface to bind to. Keep 127.0.0.1 unless sensors live on other machines:")
+        .Comment("the backend accepts commands that open Explorer windows and has no authentication.")
+        .Key("ListeningIp", GetBindAddress());
+}
+
+void Server::WriteForwardSettingsTo(SettingsWriter& writer) const
+{
+    writer.Key("MeasurementForward", GetForwardIpAddress())
+        .Key("MeasurementForward2", GetForwardIpAddress2());
+}
+
 void Server::Init(void)
 {
     if(IsEnabled())
@@ -28,7 +61,8 @@ void Server::Init(void)
             return;
         }
         m_worker = utils::StartNamedWorker("Server", std::bind_front(&Server::StartAsync, this));
-        DatabaseLogic::Get()->GenerateGraphs(Sensors::Get()->GetGraphResolution());
+        if(m_GraphRefresh)
+            m_GraphRefresh();
     }
 }
 
@@ -67,13 +101,13 @@ void Server::SetForwardIpAddress2(const std::string& ip)
     SetForwardEndpoint(ip, m_forwardEndpoint2);
 }
 
-const std::string Server::GetForwardIpAddress()
+const std::string Server::GetForwardIpAddress() const
 {
     std::scoped_lock lock(m_StateMutex);
     return FormatForwardEndpoint(m_forwardEndpoint);
 }
 
-const std::string Server::GetForwardIpAddress2()
+const std::string Server::GetForwardIpAddress2() const
 {
     std::scoped_lock lock(m_StateMutex);
     return FormatForwardEndpoint(m_forwardEndpoint2);
@@ -217,6 +251,11 @@ void Server::StopAsync()
     }
 }
 
+void Server::ForgetSession(const SharedSession& session)
+{
+    sessions.erase(session);
+}
+
 void Server::StartAccept()
 {
     if(m_Measurements == nullptr)
@@ -226,7 +265,7 @@ void Server::StartAccept()
     }
 
     SharedSession session = std::make_shared<Session>(io_service, m_IoMutex,
-        std::make_unique<TcpMessageExecutor>(*m_Measurements));
+        std::make_unique<TcpMessageExecutor>(*m_Measurements), this);
     acceptor->async_accept(session->sessionSocket, std::bind(&Server::HandleAccept, this, std::placeholders::_1, session));
 }
 

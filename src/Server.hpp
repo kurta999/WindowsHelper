@@ -19,6 +19,8 @@ typedef std::shared_ptr<boost::asio::ip::tcp::acceptor> SharedAcceptor;
 typedef std::shared_ptr<Session> SharedSession;
 
 class IMeasurementSink;
+class SettingsReader;
+class SettingsWriter;
 
 struct ForwardEndpoint
 {
@@ -52,10 +54,32 @@ public:
     void SetForwardIpAddress2(const std::string& ip);
 
     // !\brief Get Forward TCP Server IP & Port
-    const std::string GetForwardIpAddress();    
+    const std::string GetForwardIpAddress() const;    
     
     // !\brief Get Forward TCP Server 2 IP & Port
-    const std::string GetForwardIpAddress2();
+    const std::string GetForwardIpAddress2() const;
+
+    // !\brief Read and write the five keys this server owns.
+    //
+    // They live in the [Sensors] block because that is where every settings.ini
+    // in the wild has them, so Sensors' binding calls these rather than
+    // reaching in through a singleton to spell them itself. Moving them to a
+    // [Server] section of their own is a settings migration, not a refactor.
+    void LoadSettingsFrom(SettingsReader& reader, std::string_view section);
+    void WriteSettingsTo(SettingsWriter& writer) const;
+
+    // !\brief The two forwarding keys, which the file writes after Sensors'
+    // own three. Split so the block keeps the order it has always had.
+    void WriteForwardSettingsTo(SettingsWriter& writer) const;
+
+    // !\brief What to render when the listener comes up. Supplied by the
+    // composition root; this used to be a DatabaseLogic::Get()->GenerateGraphs(
+    // Sensors::Get()->GetGraphResolution()) chain, which is the whole cycle in
+    // one line - the server reaching back into the two things that own it.
+    void SetGraphRefresh(std::function<void()> refresh) { m_GraphRefresh = std::move(refresh); }
+
+    // !\brief Called by a session that is closing, to drop it from the set.
+    void ForgetSession(const SharedSession& session);
 
     // !\brief Where sensor broadcasts from accepted connections go.
     // Supplied by the composition root; without it the server refuses to
@@ -114,6 +138,7 @@ private:
 
     mutable std::mutex m_StateMutex;
     IMeasurementSink* m_Measurements = nullptr;
+    std::function<void()> m_GraphRefresh;
     std::atomic<bool> m_isEnabled{false};
     std::atomic<bool> m_isOk{false};
     std::atomic<uint16_t> m_tcpPort{2005};

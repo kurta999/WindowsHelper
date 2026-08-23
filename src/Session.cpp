@@ -4,8 +4,10 @@
 #include "Utils.hpp"
 #include "Server.hpp"
 
-Session::Session(boost::asio::io_context& io_service, std::mutex& io_mutex, std::unique_ptr<ITcpMessageExecutor>&& executor) :
-	sessionSocket(io_service), m_IoMutex(io_mutex), transferTimer(io_service), m_msgExecutor(std::move(executor))
+Session::Session(boost::asio::io_context& io_service, std::mutex& io_mutex,
+	std::unique_ptr<ITcpMessageExecutor>&& executor, Server* owner) :
+	sessionSocket(io_service), m_IoMutex(io_mutex), transferTimer(io_service), m_msgExecutor(std::move(executor)),
+	m_owner(owner)
 {
 
 }
@@ -159,7 +161,8 @@ void Session::StopAsync(bool remove_from_session_list)
 			/* Erase by identity. Matching on the address string removed whichever
 			   session happened to share this IP - so a second connection from the
 			   same peer evicted a live session and leaked this one. */
-			Server::Get()->sessions.erase(shared_from_this());
+			if(m_owner != nullptr)
+				m_owner->ForgetSession(shared_from_this());
 		}
 	}
 }

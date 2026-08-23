@@ -162,6 +162,14 @@ bool MyApp::OnInit()
     Server* server = Server::Get();
     Sensors* sensors = Sensors::Get();
     server->SetMeasurementSink(*sensors);
+    DatabaseLogic* database = DatabaseLogic::Get();
+    sensors->SetServer(*server);
+    sensors->SetDatabase(*database);
+    sensors->SetBsec(*BsecHandler::Get());
+    server->SetGraphRefresh([sensors, database]
+    {
+        database->GenerateGraphs(sensors->GetGraphResolution());
+    });
     server->Init();
     sensors->Init();
     screenshots->Init();

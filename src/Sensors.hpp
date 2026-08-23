@@ -15,11 +15,26 @@
 #include <iosfwd>
 #include <string_view>
 
+class Server;
+class DatabaseLogic;
+class BsecHandler;
+
 class Sensors : public CSingleton<Sensors>, public ISettingsBinding, public IMeasurementSink
 {
     friend class CSingleton<Sensors>;
 
 public:
+    // !\brief The TCP server this coordinates. Supplied by the composition
+    // root before settings are read: five of the keys in this subsystem's
+    // block belong to the server, and it configures the server on load.
+    void SetServer(Server& server) noexcept { m_Server = &server; }
+
+    // !\brief The store the accumulated measurements go to, and the air-quality
+    // library that turns a gas reading into an IAQ index. The sensor worker
+    // fetched both from its own thread, six times, on every broadcast.
+    void SetDatabase(DatabaseLogic& database) noexcept { m_Database = &database; }
+    void SetBsec(BsecHandler& bsec) noexcept { m_Bsec = &bsec; }
+
     // ISettingsBinding - this subsystem owns its own block of settings.ini.
     [[nodiscard]] std::string_view SettingsSection() const override { return "Sensors"; }
     void LoadSettings(SettingsReader& reader) override;
@@ -63,6 +78,10 @@ public:
     void ResetMeasurements();
 
 private:
+    Server* m_Server = nullptr;
+    DatabaseLogic* m_Database = nullptr;
+    BsecHandler* m_Bsec = nullptr;
+
     enum FieldIndex
     {
         IDX_SCD_TEMP,

@@ -45,7 +45,10 @@ void Sensors::HandleAndForwardIncomingMeasurements(const char* data, size_t len,
     const bool ok = ProcessIncomingData(data, len, from_ip);
     if(!ok) return;
 
-    for(const auto& target : Server::Get()->GetForwardTargets())
+    if(m_Server == nullptr)
+        return;
+
+    for(const auto& target : m_Server->GetForwardTargets())
         utils::SendTcpBlocking(target.address, static_cast<uint16_t>(target.port), data, len, 300, true);
 }
 
@@ -102,11 +105,15 @@ void Sensors::HandleMeasurements(const std::vector<std::string>& f)
     int   uv       = utils::stoi<int>(f[IDX_UV]);
     int   co       = utils::stoi<int>(f[IDX_CO]);
 
-    BsecHandler::Get()->AddMeasurementsAndCalculate(
-        utils::stoi<int>(f[IDX_BME680_TIMESTAMP]),
-        temp, pressure, hum,
-        static_cast<float>(utils::stoi<int>(f[IDX_BME680_GAS_RESISTANCE])));
-    float voc = BsecHandler::Get()->GetIaq();
+    float voc = 0.0f;
+    if(m_Bsec != nullptr)
+    {
+        m_Bsec->AddMeasurementsAndCalculate(
+            utils::stoi<int>(f[IDX_BME680_TIMESTAMP]),
+            temp, pressure, hum,
+            static_cast<float>(utils::stoi<int>(f[IDX_BME680_GAS_RESISTANCE])));
+        voc = m_Bsec->GetIaq();
+    }
 
     float r   = boost::lexical_cast<float>(f[IDX_R]);
     float g   = boost::lexical_cast<float>(f[IDX_G]);
@@ -138,7 +145,8 @@ void Sensors::HandleMeasurements(const std::vector<std::string>& f)
     if(elapsed > m_integrationTime)
     {
         m_currMeas->Finalize();
-        DatabaseLogic::Get()->InsertMeasurement(*m_currMeas);
+        if(m_Database != nullptr)
+            m_Database->InsertMeasurement(*m_currMeas);
         AddMeasurement(std::move(m_currMeas));
         m_currMeas = nullptr;
         UpdateDatabaseIfNeeded();
@@ -154,7 +162,10 @@ void Sensors::AddMeasurement(std::unique_ptr<Measurement>&& meas)
 
 void Sensors::UpdateDatabaseIfNeeded()
 {
-    if(auto generated = DatabaseLogic::Get()->TakeGeneratedGraphs())
+    if(m_Database == nullptr)
+        return;
+
+    if(auto generated = m_Database->TakeGeneratedGraphs())
     {
         {
             std::scoped_lock lock(m_mtx);
@@ -172,9 +183,9 @@ void Sensors::UpdateDatabaseIfNeeded()
 
     // Trigger graph regeneration once per interval.
     const auto elapsed_min = std::chrono::duration_cast<std::chrono::minutes>(
-        std::chrono::steady_clock::now() - DatabaseLogic::Get()->GetLastUpdateTime()).count();
+        std::chrono::steady_clock::now() - m_Database->GetLastUpdateTime()).count();
     if(elapsed_min >= m_graphGenerationInterval)
-        DatabaseLogic::Get()->GenerateGraphs(m_graphResolution);
+        m_Database->GenerateGraphs(m_graphResolution);
 }
 
 void Sensors::AddObserver(ISensorObserver* observer)
@@ -312,37 +323,32 @@ void Sensors::WriteGraphs()
     WriteGraph("UV.html",          0,    10000, "UV",          &Measurement::uv);
 }
 
+/* Five of the nine keys in this block belong to the TCP server. They stay here
+   because that is where every settings.ini in the wild has them, but the server
+   reads and writes them itself now - this used to spell its field names through
+   Server::Get(), nine times, which was one half of the cycle between the two. */
 void Sensors::LoadSettings(SettingsReader& reader)
 {
-    Server::Get()->SetEnabled(utils::stob(reader.Required("Sensors", "Enable")));
-    Server::Get()->SetPort(utils::stoi<uint16_t>(reader.Required("Sensors", "TCP_Port")));
-
-    /* Optional so existing settings.ini files keep working. When it is absent
-       the server stays on loopback, which is the safe default. */
-    std::string listening_ip = "127.0.0.1";
-    if(auto section = reader.OptionalSection("Sensors"))
-        utils::ini::ReadValueIfexists(section, "ListeningIp", listening_ip);
-    Server::Get()->SetBindAddress(listening_ip);
+    if(m_Server != nullptr)
+        m_Server->LoadSettingsFrom(reader, "Sensors");
 
     SetGraphGenerationInterval(utils::stoi<uint16_t>(reader.Required("Sensors", "GraphGenerationInterval")));
     SetGraphResolution(utils::stoi<uint16_t>(reader.Required("Sensors", "GraphResolution")));
     SetIntegrationTime(utils::stoi<uint16_t>(reader.Required("Sensors", "IntegrationTime")));
-    Server::Get()->SetForwardIpAddress(reader.Required("Sensors", "MeasurementForward"));
-    Server::Get()->SetForwardIpAddress2(reader.Required("Sensors", "MeasurementForward2"));
 }
 
 void Sensors::SaveSettings(std::ostream& out) const
 {
-    SettingsWriter(out, "Sensors")
-        .Key("Enable", Server::Get()->IsEnabled(), "Toggle TCP server")
-        .Key("TCP_Port", Server::Get()->GetPort(), "TCP Port for receiving measurements from sensors")
-        .Comment("Interface to bind to. Keep 127.0.0.1 unless sensors live on other machines:")
-        .Comment("the backend accepts commands that open Explorer windows and has no authentication.")
-        .Key("ListeningIp", Server::Get()->GetBindAddress())
-        .Key("GraphGenerationInterval", GetGraphGenerationInterval(), "Minutes")
+    SettingsWriter writer(out, "Sensors");
+    if(m_Server != nullptr)
+        m_Server->WriteSettingsTo(writer);
+
+    writer.Key("GraphGenerationInterval", GetGraphGenerationInterval(), "Minutes")
         .Key("GraphResolution", GetGraphResolution(), "Number of different measurement points in generated graph")
-        .Key("IntegrationTime", GetIntegrationTime(), "Seconds")
-        .Key("MeasurementForward", Server::Get()->GetForwardIpAddress())
-        .Key("MeasurementForward2", Server::Get()->GetForwardIpAddress2())
-        .Blank();
+        .Key("IntegrationTime", GetIntegrationTime(), "Seconds");
+
+    if(m_Server != nullptr)
+        m_Server->WriteForwardSettingsTo(writer);
+
+    writer.Blank();
 }

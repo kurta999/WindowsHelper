@@ -268,6 +268,15 @@ protected:
         /* This suite's subject is the real pipeline, so the sink the
            server hands broadcasts to is the real Sensors. */
         server->SetMeasurementSink(*Sensors::Get());
+        /* As the composition root does: what to render when the listener
+           comes up, rather than the server reaching for it. */
+        server->SetGraphRefresh([]
+        {
+            DatabaseLogic::Get()->GenerateGraphs(0);
+        });
+        Sensors::Get()->SetServer(*server);
+        Sensors::Get()->SetDatabase(*DatabaseLogic::Get());
+        Sensors::Get()->SetBsec(*BsecHandler::Get());
         server->SetEnabled(true);
         server->SetPort(port);
         server->SetBindAddress("127.0.0.1");

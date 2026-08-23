@@ -224,6 +224,15 @@ protected:
     {
         auto* server = Server::Get();
         server->SetMeasurementSink(sink);
+        /* The composition root supplies this; the graph render used to be a
+           DatabaseLogic::Get() call inside Init(). */
+        server->SetGraphRefresh([]
+        {
+            DatabaseLogic::Get()->GenerateGraphs(0);
+        });
+        Sensors::Get()->SetServer(*server);
+        Sensors::Get()->SetDatabase(*DatabaseLogic::Get());
+        Sensors::Get()->SetBsec(*BsecHandler::Get());
         server->SetEnabled(true);
         server->SetPort(port);
         server->SetBindAddress(bind_address);
