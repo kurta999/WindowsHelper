@@ -182,6 +182,9 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         src/CmdExecutor.cpp
         src/CryptoPrice.cpp
         src/CustomMacro.cpp
+        src/KeyScanCodes.cpp
+        src/MacroActions.cpp
+        src/MacroSettings.cpp
         src/DatabaseImpl.cpp
         src/DatabaseLogic.cpp
         src/DirectoryBackup.cpp
@@ -311,6 +314,7 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
     add_library(windowshelper_modbus STATIC
         src/ModbusFrameLog.cpp
         src/ModbusHandler.cpp
+        src/ModbusXmlLoaders.cpp
         src/ModbusValueIo.cpp
         src/ModbusMasterSerialPort.cpp
     )
