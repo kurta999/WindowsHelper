@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "utils/HexBytes.hpp"
 #include "GridBuilder.hpp"
 #include "MainFrameAccess.hpp"
 
@@ -411,13 +412,10 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
                 case DET_BYTEARRAY:
                 {
 
-                    char byte_array[MAX_ISOTP_FRAME_LEN] = {};
-                    boost::algorithm::erase_all(hex_str, " ");
-                    boost::algorithm::erase_all(hex_str, ".");
-
+                    hex_str = utils::StripHexSeparators(hex_str);
                     if(hex_str.empty())
                     {
-                        LOG(LogLevel::Warning, "Skipping IsoTP frame, input length is zero");
+                        LOG(LogLevel::Warning, "Skipping DID {:X}: input length is zero", did_it->id);
                         break;
                     }
 
@@ -433,16 +431,14 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
                         hex_str.erase(did_it->len - 1, hex_str.length() - did_it->len);
                     }
 
-                    const auto decoded = utils::ConvertHexStringToBuffer(hex_str, std::span{ byte_array });
-                    if(!decoded)
+                    auto bytes = utils::ParseHexBytes(hex_str, MAX_ISOTP_FRAME_LEN);
+                    if(!bytes)
                     {
                         LOG(LogLevel::Error, "Skipping DID {:X}: '{}' is not valid hex", did_it->id, hex_str);
                         break;
                     }
 
-                    /* Length comes from what was actually decoded, never from
-                       the input string: a failed decode used to send stack junk. */
-                    WriteDid(did_it->id, (uint8_t*)&byte_array, static_cast<uint16_t>(*decoded));
+                    WriteDid(did_it->id, bytes->data(), static_cast<uint16_t>(bytes->size()));
                     break;
                 }
             }

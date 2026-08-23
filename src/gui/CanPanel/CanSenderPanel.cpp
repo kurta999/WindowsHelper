@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "utils/HexBytes.hpp"
 #include "../MainFrameAccess.hpp"
 #include "../GridBuilder.hpp"
 #include "../MenuCommand.hpp"
@@ -376,24 +377,15 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler)
                     int ret = sscanf(m_LastDataInput.c_str(), "%x%*c%4095[^\n]", &frame_id, hex);
                     if(ret == 2)
                     {
-                        std::string hex_str(hex);
-                        char byte_array[MAX_ISOTP_FRAME_LEN] = {};
-
-                        boost::algorithm::erase_all(hex_str, " ");
-                        const auto decoded = utils::ConvertHexStringToBuffer(hex_str, std::span{ byte_array });
-                        if(!decoded)
+                        const auto bytes = utils::ParseHexBytes(hex, MAX_ISOTP_FRAME_LEN);
+                        if(!bytes)
                         {
-                            LOG(LogLevel::Error, "Not sending Data Frame: '{}' is not valid hex", hex_str);
+                            LOG(LogLevel::Error, "Not sending Data Frame: '{}' is not valid hex", hex);
                             return;
                         }
 
-                        /* Length comes from the decoded byte count, never from the
-                           input string - otherwise a failed decode would put
-                           uninitialised stack bytes on the bus. */
-                        const uint16_t len = static_cast<uint16_t>(*decoded);
-                        m_handler.SendDataFrame(frame_id,
-                            std::span<const uint8_t>{reinterpret_cast<const uint8_t*>(byte_array), len});
-                        LOG(LogLevel::Notification, "Sending Data Frame, ID: {:X}, Len: {}", frame_id, len);
+                        m_handler.SendDataFrame(frame_id, std::span<const uint8_t>{ *bytes });
+                        LOG(LogLevel::Notification, "Sending Data Frame, ID: {:X}, Len: {}", frame_id, bytes->size());
                     }
                     else
                     {
@@ -677,23 +669,22 @@ void CanSenderPanel::OnCellValueChanged(wxGridEvent& ev)
             case CanSenderGridCol::Sender_Data:
             {
 
-                char bytes[128] = { 0 };
-                std::string hex_str = new_value.ToStdString();
-                boost::algorithm::erase_all(hex_str, " ");
-                if(hex_str.length() > 16)
-                    hex_str.erase(16, hex_str.length() - 16);
-                const auto decoded = utils::ConvertHexStringToBuffer(hex_str, std::span{ bytes });
-                if(!decoded)
+                const std::string typed = new_value.ToStdString();
+                /* Eight bytes is the whole of a classic CAN frame. */
+                const auto bytes = utils::ParseHexBytes(typed, 8);
+                if(!bytes)
                 {
-                    LOG(LogLevel::Error, "Rejecting frame data '{}': not valid hex", hex_str);
+                    LOG(LogLevel::Error, "Rejecting frame data '{}': not valid hex", typed);
                     break;
                 }
-                can_grid_tx->grid_to_entry[row]->data.assign(bytes, bytes + *decoded);
+                auto& frame_data = can_grid_tx->grid_to_entry[row]->data;
+                frame_data.assign(bytes->begin(), bytes->end());
 
                 std::string hex;
-                utils::ConvertHexBufferToString(can_grid_tx->grid_to_entry[row]->data, hex);
+                utils::ConvertHexBufferToString(frame_data, hex);
                 can_grid_tx->m_grid->SetCellValue(wxGridCellCoords(row, col), wxString(hex));
-                can_grid_tx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_DataSize), wxString::Format("%lld", hex_str.length() / 2));
+                can_grid_tx->m_grid->SetCellValue(wxGridCellCoords(row, CanSenderGridCol::Sender_DataSize),
+                    wxString::Format("%lld", static_cast<long long>(frame_data.size())));
                 break;
             }
             case CanSenderGridCol::Sender_Period:

@@ -699,6 +699,7 @@
     <ClInclude Include="src\utils\WindowsCommand.hpp"><Filter>Header Files\utils</Filter></ClInclude>
     <ClInclude Include="src\utils\XmlDocument.hpp"><Filter>Header Files\utils</Filter></ClInclude>
     <ClInclude Include="src\gui\StatusLabel.hpp"><Filter>Header Files\gui</Filter></ClInclude>
+    <ClInclude Include="src\utils\HexBytes.hpp"><Filter>Header Files\utils</Filter></ClInclude>
     <ClCompile Include="src\gui\StatusLabel.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\DirectoryBackupCore.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\ModbusClient.cpp"><Filter>Source Files</Filter></ClCompile>

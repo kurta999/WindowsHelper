@@ -371,6 +371,7 @@ if(BUILD_TESTING)
         tests/CryptoPriceParserTests.cpp
         tests/DirectoryBackupTests.cpp
         tests/HotkeyRegistryTests.cpp
+        tests/HexBytesTests.cpp
         tests/ModbusEvolutionTests.cpp
         tests/ModbusItemRenderTests.cpp
         tests/ModbusValueIoTests.cpp

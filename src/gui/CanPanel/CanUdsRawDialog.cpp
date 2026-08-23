@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "utils/HexBytes.hpp"
 
 wxBEGIN_EVENT_TABLE(CanUdsRawDialog, wxDialog)
 EVT_BUTTON(wxID_APPLY, CanUdsRawDialog::OnApply)
@@ -208,29 +209,25 @@ void CanUdsRawDialog::HandleFrameSending()
             continue;
         }
 
-        char byte_array[MAX_ISOTP_FRAME_LEN] = {};
-        boost::algorithm::erase_all(hex_str, " ");
-        boost::algorithm::erase_all(hex_str, ".");
-
+        hex_str = utils::StripHexSeparators(hex_str);
         if(hex_str.empty())
         {
             LOG(LogLevel::Warning, "Skipping IsoTP frame, input length is zero");
             continue;
         }
 
-        const auto decoded = utils::ConvertHexStringToBuffer(hex_str, std::span{ byte_array });
-        if(!decoded || *decoded == 0)
+        auto payload = utils::ParseHexBytes(hex_str, MAX_ISOTP_FRAME_LEN);
+        if(!payload)
         {
             LOG(LogLevel::Warning, "Skipping IsoTP frame, '{}' is not valid hex", hex_str);
             continue;
         }
 
-        const uint16_t len = static_cast<uint16_t>(*decoded);
+        const uint16_t len = static_cast<uint16_t>(payload->size());
 
-        /* The task owns its payload. Passing a pointer to this loop-local array
+        /* The task owns its payload. Passing a pointer to a loop-local array
            let the next iteration overwrite the bytes mid-send. */
-        std::vector<uint8_t> payload(byte_array, byte_array + len);
-        m_isotp_future = std::async(&SendIsoTpFrameGlobal, m_LastUdsSenderId, std::move(payload));
+        m_isotp_future = std::async(&SendIsoTpFrameGlobal, m_LastUdsSenderId, std::move(*payload));
         LOG(LogLevel::Notification, "Sending ISO-TP Frame, FrameID: {:X}, ResponseFrameID: {:X}, Len: {}", m_LastUdsSenderId, can_handler->GetIsoTpResponseFrameId(), len);
 
         std::this_thread::sleep_for(std::chrono::milliseconds(m_LastDelayBetweenFrames));
