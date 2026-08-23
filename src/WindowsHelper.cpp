@@ -38,7 +38,7 @@ void MyApp::RegisterSettingsBindings()
     settings->RegisterBinding(*settings);
     settings->RegisterBinding(*CorsairHid::Get());
     settings->RegisterBinding(*PrintScreenSaver::Get());
-    settings->RegisterBinding(*PathSeparator::Get());
+    settings->RegisterBinding(*path_separator);
     settings->RegisterBinding(*AntiLock::Get());
     settings->RegisterBinding(*TerminalHotkey::Get());
     settings->RegisterBinding(*IdlePowerSaver::Get());
@@ -68,7 +68,7 @@ void MyApp::RegisterHotkeyHandlers()
     });
 
     m_Hotkeys.Register(*PrintScreenSaver::Get());
-    m_Hotkeys.Register(*PathSeparator::Get());
+    m_Hotkeys.Register(*path_separator);
     m_Hotkeys.Register(*AntiLock::Get());
     m_Hotkeys.Register(*script_launcher);
     m_Hotkeys.Register(m_TimeTrackerHotkey);
@@ -112,8 +112,8 @@ void MyApp::ConnectGuiPorts(MyFrame& frame)
 {
     AntiLock::Get()->SetNotificationSink(&frame);
     PrintScreenSaver::Get()->SetNotificationSink(&frame);
-    PathSeparator::Get()->SetNotificationSink(&frame);
-    PathSeparator::Get()->SetClipboard(&m_Clipboard);
+    path_separator->SetNotificationSink(&frame);
+    path_separator->SetClipboard(&m_Clipboard);
     TerminalHotkey::Get()->SetHotkeyRegistrar([&frame](int vkey) { frame.RegisterTerminalHotkey(vkey); });
 }
 
@@ -136,6 +136,7 @@ bool MyApp::OnInit()
         command_runner, file_system, script_command_resolver);
     working_days = std::make_unique<WorkingDays>();
     crypto_price = std::make_unique<CryptoPrice>();
+    path_separator = std::make_unique<PathSeparator>();
 
     DirectoryBackup::Get()->SetEventSink(this);
 
@@ -191,6 +192,7 @@ int MyApp::OnExit()
     time_tracker.reset();
     working_days.reset();
     crypto_price.reset();
+    path_separator.reset();
 
     // Stop producers before their consumers. These are legacy service-locator
     // instances; new services are owned directly above and injected.
@@ -210,7 +212,6 @@ int MyApp::OnExit()
     CustomMacro::CSingleton::Destroy();
     AntiLock::CSingleton::Destroy();
     TerminalHotkey::CSingleton::Destroy();
-    PathSeparator::CSingleton::Destroy();
 
     // Restores CPU power and may log failures, so Logger must remain last.
     IdlePowerSaver::CSingleton::Destroy();

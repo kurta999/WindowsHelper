@@ -4,8 +4,8 @@
 wxBEGIN_EVENT_TABLE(MainPanel, wxPanel)
 wxEND_EVENT_TABLE()
 
-MainPanel::MainPanel(wxFrame* parent, CryptoPrice& crypto_price)
-	: wxPanel(parent, wxID_ANY), m_CryptoPrice(crypto_price)
+MainPanel::MainPanel(wxFrame* parent, CryptoPrice& crypto_price, PathSeparator& path_separator)
+	: wxPanel(parent, wxID_ANY), m_CryptoPrice(crypto_price), m_PathSeparator(path_separator)
 {
 	wxBoxSizer* split_sizer = new wxBoxSizer(wxHORIZONTAL);
 	wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
@@ -313,7 +313,7 @@ void MainPanel::UpdateKeybindings()
 	{
 		MarkFunctionalKey(it->second, "SCREEN");
 	}
-	it = key_map.find(PathSeparator::Get()->replace_key);
+	it = key_map.find(m_PathSeparator.replace_key);
 	if(it != key_map.end())
 	{
 		MarkFunctionalKey(it->second, "PATH");

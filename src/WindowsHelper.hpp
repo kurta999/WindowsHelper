@@ -37,6 +37,7 @@
 // itself stays free of the GUI.
 class WorkingDays;
 class CryptoPrice;
+class PathSeparator;
 
 class TimeTrackerHotkey : public IHotkeyHandler
 {
@@ -90,6 +91,7 @@ public:
     std::unique_ptr<ScriptLauncher> script_launcher;
     std::unique_ptr<WorkingDays> working_days;
     std::unique_ptr<CryptoPrice> crypto_price;
+    std::unique_ptr<PathSeparator> path_separator;
 
 private:
     // !\brief Register every subsystem's settings block with Settings.

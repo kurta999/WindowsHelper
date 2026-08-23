@@ -1,6 +1,5 @@
 #pragma once
 
-#include "utils/CSingleton.hpp"
 #include <string>
 #include "interface/ISettingsBinding.hpp"
 #include <iosfwd>
@@ -9,10 +8,13 @@
 #include "interface/IClipboard.hpp"
 #include "interface/INotificationSink.hpp"
 
-class PathSeparator : public CSingleton < PathSeparator >, public ISettingsBinding, public IHotkeyHandler
+// !\brief Rewrites the path on the clipboard, on one global hotkey.
+//
+// Its outbound edges - the clipboard and the notification sink - were already
+// handed in by the composition root; this used to be the last thing about it
+// that was global, and only two collaborators ever looked it up.
+class PathSeparator : public ISettingsBinding, public IHotkeyHandler
 {
-    friend class CSingleton < PathSeparator >;
-
 public:
     // IHotkeyHandler - this feature owns one global key.
     [[nodiscard]] std::string HotkeyBinding() const override { return replace_key; }
