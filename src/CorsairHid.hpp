@@ -24,10 +24,12 @@ enum class CorsairDeviceType
     K95_PLATINUM
 };
 
-class CorsairHid : public CSingleton < CorsairHid >, public ISettingsBinding
+// !\brief The Corsair keyboard's extra key block, read over HID.
+//
+// Only the main page asks it anything - which device is attached, whether the
+// link is healthy - and the composition root starts it.
+class CorsairHid : public ISettingsBinding
 {
-    friend class CSingleton < CorsairHid >;
-
 public:
     // ISettingsBinding - this subsystem owns its own block of settings.ini.
     [[nodiscard]] std::string_view SettingsSection() const override { return "CorsairHid"; }

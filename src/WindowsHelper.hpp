@@ -40,6 +40,8 @@ class CryptoPrice;
 class PathSeparator;
 class AntiLock;
 class PrintScreenSaver;
+class CorsairHid;
+class CanSerialPort;
 
 class TimeTrackerHotkey : public IHotkeyHandler
 {
@@ -96,6 +98,10 @@ public:
     std::unique_ptr<PathSeparator> path_separator;
     std::unique_ptr<AntiLock> anti_lock;
     std::unique_ptr<PrintScreenSaver> screenshots;
+    std::unique_ptr<CorsairHid> corsair_hid;
+
+    /* Constructed before can_entry, which holds it as an ICanTransport&. */
+    std::unique_ptr<CanSerialPort> can_port;
 
 private:
     // !\brief Register every subsystem's settings block with Settings.

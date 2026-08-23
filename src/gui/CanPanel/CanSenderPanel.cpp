@@ -44,8 +44,8 @@ void ApplyLevelCell(wxGrid* grid, int row, int column, const wxString& text, uin
 }
 }
 
-CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler)
-    : wxPanel(parent, wxID_ANY), m_handler(handler)
+CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSerialPort& port)
+    : wxPanel(parent, wxID_ANY), m_handler(handler), m_Port(port)
 {
     wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
@@ -524,9 +524,9 @@ void CanSenderPanel::RefreshRx()
 
 void CanSenderPanel::RefreshGuiIconsBasedOnSettings()
 {
-    m_SingleShot->Enable(CanSerialPort::Get()->IsEnabled());
-    m_SendAll->Enable(CanSerialPort::Get()->IsEnabled());
-    m_StopAll->Enable(CanSerialPort::Get()->IsEnabled());
+    m_SingleShot->Enable(m_Port.IsEnabled());
+    m_SendAll->Enable(m_Port.IsEnabled());
+    m_StopAll->Enable(m_Port.IsEnabled());
 }
 
 void CanSenderPanel::OnCellValueChanged(wxGridEvent& ev)

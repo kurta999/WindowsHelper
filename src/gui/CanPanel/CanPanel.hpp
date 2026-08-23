@@ -28,10 +28,12 @@ class CanUdsRawDialog;
 class CanMap;
 class IResultPanel;
 
+class CanSerialPort;
+
 class CanPanel : public wxPanel
 {
 public:
-	CanPanel(wxWindow* parent, CanEntryHandler& handler);
+	CanPanel(wxWindow* parent, CanEntryHandler& handler, CanSerialPort& port);
     ~CanPanel();
 
     void On10MsTimer();

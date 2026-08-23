@@ -97,10 +97,12 @@ public:
     size_t cnt = 0;
 };
 
+class CanSerialPort;
+
 class CanSenderPanel : public wxPanel
 {
 public:
-    CanSenderPanel(wxWindow* parent, CanEntryHandler& handler);
+    CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSerialPort& port);
     void UpdatePanel();
 
     void On10MsTimer();
@@ -178,6 +180,9 @@ private:
        docs/code-style.md: "A class gets its collaborators through its
        constructor. It does not fetch them." */
     CanEntryHandler& m_handler;
+
+    /* Only to grey out the three send buttons when CAN is switched off. */
+    CanSerialPort& m_Port;
 
     wxDECLARE_EVENT_TABLE();
 };

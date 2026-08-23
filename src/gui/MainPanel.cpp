@@ -4,10 +4,8 @@
 wxBEGIN_EVENT_TABLE(MainPanel, wxPanel)
 wxEND_EVENT_TABLE()
 
-MainPanel::MainPanel(wxFrame* parent, CryptoPrice& crypto_price, PathSeparator& path_separator,
-	AntiLock& anti_lock, PrintScreenSaver& screenshots)
-	: wxPanel(parent, wxID_ANY), m_CryptoPrice(crypto_price), m_PathSeparator(path_separator),
-	  m_AntiLock(anti_lock), m_Screenshots(screenshots)
+MainPanel::MainPanel(wxFrame* parent, const MainPanelPorts& ports)
+	: wxPanel(parent, wxID_ANY), m_Ports(ports)
 {
 	wxBoxSizer* split_sizer = new wxBoxSizer(wxHORIZONTAL);
 	wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
@@ -139,7 +137,7 @@ MainPanel::MainPanel(wxFrame* parent, CryptoPrice& crypto_price, PathSeparator& 
 	bSizer1->Add(m_RefreshCrypto, 0, wxALL, 5);
 	m_RefreshCrypto->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
-			m_CryptoPrice.UpdatePrices(true);
+			m_Ports.crypto_price.UpdatePrices(true);
 		});
 
 	split_sizer->Add(bSizer1, wxSizerFlags(0).Top());
@@ -310,12 +308,12 @@ void MainPanel::UpdateKeybindings()
 		};
 
 	std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-	auto it = key_map.find(m_Screenshots.screenshot_key);
+	auto it = key_map.find(m_Ports.screenshots.screenshot_key);
 	if(it != key_map.end())
 	{
 		MarkFunctionalKey(it->second, "SCREEN");
 	}
-	it = key_map.find(m_PathSeparator.replace_key);
+	it = key_map.find(m_Ports.path_separator.replace_key);
 	if(it != key_map.end())
 	{
 		MarkFunctionalKey(it->second, "PATH");
@@ -325,7 +323,7 @@ void MainPanel::UpdateKeybindings()
 	{
 		MarkFunctionalKey(it->second, "TOGGLE");
 	}	
-	it = key_map.find(m_AntiLock.toggle_key);
+	it = key_map.find(m_Ports.anti_lock.toggle_key);
 	if(it != key_map.end())
 	{
 		MarkFunctionalKey(it->second, "ANTILOCK");
@@ -341,7 +339,7 @@ void MainPanel::UpdateKeybindings()
 		MarkFunctionalKey(it->second, "SCRIPT");
 	}
 
-	if(CorsairHid::Get()->GetDeviceType() == CorsairDeviceType::NONE)
+	if(m_Ports.corsair_hid.GetDeviceType() == CorsairDeviceType::NONE)
 	{
 		if(key_map["G18"]->IsShown())
 		{
@@ -354,7 +352,7 @@ void MainPanel::UpdateKeybindings()
 		m_CorsairSeparatorLine_1->Hide();
 		m_CorsairSeparatorLine_2->Hide();
 	}
-	else if(CorsairHid::Get()->GetDeviceType() == CorsairDeviceType::K95_PLATINUM)
+	else if(m_Ports.corsair_hid.GetDeviceType() == CorsairDeviceType::K95_PLATINUM)
 	{
 		if(key_map["G18"]->IsShown())
 		{
@@ -367,7 +365,7 @@ void MainPanel::UpdateKeybindings()
 		m_CorsairSeparatorLine_1->Hide();
 		m_CorsairSeparatorLine_2->Hide();
 	}
-	else if(CorsairHid::Get()->GetDeviceType() == CorsairDeviceType::K95_18GKEY)
+	else if(m_Ports.corsair_hid.GetDeviceType() == CorsairDeviceType::K95_18GKEY)
 	{
 		if(!key_map["G18"]->IsShown())
 		{
@@ -381,25 +379,25 @@ void MainPanel::UpdateKeybindings()
 		m_CorsairSeparatorLine_2->Show();
 	}
 
-	m_CorsairDeviceName->SetLabelText(wxString::Format("%s - %s", CorsairHid::Get()->GetDeviceName(), CorsairHid::Get()->IsOk() ? "OK" : "ERROR"));
-	m_CorsairDeviceName->SetForegroundColour(CorsairHid::Get()->IsOk() ? *wxBLUE : *wxRED);
+	m_CorsairDeviceName->SetLabelText(wxString::Format("%s - %s", m_Ports.corsair_hid.GetDeviceName(), m_Ports.corsair_hid.IsOk() ? "OK" : "ERROR"));
+	m_CorsairDeviceName->SetForegroundColour(m_Ports.corsair_hid.IsOk() ? *wxBLUE : *wxRED);
 }
 
 void MainPanel::RefreshCryptoPrices()
 {
-	m_CryptoPrice.UpdatePrices();
-	if(!m_CryptoPrice.ConsumePending())
+	m_Ports.crypto_price.UpdatePrices();
+	if(!m_Ports.crypto_price.ConsumePending())
 		return;
 
-	UpdateCryptoPrices(m_CryptoPrice.GetEthBuy(), m_CryptoPrice.GetEthSell(),
-		m_CryptoPrice.GetBtcBuy(), m_CryptoPrice.GetBtcSell());
+	UpdateCryptoPrices(m_Ports.crypto_price.GetEthBuy(), m_Ports.crypto_price.GetEthSell(),
+		m_Ports.crypto_price.GetBtcBuy(), m_Ports.crypto_price.GetBtcSell());
 }
 
 void MainPanel::UpdateStatuses()
 {
 	gui::SetLinkStatus(m_TcpBackendStatus, "TCP", gui::LinkStatusOf(*Server::Get()));
 	gui::SetLinkStatus(m_KeyboardStatus, "Keyboard", gui::LinkStatusOf(*SerialPort::Get()));
-	gui::SetLinkStatus(m_CanStatus, "CAN", gui::LinkStatusOf(*CanSerialPort::Get()));
+	gui::SetLinkStatus(m_CanStatus, "CAN", gui::LinkStatusOf(m_Ports.can_port));
 	gui::SetLinkStatus(m_ModbusStatus, "Modbus", gui::LinkStatusOf(wxGetApp().modbus_handler->GetSerial()));
 }
 

@@ -14,10 +14,10 @@
 #include "SerialPortBase.hpp"
 
 class CallbackAsyncSerial;
-class CanSerialPort : public SerialPortBase, public ICanTransport, public CSingleton < CanSerialPort >
+// !\brief The CAN transport. Everything that speaks CAN already receives it
+// as ICanTransport&; the singleton was down to being a locator for two panels.
+class CanSerialPort : public SerialPortBase, public ICanTransport
 {
-    friend class CSingleton < CanSerialPort >;
-
 public:
     CanSerialPort();
     ~CanSerialPort();

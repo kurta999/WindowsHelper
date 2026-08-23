@@ -25,7 +25,7 @@ constexpr size_t EVENTLOG_ENTRY_SIZE = sizeof(EventlogEntry_t);
 void MyApp::RegisterSettingsBindings()
 {
     m_MacroSettings = std::make_unique<MacroSettings>(*CustomMacro::Get(), *script_launcher);
-    m_CanSenderSettings = std::make_unique<CanSenderSettings>(*CanSerialPort::Get(), *can_entry);
+    m_CanSenderSettings = std::make_unique<CanSenderSettings>(*can_port, *can_entry);
 
     Settings* settings = Settings::Get();
     settings->ClearBindings();
@@ -36,7 +36,7 @@ void MyApp::RegisterSettingsBindings()
     settings->RegisterBinding(*m_CanSenderSettings);
     settings->RegisterBinding(*modbus_handler);
     settings->RegisterBinding(*settings);
-    settings->RegisterBinding(*CorsairHid::Get());
+    settings->RegisterBinding(*corsair_hid);
     settings->RegisterBinding(*screenshots);
     settings->RegisterBinding(*path_separator);
     settings->RegisterBinding(*anti_lock);
@@ -124,7 +124,9 @@ bool MyApp::OnInit()
 
     ExceptionHandler::Register();
 
-    can_entry = std::make_unique<CanEntryHandler>(xml, rx_xml, mapping_xml, *CanSerialPort::Get(), clock, this);
+    can_port = std::make_unique<CanSerialPort>();
+    corsair_hid = std::make_unique<CorsairHid>();
+    can_entry = std::make_unique<CanEntryHandler>(xml, rx_xml, mapping_xml, *can_port, clock, this);
     cmd_executor = std::make_unique<CmdExecutor>(command_runner, command_text_resolver);
     did_handler = std::make_unique<DidHandler>(did_xml_loader, did_xml_chace_loader, can_entry.get());
     modbus_handler = std::make_unique<ModbusEntryHandler>(modbus_entry_loader, this);
@@ -147,13 +149,13 @@ bool MyApp::OnInit()
 
     Settings::Get()->Init();
     SerialPort::Get()->Init();
-    CanSerialPort::Get()->Init();
+    can_port->Init();
     Server::Get()->Init();
     Sensors::Get()->Init();
     screenshots->Init();
     DirectoryBackup::Get()->Init();
     SerialTcpBackend::Get()->Init();
-    CorsairHid::Get()->Init();
+    corsair_hid->Init();
     BsecHandler::Get()->Init();
     working_days->Update();
 
@@ -197,6 +199,10 @@ int MyApp::OnExit()
     path_separator.reset();
     anti_lock.reset();
     screenshots.reset();
+    corsair_hid.reset();
+
+    /* After can_entry, which holds a reference to it. */
+    can_port.reset();
 
     // Stop producers before their consumers. These are legacy service-locator
     // instances; new services are owned directly above and injected.
@@ -204,9 +210,7 @@ int MyApp::OnExit()
     DirectoryBackup::CSingleton::Destroy();
     Server::CSingleton::Destroy();
     SerialTcpBackend::CSingleton::Destroy();
-    CanSerialPort::CSingleton::Destroy();
     SerialPort::CSingleton::Destroy();
-    CorsairHid::CSingleton::Destroy();
 
     // Stop the graph worker before releasing the sensor coordinator.
     DatabaseLogic::CSingleton::Destroy();

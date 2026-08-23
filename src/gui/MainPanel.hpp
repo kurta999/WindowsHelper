@@ -10,12 +10,29 @@ class CryptoPrice;
 class PathSeparator;
 class AntiLock;
 class PrintScreenSaver;
+class CorsairHid;
+class CanSerialPort;
+
+// !\brief What the main page reads, handed in by the composition root.
+//
+// This page displays the state of most of the application, so it has more
+// collaborators than any other. They are named rather than passed positionally:
+// a row of same-typed references is a list nobody can check, and getting two of
+// them the wrong way round would compile.
+struct MainPanelPorts
+{
+	CryptoPrice& crypto_price;
+	PathSeparator& path_separator;
+	AntiLock& anti_lock;
+	PrintScreenSaver& screenshots;
+	CorsairHid& corsair_hid;
+	CanSerialPort& can_port;
+};
 
 class MainPanel : public wxPanel, public ISensorObserver
 {
 public:
-	MainPanel(wxFrame* parent, CryptoPrice& crypto_price, PathSeparator& path_separator,
-		AntiLock& anti_lock, PrintScreenSaver& screenshots);
+	MainPanel(wxFrame* parent, const MainPanelPorts& ports);
 
 	// !\brief Fetch the prices if it is time, and redraw them if they changed.
 	void RefreshCryptoPrices();
@@ -59,10 +76,7 @@ private:
 	wxStaticLine* m_CorsairSeparatorLine_1 = nullptr;
 	wxStaticLine* m_CorsairSeparatorLine_2 = nullptr;
 
-	CryptoPrice& m_CryptoPrice;
-	PathSeparator& m_PathSeparator;
-	AntiLock& m_AntiLock;
-	PrintScreenSaver& m_Screenshots;
+	MainPanelPorts m_Ports;
 	wxStaticText* m_TcpBackendStatus = nullptr;
 	wxStaticText* m_KeyboardStatus = nullptr;
 	wxStaticText* m_CanStatus = nullptr;
