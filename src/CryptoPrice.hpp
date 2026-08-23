@@ -1,13 +1,14 @@
 #pragma once
 
-#include "utils/CSingleton.hpp"
 #include <future>
 #include <atomic>
 
-class CryptoPrice : public CSingleton < CryptoPrice >
+// !\brief The two coin prices the main page shows, refreshed on a timer.
+//
+// Two collaborators reach it: the frame's tick, which asks whether new prices
+// have arrived, and the panel's Update button. Both are handed it.
+class CryptoPrice
 {
-    friend class CSingleton < CryptoPrice >;
-
 public:
     CryptoPrice() = default;
     ~CryptoPrice() = default;

@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <string>
 
 namespace
@@ -27,19 +28,19 @@ class CryptoPriceTest : public ::testing::Test
 protected:
     void SetUp() override
     {
-        CryptoPrice::CSingleton::Destroy();
-        prices = CryptoPrice::Get();
+        /* A plain instance, now that this is not a singleton: no global to
+           reset between cases and no order dependence left between them. */
+        prices = std::make_unique<CryptoPrice>();
         m_previousInterval = Settings::Get()->crypto_price_update;
     }
 
     void TearDown() override
     {
         Settings::Get()->crypto_price_update = m_previousInterval;
-        CryptoPrice::CSingleton::Destroy();
-        prices = nullptr;
+        prices.reset();
     }
 
-    CryptoPrice* prices = nullptr;
+    std::unique_ptr<CryptoPrice> prices;
 
 private:
     std::uint16_t m_previousInterval = 0;

@@ -4,8 +4,8 @@
 wxBEGIN_EVENT_TABLE(MainPanel, wxPanel)
 wxEND_EVENT_TABLE()
 
-MainPanel::MainPanel(wxFrame* parent)
-	: wxPanel(parent, wxID_ANY)
+MainPanel::MainPanel(wxFrame* parent, CryptoPrice& crypto_price)
+	: wxPanel(parent, wxID_ANY), m_CryptoPrice(crypto_price)
 {
 	wxBoxSizer* split_sizer = new wxBoxSizer(wxHORIZONTAL);
 	wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
@@ -137,7 +137,7 @@ MainPanel::MainPanel(wxFrame* parent)
 	bSizer1->Add(m_RefreshCrypto, 0, wxALL, 5);
 	m_RefreshCrypto->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
-			CryptoPrice::Get()->UpdatePrices(true);
+			m_CryptoPrice.UpdatePrices(true);
 		});
 
 	split_sizer->Add(bSizer1, wxSizerFlags(0).Top());
@@ -381,6 +381,16 @@ void MainPanel::UpdateKeybindings()
 
 	m_CorsairDeviceName->SetLabelText(wxString::Format("%s - %s", CorsairHid::Get()->GetDeviceName(), CorsairHid::Get()->IsOk() ? "OK" : "ERROR"));
 	m_CorsairDeviceName->SetForegroundColour(CorsairHid::Get()->IsOk() ? *wxBLUE : *wxRED);
+}
+
+void MainPanel::RefreshCryptoPrices()
+{
+	m_CryptoPrice.UpdatePrices();
+	if(!m_CryptoPrice.ConsumePending())
+		return;
+
+	UpdateCryptoPrices(m_CryptoPrice.GetEthBuy(), m_CryptoPrice.GetEthSell(),
+		m_CryptoPrice.GetBtcBuy(), m_CryptoPrice.GetBtcSell());
 }
 
 void MainPanel::UpdateStatuses()

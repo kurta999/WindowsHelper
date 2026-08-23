@@ -6,10 +6,15 @@
 
 #include "interface/ISensorObserver.hpp"
 
+class CryptoPrice;
+
 class MainPanel : public wxPanel, public ISensorObserver
 {
 public:
-	MainPanel(wxFrame* parent);
+	MainPanel(wxFrame* parent, CryptoPrice& crypto_price);
+
+	// !\brief Fetch the prices if it is time, and redraw them if they changed.
+	void RefreshCryptoPrices();
 
 	void OnMeasurementUpdated(const Measurement& m, size_t recv_count) override;
 
@@ -50,6 +55,7 @@ private:
 	wxStaticLine* m_CorsairSeparatorLine_1 = nullptr;
 	wxStaticLine* m_CorsairSeparatorLine_2 = nullptr;
 
+	CryptoPrice& m_CryptoPrice;
 	wxStaticText* m_TcpBackendStatus = nullptr;
 	wxStaticText* m_KeyboardStatus = nullptr;
 	wxStaticText* m_CanStatus = nullptr;

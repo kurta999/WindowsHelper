@@ -36,6 +36,7 @@
 // worktime on the time tracker panel", which is a window operation; the tracker
 // itself stays free of the GUI.
 class WorkingDays;
+class CryptoPrice;
 
 class TimeTrackerHotkey : public IHotkeyHandler
 {
@@ -88,6 +89,7 @@ public:
     std::unique_ptr<TimeTracker> time_tracker;
     std::unique_ptr<ScriptLauncher> script_launcher;
     std::unique_ptr<WorkingDays> working_days;
+    std::unique_ptr<CryptoPrice> crypto_price;
 
 private:
     // !\brief Register every subsystem's settings block with Settings.

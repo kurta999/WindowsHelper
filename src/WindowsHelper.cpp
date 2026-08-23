@@ -135,6 +135,7 @@ bool MyApp::OnInit()
     script_launcher = std::make_unique<ScriptLauncher>(
         command_runner, file_system, script_command_resolver);
     working_days = std::make_unique<WorkingDays>();
+    crypto_price = std::make_unique<CryptoPrice>();
 
     DirectoryBackup::Get()->SetEventSink(this);
 
@@ -189,6 +190,7 @@ int MyApp::OnExit()
     script_launcher.reset();
     time_tracker.reset();
     working_days.reset();
+    crypto_price.reset();
 
     // Stop producers before their consumers. These are legacy service-locator
     // instances; new services are owned directly above and injected.
@@ -199,7 +201,6 @@ int MyApp::OnExit()
     CanSerialPort::CSingleton::Destroy();
     SerialPort::CSingleton::Destroy();
     CorsairHid::CSingleton::Destroy();
-    CryptoPrice::CSingleton::Destroy();
     PrintScreenSaver::CSingleton::Destroy();
 
     // Stop the graph worker before releasing the sensor coordinator.

@@ -340,12 +340,11 @@ void MyFrame::HandleAlwaysOnNumlock()
 
 void MyFrame::HandleCryptoPriceUpdate()
 {
-	CryptoPrice::Get()->UpdatePrices();
-	if(CryptoPrice::Get()->ConsumePending())
-	{
-		if(main_panel)
-			main_panel->UpdateCryptoPrices(CryptoPrice::Get()->GetEthBuy(), CryptoPrice::Get()->GetEthSell(), CryptoPrice::Get()->GetBtcBuy(), CryptoPrice::Get()->GetBtcSell());
-	}
+	/* The page that shows the prices asks for them. The frame used to fetch
+	   all four and hand them over, which meant it knew the shape of a coin
+	   price as well as owning the clock. */
+	if(main_panel)
+		main_panel->RefreshCryptoPrices();
 }
 
 void MyFrame::RegisterTerminalHotkey(int vkey)
@@ -462,7 +461,7 @@ MyFrame::MyFrame(const wxString& title)
 	/* One lookup for the whole list. Nine of them stood here, and the moment a
 	   page needed two services the line asked twice. */
 	MyApp& app = wxGetApp();
-	main_panel          = CreatePage<MainPanel>(used_pages.main(), "Main Page", wxART_GO_HOME, this);
+	main_panel          = CreatePage<MainPanel>(used_pages.main(), "Main Page", wxART_GO_HOME, this, *app.crypto_price);
 	escape_panel        = CreatePage<EscaperPanel>(used_pages.escaper(), "C StrEscape", wxART_LIST_VIEW, this);
 	debug_panel         = CreatePage<DebugPanel>(used_pages.debug(), "Debug Page", wxART_HELP, this);
 	file_panel          = CreatePage<FilePanel>(used_pages.file_browser(), "File Browser", wxART_FILE_OPEN, this);
