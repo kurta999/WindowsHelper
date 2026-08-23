@@ -729,6 +729,8 @@
     <ClCompile Include="src\TimeTrackerStorage.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\CryptoPriceParser.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\SettingsSchema.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClInclude Include="src\gui\Prompts.hpp"><Filter>Header Files\gui</Filter></ClInclude>
+    <ClCompile Include="src\gui\Prompts.cpp"><Filter>Source Files\gui</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="WindowsHelper.rc">

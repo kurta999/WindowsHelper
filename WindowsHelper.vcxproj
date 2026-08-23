@@ -583,6 +583,7 @@
     <ClInclude Include="src\utils\WindowsCommand.hpp" />
     <ClInclude Include="src\utils\XmlDocument.hpp" />
     <ClInclude Include="src\gui\StatusLabel.hpp" />
+    <ClInclude Include="src\gui\Prompts.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="libs\bitfield\8byte.c">
@@ -793,6 +794,7 @@
     <ClCompile Include="src\gui\BackupProgressDialog.cpp" />
     <ClCompile Include="src\gui\GridBuilder.cpp" />
     <ClCompile Include="src\gui\StatusLabel.cpp" />
+    <ClCompile Include="src\gui\Prompts.cpp" />
     <ClCompile Include="src\gui\MenuCommand.cpp" />
     <ClCompile Include="src\gui\ModbusDataPanel.cpp" />
     <ClCompile Include="src\gui\CanPanel\CanGrids.cpp" />

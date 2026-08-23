@@ -3,6 +3,7 @@
 #include "../MainFrameAccess.hpp"
 #include "../GridBuilder.hpp"
 #include "../MenuCommand.hpp"
+#include "../Prompts.hpp"
 
 wxBEGIN_EVENT_TABLE(CanSenderPanel, wxPanel)
 EVT_SIZE(CanSenderPanel::OnSize)
@@ -922,36 +923,20 @@ void CanSenderPanel::OnGridLabelRightClick(wxGridEvent& ev)
         {
             case ID_CanSenderEditLogLevel:
             {
-                wxTextEntryDialog d(this, "Enter default log level for TX & RX list", "Default log level");
-                d.SetValue(std::to_string(m_handler.GetRecordingLogLevel()));
-                int ret = d.ShowModal();
-                if(ret == wxID_OK)
+                if(const auto loglevel = gui::PromptForByte(this, "Enter default log level for TX & RX list",
+                       "Default log level", m_handler.GetRecordingLogLevel(), "log level"))
                 {
-                    /* The catch left `loglevel` at 0 and stored it anyway, so
-                       a typo silently reset the default to 0. Unparseable
-                       input now leaves the setting alone. */
-                    if(const auto loglevel = utils::TryParse<uint8_t>(d.GetValue().ToStdString()))
-                        m_handler.SetRecordingLogLevel(*loglevel);
-                    else
-                        LOG(LogLevel::Warning, "Ignoring log level '{}': not a number in 0-255", d.GetValue().ToStdString());
+                    m_handler.SetRecordingLogLevel(*loglevel);
                 }
                 break;
             }
             case ID_CanSenderEditFavourites:
             {
-                wxTextEntryDialog d(this, "Enter default favourite level for TX & RX list", "Default favourite level");
-                d.SetValue(std::to_string(m_handler.GetFavouriteLevel()));
-                int ret = d.ShowModal();
-                if(ret == wxID_OK)
+                if(const auto favourite_level = gui::PromptForByte(this, "Enter default favourite level for TX & RX list",
+                       "Default favourite level", m_handler.GetFavouriteLevel(), "favourite level"))
                 {
-                    /* Same silent reset-to-0 as the log level above. */
-                    if(const auto favourite_level = utils::TryParse<uint8_t>(d.GetValue().ToStdString()))
-                    {
-                        m_handler.SetFavouriteLevel(*favourite_level);
-                        RefreshTx();
-                    }
-                    else
-                        LOG(LogLevel::Warning, "Ignoring favourite level '{}': not a number in 0-255", d.GetValue().ToStdString());
+                    m_handler.SetFavouriteLevel(*favourite_level);
+                    RefreshTx();
                 }
 
                 break;

@@ -1,6 +1,7 @@
 #include "pch.hpp"
 #include "GridBuilder.hpp"
 #include "StatusLabel.hpp"
+#include "Prompts.hpp"
 #include "MenuCommand.hpp"
 #include "ModbusConditionalColors.hpp"
 #include "ModbusRegisterValueCodec.hpp"
@@ -1005,20 +1006,11 @@ void ModbusDataPanel::OnGridLabelRightClick(wxGridEvent& ev)
         {
             case ID_ModbusEditFavourites:
             {
-                    wxTextEntryDialog d(this, "Enter default favourite level for modbus list", "Default favourite level");
-                d.SetValue(std::to_string(m_handler.GetFavouriteLevel()));
-                int ret = d.ShowModal();
-                if (ret == wxID_OK)
+                if(const auto favourite_level = gui::PromptForByte(this, "Enter default favourite level for modbus list",
+                       "Default favourite level", m_handler.GetFavouriteLevel(), "favourite level"))
                 {
-                    /* The catch left favourite_level at 0 and stored it anyway,
-                       so a typo silently reset the default to 0. */
-                    if(const auto favourite_level = utils::TryParse<uint8_t>(d.GetValue().ToStdString()))
-                    {
-                        m_handler.SetFavouriteLevel(*favourite_level);
-                        m_holding->UpdatePanel();
-                    }
-                    else
-                        LOG(LogLevel::Warning, "Ignoring favourite level '{}': not a number in 0-255", d.GetValue().ToStdString());
+                    m_handler.SetFavouriteLevel(*favourite_level);
+                    m_holding->UpdatePanel();
                 }
                 break;
             }
