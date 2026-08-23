@@ -313,10 +313,8 @@ void ModbusSpecialRegisterPanel::AppendLog(std::chrono::steady_clock::time_point
     }
     m_grid->SetCellValue(wxGridCellCoords(cnt, ModbusSpecialRegisterCol::ModbusSpec_Data), data_str);
 
-    for(uint8_t i = 0; i != ModbusSpecialRegisterCol::ModbusSpec_Max; i++)
-    {
-        m_grid->SetCellBackgroundColour(cnt, i, (cnt % 2) == 0 ? 0xE6E6E6 : 0xFFFFFF);
-    }
+    /* Was (cnt % 2) == 0, the opposite stripe phase to every other grid. */
+    gui::ApplyRowShading(*m_grid, static_cast<int>(cnt), ModbusSpecialRegisterCol::ModbusSpec_Max);
 
     m_grid->Update();
 

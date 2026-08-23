@@ -84,8 +84,7 @@ void DidGrid::AddRow(std::unique_ptr<DidEntry>& entry)
             cell_font.SetWeight(wxFONTWEIGHT_BOLD);
             m_grid->SetCellFont(cnt, Did_Name, cell_font);
 
-            for(uint8_t i = 0; i != DidGridCol::Did_Max; i++)
-                m_grid->SetCellBackgroundColour(cnt, i, (cnt & 1) ? 0xE6E6E6 : 0xFFFFFF);
+            gui::ApplyRowShading(*m_grid, static_cast<int>(cnt), DidGridCol::Did_Max);
         }
     }
     m_grid->SetCellValue(wxGridCellCoords(cnt, DidGridCol::Did_Timestamp), last_update_str);
@@ -159,8 +158,7 @@ DidPanel::DidPanel(wxFrame* parent, CanEntryHandler& can_handler, DidHandler& di
                 did_grid->m_grid->SetCellValue(i, Did_Value, "");
                 did_grid->m_grid->SetCellBackgroundColour(i, DidGridCol::Did_Value, wxNullColour);
 
-                for(uint8_t x = 0; x != DidGridCol::Did_Max; x++)
-                    did_grid->m_grid->SetCellBackgroundColour(i, x, (i & 1) ? 0xE6E6E6 : 0xFFFFFF);
+                gui::ApplyRowShading(*did_grid->m_grid, static_cast<int>(i), DidGridCol::Did_Max);
             }
         });
     h_sizer->Add(m_ClearDids);
@@ -303,7 +301,7 @@ void DidPanel::On100msTimer()
             wxFont cell_font = did_grid->m_grid->GetCellFont(did_row, Did_Name);
             cell_font.SetWeight(wxFONTWEIGHT_BOLD);
             did_grid->m_grid->SetCellFont(did_row, Did_Name, cell_font);
-            did_grid->m_grid->SetCellBackgroundColour(did_row, DidGridCol::Did_Value, (did_row & 1) ? 0xE6E6E6 : 0xFFFFFF);
+            did_grid->m_grid->SetCellBackgroundColour(did_row, DidGridCol::Did_Value, gui::RowShade(did_row));
         }
 
         if(!update.last_update.is_not_a_date_time())

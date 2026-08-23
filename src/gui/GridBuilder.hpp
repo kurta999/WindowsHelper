@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstdint>
+#include <optional>
 #include <span>
+#include <string>
 
 #include <wx/grid.h>
 
@@ -59,6 +62,47 @@ struct GridSpec
 
 // !\brief Create a grid on `parent` and apply `spec`.
 [[nodiscard]] wxGrid* BuildGrid(wxWindow* parent, const GridSpec& spec);
+
+// !\brief The per-entry presentation a configuration file may carry.
+//
+// Both the CAN sender grid and the Modbus register grids read these five
+// fields off their entries, having loaded them through the same
+// utils::xml::ReadOptionalTextStyle.
+struct EntryStyle
+{
+    std::optional<uint32_t> color;
+    std::optional<uint32_t> bg_color;
+    bool is_bold = false;
+    float scale = 1.0f;
+    std::string font_face;
+};
+
+// !\brief Read the style fields off any entry that carries them.
+template <class Entry>
+[[nodiscard]] EntryStyle StyleOf(const Entry& e)
+{
+    return { e.m_color, e.m_bg_color, e.m_is_bold, e.m_scale, e.m_font_face };
+}
+
+// !\brief Paint one row: the entry's own colours where it has them, the
+// alternating row shading where it does not, and its font where it asks for one.
+//
+// This was the same thirty lines in CanGrids and ModbusDataPanel, differing
+// only in the column-count constant and the name of the row variable - the two
+// section comments were copied across as well, typo included. Three further
+// grids open-coded just the shading half, and had drifted: one inverted the
+// stripe phase and one respelled the same grey as wxColor(230, 230, 230).
+//
+// !\param column_count How many leading columns the row occupies.
+void ApplyEntryStyle(wxGrid& grid, int row, int column_count, const EntryStyle& style);
+
+// !\brief The alternating row shading on its own, for rows with no entry
+// behind them to carry a style.
+void ApplyRowShading(wxGrid& grid, int row, int column_count);
+
+// !\brief The shade a row alternates to, for the cells that pick their own
+// background and only want the default when they have no colour of their own.
+[[nodiscard]] wxColour RowShade(int row);
 
 // !\brief Copies the grid's selected rows to the clipboard as tab-separated
 // text, one line per row.

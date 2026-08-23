@@ -97,40 +97,7 @@ void CanGrid::AddRow(std::unique_ptr<CanTxEntry>& e)
 
     m_grid->SetReadOnly(cnt, CanSenderGridCol::Sender_Count, true);
 
-    if(e->m_color)
-    {
-        for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-            m_grid->SetCellTextColour(cnt, i, RGB_TO_WXCOLOR(*e->m_color));
-    }
-
-    if(e->m_bg_color)  /* Set custom color if it's given */
-    {
-        for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-            m_grid->SetCellBackgroundColour(cnt, i, RGB_TO_WXCOLOR(*e->m_bg_color));
-    }
-    else  /* Otherway use two colors alternately for all of the lines */
-    {
-        for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-            m_grid->SetCellBackgroundColour(cnt, i, (cnt & 1) ? 0xE6E6E6 : 0xFFFFFF);
-    }
-
-    if(e->m_is_bold || e->m_scale != 1.0 || !e->m_font_face.empty())
-    {
-        wxFont font;
-        font.SetWeight(e->m_is_bold ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL);
-        font.Scale(1.0f);  /* Scale has to be set to default first */
-        
-        for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-            m_grid->SetCellFont(cnt, i, font);
-        
-        font.Scale(e->m_scale);
-
-        if(!e->m_font_face.empty())
-            font.SetFaceName(e->m_font_face);
-
-        for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-            m_grid->SetCellFont(cnt, i, font);
-    }
+    gui::ApplyEntryStyle(*m_grid, static_cast<int>(cnt), CanSenderGridCol::Sender_Max, gui::StyleOf(*e));
 
     grid_to_entry[cnt] = e.get();
     cnt++;
@@ -197,8 +164,7 @@ void CanGridRx::AddRow(const RxRow& row)
     m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_Count), "1");
     rx_grid_to_entry[static_cast<uint16_t>(num_row)] = row.frame_id;
 
-    for(uint8_t i = 0; i != CanSenderGridCol::Sender_Max; i++)
-        m_grid->SetCellBackgroundColour(num_row, i, (num_row & 1) ? 0xE6E6E6 : 0xFFFFFF);
+    gui::ApplyRowShading(*m_grid, static_cast<int>(num_row), CanSenderGridCol::Sender_Max);
 
     m_grid->SetReadOnly(num_row, CanSenderGridCol::Sender_Id);
     m_grid->SetReadOnly(num_row, CanSenderGridCol::Sender_DataSize);

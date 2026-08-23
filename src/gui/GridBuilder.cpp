@@ -73,4 +73,58 @@ bool CopySelectedRowsToClipboard(wxGrid& grid, int column_count)
     wxTheClipboard->Close();
     return true;
 }
+
+namespace
+{
+    /* The two shades the grids alternate between. Odd rows are the grey one. */
+    constexpr uint32_t kRowShadeOdd = 0xE6E6E6;
+    constexpr uint32_t kRowShadeEven = 0xFFFFFF;
+}
+
+wxColour RowShade(int row)
+{
+    return wxColour((row & 1) ? kRowShadeOdd : kRowShadeEven);
+}
+
+void ApplyRowShading(wxGrid& grid, int row, int column_count)
+{
+    const wxColour shade = RowShade(row);
+    for(int col = 0; col != column_count; col++)
+        grid.SetCellBackgroundColour(row, col, shade);
+}
+
+void ApplyEntryStyle(wxGrid& grid, int row, int column_count, const EntryStyle& style)
+{
+    if(style.color)
+    {
+        for(int col = 0; col != column_count; col++)
+            grid.SetCellTextColour(row, col, RGB_TO_WXCOLOR(*style.color));
+    }
+
+    /* The entry's own background where it has one, the alternating shading
+       where it does not. */
+    const wxColour background = style.bg_color ? RGB_TO_WXCOLOR(*style.bg_color) : RowShade(row);
+    for(int col = 0; col != column_count; col++)
+        grid.SetCellBackgroundColour(row, col, background);
+
+    if(!style.is_bold && style.scale == 1.0f && style.font_face.empty())
+        return;
+
+    wxFont font;
+    font.SetWeight(style.is_bold ? wxFONTWEIGHT_BOLD : wxFONTWEIGHT_NORMAL);
+
+    /* Applied at the default scale first: wxFont::Scale multiplies the size it
+       already has, so setting the cells twice is what keeps a re-styled row
+       from compounding its own scale. */
+    font.Scale(1.0f);
+    for(int col = 0; col != column_count; col++)
+        grid.SetCellFont(row, col, font);
+
+    font.Scale(style.scale);
+    if(!style.font_face.empty())
+        font.SetFaceName(style.font_face);
+
+    for(int col = 0; col != column_count; col++)
+        grid.SetCellFont(row, col, font);
+}
 }
