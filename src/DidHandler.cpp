@@ -494,22 +494,25 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                                     break;
                                 }
 
-                                if(ResponseByte(0) == uds::kReadPositiveResponse)
+                                const auto kind = uds::ClassifyPendingResponse(uds::kReadDataByIdentifier,
+                                    ResponseByte(0), ResponseByte(1), ResponseByte(2));
+
+                                if(kind == uds::ResponseKind::Positive)
                                 {
                                     ProcessReadDidResponse(did_it);
                                     break;
                                 }
-                                else if(ResponseByte(1) == uds::kReadDataByIdentifier && ResponseByte(2) == uds::kResponsePending)
+                                else if(kind == uds::ResponseKind::Pending)
                                 {
                                     LOG(LogLevel::Warning, "Pending response NRC 78");
                                     SetDidNrc(did_it, uds::kResponsePending);
                                 }
-                                else if(ResponseByte(2) == uds::kRequestOutOfRange)
+                                else if(kind == uds::ResponseKind::Rejected)
                                 {
                                     ProcessRejectedNrc(did_it);
                                     break;
                                 }
-                                else if(ResponseByte(1) == uds::kReadDataByIdentifier && uds::IsNrc(ResponseByte(2)))
+                                else if(kind == uds::ResponseKind::NegativeOther)
                                 {
                                     LOG(LogLevel::Warning, "Pending response general NRC: {}", ResponseByte(2));
                                     SetDidNrcAndTimestamp(did_it, ResponseByte(2));
@@ -545,7 +548,7 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                         }
                         MarkDidUpdated(curr_did);
                     }
-                    else if(ResponseByte(0) == 0x50)
+                    else if(ResponseByte(0) == uds::kSessionPositiveResponse)
                     {
                         LOG(LogLevel::Verbose, "Ignoring extended session response");
                     }
@@ -618,22 +621,27 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
                                     break;
                                 }
 
-                                if(ResponseByte(0) == uds::kWritePositiveResponse)
+                                const auto kind = uds::ClassifyPendingResponse(uds::kWriteDataByIdentifier,
+                                    ResponseByte(0), ResponseByte(1), ResponseByte(2));
+
+                                if(kind == uds::ResponseKind::Positive)
                                 {
                                     LOG(LogLevel::Warning, "Did write OK");
                                     break;
                                 }
-                                else if(ResponseByte(1) == uds::kWriteDataByIdentifier && ResponseByte(2) == uds::kResponsePending)
+                                else if(kind == uds::ResponseKind::Pending)
                                 {
                                     LOG(LogLevel::Warning, "Pending response NRC 78");
                                 }
-                                else if(ResponseByte(2) == uds::kRequestOutOfRange)
+                                else if(kind == uds::ResponseKind::Rejected)
                                 {
                                     LOG(LogLevel::Warning, "Did write rejected");
                                     break;
                                 }
                                 else
                                 {
+                                    /* NegativeOther lands here too: the write loop, unlike the read
+                                       loop, never had a branch for a general NRC. */
                                     LOG(LogLevel::Warning, "Pending write response else case: {}", ResponseByte(1));
                                 }
                             }
@@ -648,7 +656,7 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
                             }
                         }
                     }
-                    else if(ResponseByte(0) == 0x50)
+                    else if(ResponseByte(0) == uds::kSessionPositiveResponse)
                     {
                         LOG(LogLevel::Verbose, "Ignoring extended session response");
                     }
