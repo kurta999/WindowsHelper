@@ -143,7 +143,10 @@ bool MyApp::OnInit()
     script_launcher = std::make_unique<ScriptLauncher>(
         command_runner, file_system, script_command_resolver);
     working_days = std::make_unique<WorkingDays>();
+    Settings* settings_service = Settings::Get();
+
     crypto_price = std::make_unique<CryptoPrice>();
+    crypto_price->SetSettings(*settings_service);
     path_separator = std::make_unique<PathSeparator>();
     idle_power_saver = std::make_unique<IdlePowerSaver>();
     anti_lock = std::make_unique<AntiLock>(*idle_power_saver);
@@ -156,7 +159,6 @@ bool MyApp::OnInit()
 
     /* The two log keys in [App] belong to the logger, which reads and
        writes them itself. */
-    Settings* settings_service = Settings::Get();
     settings_service->SetLogger(*Logger::Get());
     settings_service->Init();
     SerialPort::Get()->Init();
@@ -166,6 +168,10 @@ bool MyApp::OnInit()
     Server* server = Server::Get();
     Sensors* sensors = Sensors::Get();
     server->SetMeasurementSink(*sensors);
+    server->SetSharedDriveLetterSource([settings_service]
+    {
+        return settings_service->shared_drive_letter;
+    });
     DatabaseLogic* database = DatabaseLogic::Get();
     sensors->SetServer(*server);
     sensors->SetDatabase(*database);
@@ -248,11 +254,16 @@ int MyApp::OnExit()
     CustomMacro::CSingleton::Destroy();
     TerminalHotkey::CSingleton::Destroy();
 
-    // Restores CPU power and may log failures, so Logger must remain last.
+    // Restores CPU power and may log failures, so both of these still run
+    // before the logger, which m_LoggerLifetime releases after OnExit returns.
     idle_power_saver.reset();
     Settings::CSingleton::Destroy();
-    Logger::CSingleton::Destroy();
     return true;
+}
+
+LoggerLifetime::~LoggerLifetime()
+{
+    Logger::CSingleton::Destroy();
 }
 
 void MyApp::OnUnhandledException()

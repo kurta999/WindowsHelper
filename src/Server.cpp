@@ -265,7 +265,7 @@ void Server::StartAccept()
     }
 
     SharedSession session = std::make_shared<Session>(io_service, m_IoMutex,
-        std::make_unique<TcpMessageExecutor>(*m_Measurements), this);
+        std::make_unique<TcpMessageExecutor>(*m_Measurements, m_SharedDriveLetter), this);
     acceptor->async_accept(session->sessionSocket, std::bind(&Server::HandleAccept, this, std::placeholders::_1, session));
 }
 

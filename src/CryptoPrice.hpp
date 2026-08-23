@@ -7,9 +7,15 @@
 //
 // Two collaborators reach it: the frame's tick, which asks whether new prices
 // have arrived, and the panel's Update button. Both are handed it.
+class Settings;
+
 class CryptoPrice
 {
 public:
+    // !\brief How often to refresh, in minutes, and zero to switch the feature
+    // off. It is one value in [App], read three times on the update path, and
+    // it used to come from the settings singleton on each of them.
+    void SetSettings(const Settings& settings) noexcept { m_Settings = &settings; }
     CryptoPrice() = default;
     ~CryptoPrice() = default;
 
@@ -30,6 +36,12 @@ public:
     void ApplyResponse(std::string_view response);
 
 private:
+    const Settings* m_Settings = nullptr;
+
+    // !\brief The configured interval, or zero when nothing supplied one -
+    // which reads as "switched off", the same as the setting's own zero.
+    [[nodiscard]] std::uint16_t UpdateIntervalMinutes() const;
+
     // !\brief Get coin price from web API
     void ExecuteApiRead();
 

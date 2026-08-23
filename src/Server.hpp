@@ -86,6 +86,10 @@ public:
     // accept rather than dropping measurements silently.
     void SetMeasurementSink(IMeasurementSink& sink) noexcept { m_Measurements = &sink; }
 
+    // !\brief Which drive letter the Explorer requests are rooted at. Relayed
+    // to each connection's executor; asked per request, not per connection.
+    void SetSharedDriveLetterSource(std::function<char()> source) { m_SharedDriveLetter = std::move(source); }
+
     void SetEnabled(bool enabled) noexcept { m_isEnabled = enabled; }
     [[nodiscard]] bool IsEnabled() const noexcept { return m_isEnabled; }
     [[nodiscard]] bool IsOk() const noexcept { return m_isOk; }
@@ -139,6 +143,7 @@ private:
     mutable std::mutex m_StateMutex;
     IMeasurementSink* m_Measurements = nullptr;
     std::function<void()> m_GraphRefresh;
+    std::function<char()> m_SharedDriveLetter;
     std::atomic<bool> m_isEnabled{false};
     std::atomic<bool> m_isOk{false};
     std::atomic<uint16_t> m_tcpPort{2005};

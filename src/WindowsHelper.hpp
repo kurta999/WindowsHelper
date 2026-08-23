@@ -54,6 +54,23 @@ public:
     [[nodiscard]] bool HotkeyNeedsUiThread() const override { return true; }
 };
 
+// !\brief Releases the logger when the application object goes.
+//
+// Every other service is torn down inside MyApp::OnExit, which runs before the
+// application object is destroyed - so a member of MyApp outlives all of them.
+// "Logger must be destroyed last" used to be a comment above the last line of
+// OnExit, held in place by nothing; it is the language's rule about member
+// destruction order now.
+//
+// It cannot stop a resurrection: CSingleton::Get() constructs on demand, so
+// anything that logs after this point silently gets a fresh logger with default
+// settings. What it does guarantee is that nothing this application shuts down
+// deliberately can be the thing that does it.
+struct LoggerLifetime
+{
+    ~LoggerLifetime();
+};
+
 class MyApp : public wxApp, public ICanEventSink, public IBackupEventSink, public IModbusEventSink,
     public IAlarmEventSink, public IAlarmPrompt
 {
@@ -72,6 +89,9 @@ public:
     void OnAlarmTriggered(const std::string& name) override;
     void OnAlarmMacroRequested(const std::string& trigger_key) override;
     std::string AskForDuration(bool pump_timer_once) override;
+
+    /* First member, so it is destroyed last. Nothing may be declared above it. */
+    LoggerLifetime m_LoggerLifetime;
 
     // !\brief Helper variable for logger to avoid crash when inserting log messages befor logger frame is created
     bool is_init_finished = false;

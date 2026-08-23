@@ -49,7 +49,7 @@ void CryptoPrice::ApplyResponse(std::string_view response)
 
 void CryptoPrice::ExecuteApiRead()
 {
-    if(Settings::Get()->crypto_price_update == 0)
+    if(UpdateIntervalMinutes() == 0)
         return;
 
 #ifdef _WIN32
@@ -62,16 +62,21 @@ void CryptoPrice::ExecuteApiRead()
     last_update = std::chrono::steady_clock::now();
 }
 
+std::uint16_t CryptoPrice::UpdateIntervalMinutes() const
+{
+    return m_Settings != nullptr ? m_Settings->crypto_price_update : 0;
+}
+
 void CryptoPrice::UpdatePrices(bool force)
 {
-    if(!Settings::Get()->crypto_price_update)
+    if(!UpdateIntervalMinutes())
     {
         last_update = std::chrono::steady_clock::now();
         return;
     }
 
     uint64_t dif = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - last_update).count();
-    if(dif > (Settings::Get()->crypto_price_update * 60) || force)
+    if(dif > (UpdateIntervalMinutes() * 60) || force)
     {
         if(m_api_future.valid())
             if(m_api_future.wait_for(std::chrono::nanoseconds(1)) != std::future_status::ready)

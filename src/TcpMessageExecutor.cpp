@@ -32,8 +32,9 @@ std::string_view ContentTypeFor(std::string_view file_name)
 }
 }
 
-TcpMessageExecutor::TcpMessageExecutor(IMeasurementSink& measurements) :
-    m_Measurements(measurements)
+TcpMessageExecutor::TcpMessageExecutor(IMeasurementSink& measurements,
+    std::function<char()> shared_drive_letter) :
+    m_Measurements(measurements), m_SharedDriveLetter(std::move(shared_drive_letter))
 {
 }
 
@@ -57,7 +58,7 @@ TcpMessageReturn TcpMessageExecutor::HandleOpenExplorer(std::string_view path)
         return std::make_tuple(true, true, "");
     }
 
-    const char drive_letter = Settings::Get()->shared_drive_letter;
+    const char drive_letter = m_SharedDriveLetter ? m_SharedDriveLetter() : '\0';
     if(std::isalpha(static_cast<unsigned char>(drive_letter)) == 0)
     {
         LOG(LogLevel::Error, "SharedDriveLetter '{}' is not a drive letter, ignoring Explorer request", drive_letter);
