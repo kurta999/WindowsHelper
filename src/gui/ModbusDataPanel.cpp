@@ -1,5 +1,6 @@
 #include "pch.hpp"
 #include "GridBuilder.hpp"
+#include "StatusLabel.hpp"
 #include "MenuCommand.hpp"
 #include "ModbusConditionalColors.hpp"
 #include "ModbusRegisterValueCodec.hpp"
@@ -1060,33 +1061,10 @@ void ModbusDataPanel::OnSize(wxSizeEvent& event)
 
 void ModbusDataPanel::On10MsTimer()
 {
-    if (m_handler.IsEnabled())
-    {
-        const auto connection_state = m_handler.GetSerial().GetConnectionState();
-        if (connection_state == SerialPortConnectionState::Connected)
-        {
-            m_ConnectionStatus->SetLabelText("Status: Connected");
-            m_ConnectionStatus->SetForegroundColour(*wxGREEN);
-        }
-        else
-        {
-            if (connection_state == SerialPortConnectionState::Connecting)
-            {
-                m_ConnectionStatus->SetLabelText("Status: Connecting");
-                m_ConnectionStatus->SetForegroundColour(wxColour(220, 140, 0));
-            }
-            else if (connection_state == SerialPortConnectionState::Error)
-            {
-                m_ConnectionStatus->SetLabelText("Status: Error");
-                m_ConnectionStatus->SetForegroundColour(*wxRED);
-            }
-            else
-            {
-                m_ConnectionStatus->SetLabelText("Status: Disconnected");
-                m_ConnectionStatus->SetForegroundColour(*wxBLACK);
-            }
-        }
-    }
+    const gui::LinkStatus status = m_handler.IsEnabled()
+        ? gui::LinkStatusOf(m_handler.GetSerial().GetConnectionState())
+        : gui::LinkStatus::Off;
+    gui::SetLinkStatus(m_ConnectionStatus, "Status", status, gui::LinkWording::Verbose);
 
     for(ModbusItemPanel* panel : { m_coil, m_input, m_holding, m_inputReg })
         if(panel)

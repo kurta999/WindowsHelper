@@ -587,6 +587,7 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/ModbusDataPanel.cpp
     src/gui/ModbusMasterPanel.cpp
     src/gui/SettingsDialog.cpp
+    src/gui/StatusLabel.cpp
     src/gui/TimeTrackerPanel.cpp
     src/gui/TextStylePanel.cpp
     src/gui/TrayIcon.cpp

@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "StatusLabel.hpp"
 
 wxBEGIN_EVENT_TABLE(MainPanel, wxPanel)
 wxEND_EVENT_TABLE()
@@ -384,82 +385,10 @@ void MainPanel::UpdateKeybindings()
 
 void MainPanel::UpdateStatuses()
 {
-	if(Server::Get()->IsEnabled())
-	{
-		if(Server::Get()->IsOk())
-		{
-			m_TcpBackendStatus->SetLabelText("TCP: OK");
-			m_TcpBackendStatus->SetForegroundColour(*wxGREEN);
-		}
-		else
-		{
-			m_TcpBackendStatus->SetLabelText("TCP: ERR");
-			m_TcpBackendStatus->SetForegroundColour(*wxRED);
-		}
-	}
-	else
-	{
-		m_TcpBackendStatus->SetLabelText("TCP: OFF");
-		m_TcpBackendStatus->SetForegroundColour(*wxBLUE);
-	}
-
-	if(SerialPort::Get()->IsEnabled())
-	{
-		if(SerialPort::Get()->IsOk())
-		{
-			m_KeyboardStatus->SetLabelText("Keyboard: OK");
-			m_KeyboardStatus->SetForegroundColour(*wxGREEN);
-		}
-		else
-		{
-			m_KeyboardStatus->SetLabelText("Keyboard: ERR");
-			m_KeyboardStatus->SetForegroundColour(*wxRED);
-		}
-	}
-	else
-	{
-		m_KeyboardStatus->SetLabelText("Keyboard: OFF");
-		m_KeyboardStatus->SetForegroundColour(*wxBLUE);
-	}
-
-	if(CanSerialPort::Get()->IsEnabled())
-	{
-		if(CanSerialPort::Get()->IsOk())
-		{
-			m_CanStatus->SetLabelText("CAN: OK");
-			m_CanStatus->SetForegroundColour(*wxGREEN);
-		}
-		else
-		{
-			m_CanStatus->SetLabelText("CAN: ERR");
-			m_CanStatus->SetForegroundColour(*wxRED);
-		}
-	}
-	else
-	{
-		m_CanStatus->SetLabelText("CAN: OFF");
-		m_CanStatus->SetForegroundColour(*wxBLUE);
-	}
-
-	std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-	if(modbus_handler->GetSerial().IsEnabled())
-	{
-		if(modbus_handler->GetSerial().IsOk())
-		{
-			m_ModbusStatus->SetLabelText("Modbus: OK");
-			m_ModbusStatus->SetForegroundColour(*wxGREEN);
-		}
-		else
-		{
-			m_ModbusStatus->SetLabelText("Modbus: ERR");
-			m_ModbusStatus->SetForegroundColour(*wxRED);
-		}
-	}
-	else
-	{
-		m_ModbusStatus->SetLabelText("Modbus: OFF");
-		m_ModbusStatus->SetForegroundColour(*wxBLUE);
-	}
+	gui::SetLinkStatus(m_TcpBackendStatus, "TCP", gui::LinkStatusOf(*Server::Get()));
+	gui::SetLinkStatus(m_KeyboardStatus, "Keyboard", gui::LinkStatusOf(*SerialPort::Get()));
+	gui::SetLinkStatus(m_CanStatus, "CAN", gui::LinkStatusOf(*CanSerialPort::Get()));
+	gui::SetLinkStatus(m_ModbusStatus, "Modbus", gui::LinkStatusOf(wxGetApp().modbus_handler->GetSerial()));
 }
 
 void MainPanel::OnMeasurementUpdated(const Measurement& m, size_t recv_count)
