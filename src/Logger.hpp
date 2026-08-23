@@ -1,6 +1,7 @@
 #pragma once
 
 #include "utils/CSingleton.hpp"
+#include "utils/SourceFileName.hpp"
 
 #include <stdarg.h>
 
@@ -194,24 +195,6 @@ public:
     // !\brief log_level Log level name in string format
     bool SearchInLogFile(std::string_view filter, std::string_view log_level);
 
-    template<typename T>
-    size_t strlen_helper(T input)
-    {
-        using X = std::decay_t<decltype(input)>;
-        if constexpr(std::is_same_v<X, const char*>)
-        {
-            return strlen(input);
-        }
-        else if constexpr(std::is_same_v<X, const wchar_t*>)
-        {
-            return std::wstring(input).length();
-        }
-        else
-        {
-            static_assert(always_false_v<X>, "Invalid type. Only const char* and const wchar_t* are accepted!");
-        }
-    }
-
     template<class T, typename... Args>
     void LogInternal(LogLevel lvl, const std::source_location& location, std::basic_string_view<T> msg, Args &&...args)
     {
@@ -239,27 +222,14 @@ public:
 
         std::unique_lock lock(m_mutex);
 
-        const char* file_name_only = nullptr;
-        const char* filename = location.file_name();  /* get filename from file path - __FILE__ macro gives abosulte path for filename */
-        /* source_location::file_name() is always narrow, so the separators are
-           compared as char whatever character type the message uses. The scan
-           starts at the last character, not at the terminating NUL. */
-        for(std::size_t i = strlen_helper(location.file_name()); i > 0; i--)
-        {
-            const char c = filename[i - 1];
-            if(c == '/' || c == '\\')
-            {
-                file_name_only = &filename[i];
-                break;
-            }
-        }
+        const std::string_view short_name = utils::BareFileName(location.file_name());
 
         if(lvl >= LogLevel::Verbose && lvl <= LogLevel::Critical)
         {
             /* if we're using wide strings */
             if constexpr(std::is_same_v<string_type, std::wstring>)
             {
-                std::string str_filename = std::string(file_name_only);
+                std::string str_filename = std::string(short_name);
                 std::string str_function = std::string(location.function_name());
 
                 std::wstring wfilename_only = std::wstring(str_filename.begin(), str_filename.end());
@@ -269,15 +239,11 @@ public:
             }
             else
             {
-                fLog << std::format(HelperTraits<string_type>::log_str, now_truncated_to_ms, HelperTraits<string_type>::serverities[lvl], file_name_only, location.line(), location.function_name(), formatted_msg);
+                fLog << std::format(HelperTraits<string_type>::log_str, now_truncated_to_ms, HelperTraits<string_type>::serverities[lvl], short_name, location.line(), location.function_name(), formatted_msg);
             }
 
             fLog.flush();  /* File operation is handled directly here (at least for now - no time for fully async logger), it's not an expensive operation on modern SSDs */
         }
-
-        /* The whole path is the fallback: the search above finds no separator for
-           a bare file name, and it leaves file_name_only null. */
-        const char* short_name = file_name_only ? file_name_only : filename;
 
         /* Drained by AppendPreinitedEntries once a log view registers itself. A
            run without one - tests, CI, any headless service - never drains, so

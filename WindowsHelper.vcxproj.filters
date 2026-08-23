@@ -747,6 +747,7 @@
     <ClInclude Include="src\CommandParams.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\interface\IKeySink.hpp"><Filter>Header Files\interface</Filter></ClInclude>
     <ClInclude Include="src\utils\ScalarTypeDispatch.hpp"><Filter>Header Files\utils</Filter></ClInclude>
+    <ClInclude Include="src\utils\SourceFileName.hpp"><Filter>Header Files\utils</Filter></ClInclude>
     <ClInclude Include="src\SettingsWriter.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\utils\EnumNameTable.hpp"><Filter>Header Files\utils</Filter></ClInclude>
   </ItemGroup>
