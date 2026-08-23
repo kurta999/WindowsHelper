@@ -27,6 +27,16 @@ std::string SecondsToDecimalHours(long total_seconds)
     return result;
 }
 
+// !\brief A duration as hh:mm, the form the worktime grid shows.
+//
+// Six cells in this file spelled out the same
+// wxString::Format("%02lld:%02lld", d.hours(), d.minutes()). utils::SecondsToHms
+// is the hh:mm:ss form and takes a count of seconds, so it does not fit here.
+static wxString FormatHoursMinutes(const boost::posix_time::time_duration& duration)
+{
+    return wxString::Format("%02lld:%02lld", duration.hours(), duration.minutes());
+}
+
 TimeTrackerGrid::TimeTrackerGrid(wxWindow* parent)
 {
     /* In TimeTrackerCol order. */
@@ -102,18 +112,18 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry, int hourly_rate)
 
     // Set the start time
     boost::posix_time::time_duration startDuration = entry->start.time_of_day();
-    wxString timeStartStr = wxString::Format("%02lld:%02lld", startDuration.hours(), startDuration.minutes());
+    wxString timeStartStr = FormatHoursMinutes(startDuration);
     m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Start), timeStartStr);
 
     // Set the end time
     boost::posix_time::time_duration endDuration = entry->end.time_of_day();
-    wxString timeEndStr = wxString::Format("%02lld:%02lld", endDuration.hours(), endDuration.minutes());
+    wxString timeEndStr = FormatHoursMinutes(endDuration);
     m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_End), timeEndStr);
 
     // Set the time difference (duration) in the TimeTracker_Hours column
 	if (entryDuration.hours() < 0)
 		entryDuration = boost::posix_time::time_duration(0, 0, 0);
-    wxString timeDiffStr = wxString::Format("%02lld:%02lld", entryDuration.hours(), entryDuration.minutes());
+    wxString timeDiffStr = FormatHoursMinutes(entryDuration);
     m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Hours), timeDiffStr);
 
     // Set the comment
@@ -155,17 +165,17 @@ void TimeTrackerGrid::AddRowSerialized(TimeEntrySerialized* entry)
 		m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Date), dateStr);
     }
 
-    wxString timeStartStr = wxString::Format("%02lld:%02lld", entry->start.hours(), entry->start.minutes());
+    wxString timeStartStr = FormatHoursMinutes(entry->start);
     m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Start), timeStartStr);
 
     // Set the end time
-    wxString timeEndStr = wxString::Format("%02lld:%02lld", entry->end.hours(), entry->end.minutes());
+    wxString timeEndStr = FormatHoursMinutes(entry->end);
     m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_End), timeEndStr);
 
 	auto entryDuration = entry->end - entry->start;
     if (entryDuration.hours() < 0)
         entryDuration = boost::posix_time::time_duration(0, 0, 0);
-    wxString timeDiffStr = wxString::Format("%02lld:%02lld", entryDuration.hours(), entryDuration.minutes());
+    wxString timeDiffStr = FormatHoursMinutes(entryDuration);
     m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Hours), timeDiffStr);
 
 	if (entry->total_duration_per_day != boost::posix_time::time_duration(0, 0, 0))
@@ -666,11 +676,7 @@ void TimeTrackerPanel::HandleElapsedTime()
     auto duration = now - lastTimeEntryStart;
     const std::int64_t elapsed_seconds = std::max<std::int64_t>(0, duration.total_seconds());
 
-    // Format the duration into hh:mm:ss
-    const auto hours = elapsed_seconds / 3600;
-    const auto minutes = (elapsed_seconds / 60) % 60;
-    const auto seconds = elapsed_seconds % 60;
-    wxString formattedTime = wxString::Format("%02lld:%02lld:%02lld", hours, minutes, seconds);
+    wxString formattedTime = utils::SecondsToHms(static_cast<int>(elapsed_seconds));
 
     // Update the static text
     if (m_TimeCounter)

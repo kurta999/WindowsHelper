@@ -682,8 +682,8 @@ void MyFrame::HandleNotification(const WorktimeToggledNotification& notification
 	if(notification.duration != std::chrono::seconds::zero())
 	{
 		const auto total_seconds = notification.duration.count();
-		details = wxString::Format("Worktime has been %s\nDuration: %02lld:%02lld:%02lld", state,
-			total_seconds / 3600, (total_seconds / 60) % 60, total_seconds % 60).ToStdString();
+		details = wxString::Format("Worktime has been %s\nDuration: %s", state,
+			utils::SecondsToHms(static_cast<int>(total_seconds))).ToStdString();
 	}
 	ShowNotificaiton(wxString::Format("Worktime - %s", state), details,
 		3, wxICON_INFORMATION, [](wxCommandEvent&) {});
