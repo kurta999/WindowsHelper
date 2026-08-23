@@ -86,7 +86,7 @@ void SerialTcpBackend::LoadSettings(SettingsReader& reader)
     tcp_port = utils::stoi<uint16_t>(reader.Required("COM_TcpBackend", "ListeningPort"));
 }
 
-void SerialTcpBackend::SaveSettings(std::ostream& out, bool) const
+void SerialTcpBackend::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "COM_TcpBackend")
         .Key("Enable", is_enabled, "Listening port from second instance where the TCP Forwarder forwards data received from COM port")

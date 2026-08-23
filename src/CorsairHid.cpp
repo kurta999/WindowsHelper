@@ -238,7 +238,7 @@ void CorsairHid::LoadSettings(SettingsReader& reader)
     SetDebouncingInterval(utils::stoi<uint16_t>(reader.Required("CorsairHid", "DebouncingInterval")));
 }
 
-void CorsairHid::SaveSettings(std::ostream& out, bool) const
+void CorsairHid::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "CorsairHid")
         .Key("Enable", IsEnabled())

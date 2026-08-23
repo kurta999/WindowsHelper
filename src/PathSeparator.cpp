@@ -76,7 +76,7 @@ void PathSeparator::LoadSettings(SettingsReader& reader)
     replace_key = reader.Required("PathSeparator", "ReplacePathSeparatorKey");
 }
 
-void PathSeparator::SaveSettings(std::ostream& out, bool) const
+void PathSeparator::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "PathSeparator")
         .Key("ReplacePathSeparatorKey", replace_key)

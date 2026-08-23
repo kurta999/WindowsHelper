@@ -77,7 +77,7 @@ void DatabaseLogic::LoadSettings(SettingsReader&)
 {
 }
 
-void DatabaseLogic::SaveSettings(std::ostream&, bool) const
+void DatabaseLogic::SaveSettings(std::ostream&) const
 {
 }
 

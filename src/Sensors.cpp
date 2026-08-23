@@ -331,7 +331,7 @@ void Sensors::LoadSettings(SettingsReader& reader)
     Server::Get()->SetForwardIpAddress2(reader.Required("Sensors", "MeasurementForward2"));
 }
 
-void Sensors::SaveSettings(std::ostream& out, bool) const
+void Sensors::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "Sensors")
         .Key("Enable", Server::Get()->IsEnabled(), "Toggle TCP server")

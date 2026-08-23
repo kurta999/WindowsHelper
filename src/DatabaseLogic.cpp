@@ -54,7 +54,7 @@ void DatabaseLogic::LoadSettings(SettingsReader& reader)
     SetGraphHours(1, utils::stoi<uint32_t>(reader.Required("Graph", "Graph2HoursBack")));
 }
 
-void DatabaseLogic::SaveSettings(std::ostream& out, bool) const
+void DatabaseLogic::SaveSettings(std::ostream& out) const
 {
     /* No trailing blank line: this block and [TimeTracker] are the two that
        never had one, and the ini parser does not mind either way. */

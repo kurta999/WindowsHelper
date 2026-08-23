@@ -442,40 +442,45 @@ void DirectoryBackup::LoadSettings(SettingsReader& reader)
     }
 }
 
-void DirectoryBackup::SaveSettings(std::ostream& out, bool write_defaults) const
+namespace
 {
-    constexpr std::string_view buffer_size_note =
-        "Buffer size for file operations - determines how much data is read once, Unit: Megabytes";
+constexpr std::string_view kBufferSizeNote =
+    "Buffer size for file operations - determines how much data is read once, Unit: Megabytes";
+}
 
+void DirectoryBackup::SaveSettings(std::ostream& out) const
+{
     SettingsWriter writer(out, "BackupSettings");
     writer.Key("BackupFileFormat", GetBackupTimeFormat());
 
-    if(write_defaults)
+    int cnt = 1;
+    for(const auto& entry : GetEntries())
     {
-        writer.Blank().Section("Backup_1")
-            .Key("From", R"(C:\Users\Ati\Desktop\folder_from_backup)")
-            .Key("To", R"(C:\Users\Ati\Desktop\folder_where_to_backup|F:\Backup\folder_where_to_backup)")
-            .Key("Ignore", "git/COMMIT_EDITMSG|.git|.vs|Debug|Release|Screenshots|x64|Graphs/Line Chart|Graphs/Temperature.html|Graphs/Humidity.html|Graphs/CO2.html|Graphs/Lux.html|Graphs/VOC.html|Graphs/CCT.html|Graphs/PM10.html|Graphs/PM25.html")
-            .Key("MaxBackups", 5)
-            .Key("Compress", 0)
-            .Key("CalculateHash", 1)
-            .Key("BufferSize", 2);
-    }
-    else
-    {
-        int cnt = 1;
-        for(const auto& entry : GetEntries())
-        {
-            const auto raw = backup_settings::Format(entry);
-            writer.Blank().Section(std::format("Backup_{}", cnt++))
-                .Key("From", raw.from)
-                .Key("To", raw.to)
-                .Key("Ignore", raw.ignore)
-                .Key("MaxBackups", raw.max_backups)
-                .Key("Compress", raw.compress)
-                .Key("CalculateHash", raw.calculate_hash)
-                .Key("BufferSize", raw.buffer_size, buffer_size_note);
-        }
+        const auto raw = backup_settings::Format(entry);
+        writer.Blank().Section(std::format("Backup_{}", cnt++))
+            .Key("From", raw.from)
+            .Key("To", raw.to)
+            .Key("Ignore", raw.ignore)
+            .Key("MaxBackups", raw.max_backups)
+            .Key("Compress", raw.compress)
+            .Key("CalculateHash", raw.calculate_hash)
+            .Key("BufferSize", raw.buffer_size, kBufferSizeNote);
     }
     writer.Blank();
+}
+
+void DirectoryBackup::SaveDefaultSettings(std::ostream& out) const
+{
+    SettingsWriter writer(out, "BackupSettings");
+    writer.Key("BackupFileFormat", GetBackupTimeFormat())
+        .Blank()
+        .Section("Backup_1")
+        .Key("From", R"(C:\Users\Ati\Desktop\folder_from_backup)")
+        .Key("To", R"(C:\Users\Ati\Desktop\folder_where_to_backup|F:\Backup\folder_where_to_backup)")
+        .Key("Ignore", "git/COMMIT_EDITMSG|.git|.vs|Debug|Release|Screenshots|x64|Graphs/Line Chart|Graphs/Temperature.html|Graphs/Humidity.html|Graphs/CO2.html|Graphs/Lux.html|Graphs/VOC.html|Graphs/CCT.html|Graphs/PM10.html|Graphs/PM25.html")
+        .Key("MaxBackups", 5)
+        .Key("Compress", 0)
+        .Key("CalculateHash", 1)
+        .Key("BufferSize", 2)
+        .Blank();
 }

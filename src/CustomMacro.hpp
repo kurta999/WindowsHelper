@@ -48,6 +48,7 @@ typedef struct tagPOINT
 
 enum class TextFormat { Plain, Ini };
 
+class SettingsWriter;
 class ICmdExecutor;
 class IScreenAutomation;
 class IMeasurementSink;
@@ -400,9 +401,14 @@ public:
 
     [[nodiscard]] std::string_view SettingsSection() const override { return "Macro_Config"; }
     void LoadSettings(SettingsReader& reader) override;
-    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+    void SaveSettings(std::ostream& out) const override;
+    void SaveDefaultSettings(std::ostream& out) const override;
 
 private:
+    // !\brief The keyword help and the [Macro_Config] block, which both
+    // spellings of this binding write identically.
+    void SaveMacroConfig(SettingsWriter& writer) const;
+
     CustomMacro& m_Macros;
     ScriptLauncher& m_Launcher;
 };

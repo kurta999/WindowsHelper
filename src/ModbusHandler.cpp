@@ -1085,7 +1085,7 @@ void ModbusEntryHandler::LoadSettings(SettingsReader& reader)
             (void)ChangeDevice(*device);
 }
 
-void ModbusEntryHandler::SaveSettings(std::ostream& out, bool) const
+void ModbusEntryHandler::SaveSettings(std::ostream& out) const
 {
     SettingsWriter writer(out, "ModbusMaster");
     writer.Key("Enable", IsEnabled())

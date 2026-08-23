@@ -66,7 +66,8 @@ public:
     // ISettingsBinding - this subsystem owns its own block of settings.ini.
     [[nodiscard]] std::string_view SettingsSection() const override { return "BackupSettings"; }
     void LoadSettings(SettingsReader& reader) override;
-    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+    void SaveSettings(std::ostream& out) const override;
+    void SaveDefaultSettings(std::ostream& out) const override;
 
     DirectoryBackup() = default;
     // Cancels and joins a running backup before the state it works on is gone.

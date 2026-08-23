@@ -28,7 +28,14 @@ public:
     virtual void LoadSettings(SettingsReader& reader) = 0;
 
     // !\brief Write this subsystem's block, section header and comments included.
-    // !\param write_defaults [in] True while creating a settings.ini from
-    // scratch, where example content is written instead of live state.
-    virtual void SaveSettings(std::ostream& out, bool write_defaults) const = 0;
+    virtual void SaveSettings(std::ostream& out) const = 0;
+
+    // !\brief Write the block for a settings.ini created from scratch, where
+    // example content stands in for live state.
+    //
+    // Only the macro keys and the backup list have anything to show a user who
+    // has none of their own yet, so this defaults to the live block. It used to
+    // be a bool threaded through all sixteen bindings, fourteen of which took
+    // it unnamed and ignored it.
+    virtual void SaveDefaultSettings(std::ostream& out) const { SaveSettings(out); }
 };

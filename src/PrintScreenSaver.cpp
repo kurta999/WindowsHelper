@@ -250,7 +250,7 @@ void PrintScreenSaver::LoadSettings(SettingsReader& reader)
         LOG(LogLevel::Error, "Error with create_directory ({}): {}", screenshot_path.generic_string(), ec.message());
 }
 
-void PrintScreenSaver::SaveSettings(std::ostream& out, bool) const
+void PrintScreenSaver::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "Screenshot")
         .Key("ScreenshotKey", screenshot_key)

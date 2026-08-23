@@ -493,7 +493,7 @@ void CanSenderSettings::LoadSettings(SettingsReader& reader)
     m_Entries.default_mapping = reader.Required("CANSender", "DefaultMapping");
 }
 
-void CanSenderSettings::SaveSettings(std::ostream& out, bool) const
+void CanSenderSettings::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "CANSender")
         .Key("Enable", m_Port.IsEnabled())

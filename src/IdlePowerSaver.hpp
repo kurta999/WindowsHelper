@@ -18,7 +18,7 @@ public:
     // ISettingsBinding - this subsystem owns its own block of settings.ini.
     [[nodiscard]] std::string_view SettingsSection() const override { return "IdlePowerSaver"; }
     void LoadSettings(SettingsReader& reader) override;
-    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+    void SaveSettings(std::ostream& out) const override;
 
     IdlePowerSaver();
     ~IdlePowerSaver();

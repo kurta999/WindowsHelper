@@ -95,7 +95,7 @@ public:
     // ISettingsBinding - Settings owns the [App] block itself.
     [[nodiscard]] std::string_view SettingsSection() const override { return "App"; }
     void LoadSettings(SettingsReader& reader) override;
-    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+    void SaveSettings(std::ostream& out) const override;
 
     // !\brief Minimize application on exit
     bool minimize_on_exit = false;

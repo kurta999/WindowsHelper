@@ -335,7 +335,7 @@ void AntiLock::LoadSettings(SettingsReader& reader)
     binded_wifi = reader.Required("AntiLock", "BindToWifi");
 }
 
-void AntiLock::SaveSettings(std::ostream& out, bool) const
+void AntiLock::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "AntiLock")
         .Key("Enable", is_enabled)

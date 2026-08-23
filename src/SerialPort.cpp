@@ -109,7 +109,7 @@ void SerialPort::LoadSettings(SettingsReader& reader)
     SetRemoteTcpPort(utils::stoi<uint16_t>(reader.Required("COM_Backend", "RemoteTcpPort")));
 }
 
-void SerialPort::SaveSettings(std::ostream& out, bool) const
+void SerialPort::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "COM_Backend")
         .Key("Enable", IsEnabled())

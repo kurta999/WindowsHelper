@@ -35,10 +35,14 @@ public:
         ++load_count;
     }
 
-    void SaveSettings(std::ostream& out, bool write_defaults) const override
+    void SaveSettings(std::ostream& out) const override
     {
-        out << '[' << m_Section << "]\n";
-        out << m_Key << " = " << (write_defaults ? "default" : m_Value) << "\n\n";
+        Write(out, m_Value);
+    }
+
+    void SaveDefaultSettings(std::ostream& out) const override
+    {
+        Write(out, "default");
     }
 
     [[nodiscard]] const std::string& Loaded() const { return m_Loaded; }
@@ -46,6 +50,12 @@ public:
     int load_count = 0;
 
 private:
+    void Write(std::ostream& out, std::string_view value) const
+    {
+        out << '[' << m_Section << "]\n";
+        out << m_Key << " = " << value << "\n\n";
+    }
+
     std::string m_Section;
     std::string m_Key;
     std::string m_Value;
@@ -58,7 +68,7 @@ class ThrowingBinding : public ISettingsBinding
 public:
     [[nodiscard]] std::string_view SettingsSection() const override { return "Broken"; }
     void LoadSettings(SettingsReader&) override { throw std::runtime_error("bad value"); }
-    void SaveSettings(std::ostream& out, bool) const override { out << "[Broken]\nKey = 1\n\n"; }
+    void SaveSettings(std::ostream& out) const override { out << "[Broken]\nKey = 1\n\n"; }
 };
 
 // !\brief Run the registered bindings over ini text, the way Settings::LoadFile does.
@@ -87,7 +97,12 @@ void LoadInto(const std::string& ini, const std::vector<ISettingsBinding*>& bind
 {
     std::ostringstream out;
     for(const ISettingsBinding* binding : bindings)
-        binding->SaveSettings(out, write_defaults);
+    {
+        if(write_defaults)
+            binding->SaveDefaultSettings(out);
+        else
+            binding->SaveSettings(out);
+    }
     return out.str();
 }
 }

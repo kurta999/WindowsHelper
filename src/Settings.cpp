@@ -198,7 +198,7 @@ void Settings::LoadSettings(SettingsReader& reader)
     crypto_price_update = utils::stoi<uint16_t>(reader.Required("App", "CryptoPriceUpdate"));
 }
 
-void Settings::SaveSettings(std::ostream& out, bool) const
+void Settings::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "App")
         .Key("MinimizeOnExit", minimize_on_exit)
@@ -239,7 +239,12 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     }
 
     for(const ISettingsBinding* binding : m_Bindings)
-        binding->SaveSettings(out, write_default_macros);
+    {
+        if(write_default_macros)
+            binding->SaveDefaultSettings(out);
+        else
+            binding->SaveSettings(out);
+    }
 
     errno = 0;
     out.flush();

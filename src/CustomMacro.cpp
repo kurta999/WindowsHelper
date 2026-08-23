@@ -1002,10 +1002,8 @@ void MacroSettings::LoadSettings(SettingsReader& reader)
     }
 }
 
-void MacroSettings::SaveSettings(std::ostream& out, bool write_defaults) const
+void MacroSettings::SaveMacroConfig(SettingsWriter& writer) const
 {
-    SettingsWriter writer(out);
-
     /* Phase 4 links this list to the kMacroKeywords table it restates by hand;
        until then it is sixteen comment lines like any other. */
     writer.Comment("Possible macro keywords: ")
@@ -1038,36 +1036,44 @@ void MacroSettings::SaveSettings(std::ostream& out, bool write_defaults) const
         .Comment("Key to launch (.py, .js) scripts from file explorer")
         .Key("ScriptLauncherKey", m_Launcher.launcher_key)
         .Blank();
+}
 
-    if(write_defaults)
+void MacroSettings::SaveSettings(std::ostream& out) const
+{
+    SettingsWriter writer(out);
+    SaveMacroConfig(writer);
+
+    /* A macro line is not a "Key = value": the value is assembled from the
+       actions themselves, so these go to the stream directly. */
+    int cnt = 0;
+    for(auto& profile : m_Macros.GetMacros())
     {
-        writer.Section("Keys_Global");
-        writer.Out() << "NUM_0 = BIND_NAME[global macro 1] KEY_SEQ[A+B+C]\n";
-        writer.Out() << "NUM_1 = BIND_NAME[global macro 2] KEY_TYPE[global macro 1]\n";
-        writer.Blank().Section("Keys_Macro1").Key("AppName", "Notepad");
-        writer.Out() << "NUM_1 = BIND_NAME[close notepad++] KEY_TYPE[test string from WindowsHelper.exe] DELAY[100] KEY_TYPE[Closing window...] DELAY[100-3000] KEY_SEQ[LALT+F4] DELAY[100] KEY_SEQ[RIGHT] KEY_SEQ[ENTER]\n";
-    }
-    else
-    {
-        /* A macro line is not a "Key = value": the value is assembled from the
-           actions themselves, so these go to the stream directly. */
-        int cnt = 0;
-        for(auto& profile : m_Macros.GetMacros())
+        if(!cnt)
+            writer.Section("Keys_Global");
+        else
+            writer.Blank().Section(std::format("Keys_Macro{}", cnt)).Key("AppName", profile->app_name);
+
+        cnt++;
+        for(auto& entry : profile->key_vec)
         {
-            if(!cnt)
-                writer.Section("Keys_Global");
-            else
-                writer.Blank().Section(std::format("Keys_Macro{}", cnt)).Key("AppName", profile->app_name);
-
-            cnt++;
-            for(auto& entry : profile->key_vec)
-            {
-                std::string key = std::format("{} = BIND_NAME[{}]", entry.first, profile->bind_name[entry.first]);
-                for(auto& action : entry.second)
-                    key += action->GenerateText(TextFormat::Ini);
-                writer.Out() << key << "\n";
-            }
+            std::string key = std::format("{} = BIND_NAME[{}]", entry.first, profile->bind_name[entry.first]);
+            for(auto& action : entry.second)
+                key += action->GenerateText(TextFormat::Ini);
+            writer.Out() << key << "\n";
         }
     }
+    writer.Blank();
+}
+
+void MacroSettings::SaveDefaultSettings(std::ostream& out) const
+{
+    SettingsWriter writer(out);
+    SaveMacroConfig(writer);
+
+    writer.Section("Keys_Global");
+    writer.Out() << "NUM_0 = BIND_NAME[global macro 1] KEY_SEQ[A+B+C]\n";
+    writer.Out() << "NUM_1 = BIND_NAME[global macro 2] KEY_TYPE[global macro 1]\n";
+    writer.Blank().Section("Keys_Macro1").Key("AppName", "Notepad");
+    writer.Out() << "NUM_1 = BIND_NAME[close notepad++] KEY_TYPE[test string from WindowsHelper.exe] DELAY[100] KEY_TYPE[Closing window...] DELAY[100-3000] KEY_SEQ[LALT+F4] DELAY[100] KEY_SEQ[RIGHT] KEY_SEQ[ENTER]\n";
     writer.Blank();
 }

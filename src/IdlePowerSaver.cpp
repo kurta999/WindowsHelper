@@ -222,7 +222,7 @@ void IdlePowerSaver::LoadSettings(SettingsReader& reader)
     max_load_threshold = utils::stoi<uint8_t>(reader.Required("IdlePowerSaver", "MaxLoadThreshold"));
 }
 
-void IdlePowerSaver::SaveSettings(std::ostream& out, bool) const
+void IdlePowerSaver::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "IdlePowerSaver")
         .Key("Enable", is_enabled)

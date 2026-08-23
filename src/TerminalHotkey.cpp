@@ -120,7 +120,7 @@ void TerminalHotkey::LoadSettings(SettingsReader& reader)
     type = static_cast<TerminalType>(utils::stoi<uint8_t>(reader.Required("TerminalHotkey", "Type")));
 }
 
-void TerminalHotkey::SaveSettings(std::ostream& out, bool) const
+void TerminalHotkey::SaveSettings(std::ostream& out) const
 {
     SettingsWriter(out, "TerminalHotkey")
         .Key("Enable", is_enabled)

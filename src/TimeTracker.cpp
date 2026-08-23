@@ -379,7 +379,7 @@ void TimeTracker::LoadSettings(SettingsReader& reader)
     SetToggleKey(reader.Required("TimeTracker", "WorktimeCounterKey"));
 }
 
-void TimeTracker::SaveSettings(std::ostream& out, bool) const
+void TimeTracker::SaveSettings(std::ostream& out) const
 {
     /* No trailing blank line - see the note in DatabaseLogic::SaveSettings. */
     SettingsWriter(out, "TimeTracker")

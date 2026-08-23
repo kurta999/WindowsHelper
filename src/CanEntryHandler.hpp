@@ -178,7 +178,7 @@ public:
 
     [[nodiscard]] std::string_view SettingsSection() const override { return "CANSender"; }
     void LoadSettings(SettingsReader& reader) override;
-    void SaveSettings(std::ostream& out, bool write_defaults) const override;
+    void SaveSettings(std::ostream& out) const override;
 
 private:
     CanSerialPort& m_Port;
