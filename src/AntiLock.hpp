@@ -19,9 +19,15 @@ enum
 //
 // Like PathSeparator, its outbound edges were already injected; the tray menu,
 // the main page and the frame's tick are the three that used to look it up.
+class IdlePowerSaver;
+
 class AntiLock : public ISettingsBinding, public IHotkeyHandler
 {
 public:
+    /* The two share one reading of how long the machine has been idle, which
+       is why AntiLock is the one that drives the power saver. */
+    explicit AntiLock(IdlePowerSaver& power_saver) : m_PowerSaver(power_saver) {}
+
     // IHotkeyHandler - this feature owns one global key.
     [[nodiscard]] std::string HotkeyBinding() const override { return toggle_key; }
     [[nodiscard]] std::string_view HotkeyOwner() const override { return "AntiLock"; }
@@ -82,6 +88,7 @@ public:
     // !\brief Excluded window list
     std::vector<std::string> exclusions;
 private:
+    IdlePowerSaver& m_PowerSaver;
     INotificationSink* m_Sink = nullptr;
 
     // !\brief Check if current session active (user is logged in)

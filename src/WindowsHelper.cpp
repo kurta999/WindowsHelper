@@ -41,7 +41,7 @@ void MyApp::RegisterSettingsBindings()
     settings->RegisterBinding(*path_separator);
     settings->RegisterBinding(*anti_lock);
     settings->RegisterBinding(*TerminalHotkey::Get());
-    settings->RegisterBinding(*IdlePowerSaver::Get());
+    settings->RegisterBinding(*idle_power_saver);
     settings->RegisterBinding(*directory_backup);
     settings->RegisterBinding(*DatabaseLogic::Get());
     settings->RegisterBinding(*time_tracker);
@@ -140,7 +140,8 @@ bool MyApp::OnInit()
     working_days = std::make_unique<WorkingDays>();
     crypto_price = std::make_unique<CryptoPrice>();
     path_separator = std::make_unique<PathSeparator>();
-    anti_lock = std::make_unique<AntiLock>();
+    idle_power_saver = std::make_unique<IdlePowerSaver>();
+    anti_lock = std::make_unique<AntiLock>(*idle_power_saver);
     screenshots = std::make_unique<PrintScreenSaver>();
 
     directory_backup->SetEventSink(this);
@@ -221,7 +222,7 @@ int MyApp::OnExit()
     TerminalHotkey::CSingleton::Destroy();
 
     // Restores CPU power and may log failures, so Logger must remain last.
-    IdlePowerSaver::CSingleton::Destroy();
+    idle_power_saver.reset();
     Settings::CSingleton::Destroy();
     Logger::CSingleton::Destroy();
     return true;

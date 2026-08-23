@@ -230,7 +230,7 @@ void AntiLock::Toggle()
 void AntiLock::Process()
 {
     //LOG(LogLevel::Normal, "first");
-	if(is_enabled || IdlePowerSaver::Get()->is_enabled)
+	if(is_enabled || m_PowerSaver.is_enabled)
 	{
 #ifdef _WIN32
 		LASTINPUTINFO linput_info;
@@ -241,7 +241,7 @@ void AntiLock::Process()
 		{
             //LOG(LogLevel::Normal, "GetLastInputInfo");
             m_LastActivityTime = utils::GetTickCount() - linput_info.dwTime;
-            IdlePowerSaver::Get()->Process(m_LastActivityTime);
+            m_PowerSaver.Process(m_LastActivityTime);
 			if(m_LastActivityTime > (timeout * 1000) && is_enabled)
 			{
                 //LOG(LogLevel::Normal, "m_LastActivityTime > (timeout * 1000)");

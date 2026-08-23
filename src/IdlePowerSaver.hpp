@@ -1,6 +1,5 @@
 #pragma once
 
-#include "utils/CSingleton.hpp"
 #include <inttypes.h>
 #include "interface/ISettingsBinding.hpp"
 #include <iosfwd>
@@ -10,10 +9,12 @@ constexpr int64_t MAX_CPU_POWER_SAVER_QUEUE_SIZE = 50;
 
 static_assert((MAX_CPU_POWER_SAVER_QUEUE_SIZE & 1) == 0, "MAX_QUEUE_SIZE has to be even");
 
-class IdlePowerSaver : public CSingleton < IdlePowerSaver >, public ISettingsBinding
+// !\brief Drops the CPU's power ceiling while the machine sits idle.
+//
+// AntiLock drives it - the two share one idle-time measurement - and the debug
+// page shows and edits its percentages.
+class IdlePowerSaver : public ISettingsBinding
 {
-    friend class CSingleton < IdlePowerSaver >;
-
 public:
     // ISettingsBinding - this subsystem owns its own block of settings.ini.
     [[nodiscard]] std::string_view SettingsSection() const override { return "IdlePowerSaver"; }

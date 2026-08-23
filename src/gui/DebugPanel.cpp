@@ -4,8 +4,8 @@
 wxBEGIN_EVENT_TABLE(DebugPanel, wxPanel)
 wxEND_EVENT_TABLE()
 
-DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots)
-	: wxPanel(parent, wxID_ANY), m_Screenshots(screenshots)
+DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePowerSaver& power_saver)
+	: wxPanel(parent, wxID_ANY), m_Screenshots(screenshots), m_PowerSaver(power_saver)
 {
 	wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
@@ -71,8 +71,8 @@ DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots)
 	m_CpuPowerRefresh->SetToolTip("Refresh actual CPU power percent");
 	m_CpuPowerRefresh->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
 		{
-			m_CpuMinPowerPercent->SetValue(IdlePowerSaver::Get()->GetCpuMinPowerPercent());
-			m_CpuMaxPowerPercent->SetValue(IdlePowerSaver::Get()->GetCpuMaxPowerPercent());
+			m_CpuMinPowerPercent->SetValue(m_PowerSaver.GetCpuMinPowerPercent());
+			m_CpuMaxPowerPercent->SetValue(m_PowerSaver.GetCpuMaxPowerPercent());
 		});
 	h_sizer->Add(m_CpuPowerRefresh);
 
@@ -83,7 +83,7 @@ DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots)
 			uint8_t min_percent = m_CpuMinPowerPercent->GetValue();
 			uint8_t max_percent = m_CpuMaxPowerPercent->GetValue();
 
-			IdlePowerSaver::Get()->SetCpuPowerPercent(min_percent, max_percent);
+			m_PowerSaver.SetCpuPowerPercent(min_percent, max_percent);
 		});
 	h_sizer->Add(m_CpuPowerApply);
 
