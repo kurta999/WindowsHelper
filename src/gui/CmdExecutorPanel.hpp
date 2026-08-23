@@ -69,7 +69,7 @@ class CmdExecutorPanelPage;
 class CmdExecutorPanelBase : public wxPanel, public ICmdHelper
 {
 public:
-	CmdExecutorPanelBase(wxFrame* parent, CmdExecutor& executor);
+	CmdExecutorPanelBase(wxFrame* parent, CmdExecutor& executor, const wxSize& notebook_size);
 	~CmdExecutorPanelBase() override;
 
 	void ReloadCommands();

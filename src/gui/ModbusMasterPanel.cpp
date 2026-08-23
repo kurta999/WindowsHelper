@@ -540,13 +540,13 @@ void ModbusLogPanel::OnKeyDown(wxKeyEvent& evt)
     }
 }
 
-ModbusMasterPanel::ModbusMasterPanel(wxWindow* parent, ModbusEntryHandler& handler)
+ModbusMasterPanel::ModbusMasterPanel(wxWindow* parent, ModbusEntryHandler& handler, const wxSize& notebook_size)
 	: wxPanel(parent, wxID_ANY), m_handler(handler)
 {
     wxSize client_size = GetClientSize();
 
     m_mgr.SetManagedWindow(this);
-	m_notebook = new wxAuiNotebook(this, wxID_ANY, wxPoint(0, 0), wxSize(Settings::Get()->window_size.width - 50, Settings::Get()->window_size.height - 50), wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
+	m_notebook = new wxAuiNotebook(this, wxID_ANY, wxPoint(0, 0), notebook_size, wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
 
     data_panel = new ModbusDataPanel(this, m_handler);
     log_panel = new ModbusLogPanel(this, m_handler);

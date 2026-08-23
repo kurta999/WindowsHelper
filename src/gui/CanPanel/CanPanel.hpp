@@ -33,7 +33,7 @@ class CanSerialPort;
 class CanPanel : public wxPanel
 {
 public:
-	CanPanel(wxWindow* parent, CanEntryHandler& handler, CanSerialPort& port);
+	CanPanel(wxWindow* parent, CanEntryHandler& handler, CanSerialPort& port, const wxSize& notebook_size);
     ~CanPanel();
 
     void On10MsTimer();

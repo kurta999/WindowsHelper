@@ -212,7 +212,7 @@ def check_file(rel: Path) -> list[str]:
 # the point. Raising one is not: if a change needs a new lookup, inject the
 # collaborator instead - CmdExecutorPanel shows what that looks like.
 LOOKUP_BUDGETS = {
-    "::Get()": 61,
+    "::Get()": 32,
     "wxGetApp()": 22,
 }
 

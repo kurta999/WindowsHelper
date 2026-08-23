@@ -120,7 +120,7 @@ void TrayIcon::OnOpenRootFolder(wxCommandEvent& WXUNUSED(event))
 void TrayIcon::OnReload(wxCommandEvent& WXUNUSED(event))
 {
 	LOG(LogLevel::Verbose, "reload 1");
-	Settings::Get()->LoadFile();
+	m_Settings.LoadFile();
 	LOG(LogLevel::Verbose, "reload 2");
 	std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
 	can_handler->LoadFiles();
@@ -133,7 +133,7 @@ void TrayIcon::OnReload(wxCommandEvent& WXUNUSED(event))
 	LOG(LogLevel::Verbose, "reload 6");
 	mainFrame->cmd_panel->ReloadCommands();
 	LOG(LogLevel::Normal, "Settings has been reloaded");
-	mainFrame->SetCurrentPage(Settings::Get()->default_page);
+	mainFrame->SetCurrentPage(m_Settings.default_page);
 }
 
 void TrayIcon::OnToggleAntiLock(wxCommandEvent& WXUNUSED(event))

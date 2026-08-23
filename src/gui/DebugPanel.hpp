@@ -4,11 +4,13 @@
 
 class PrintScreenSaver;
 class IdlePowerSaver;
+class IKeySink;
 
 class DebugPanel : public wxPanel
 {
 public:
-	DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePowerSaver& power_saver);
+	DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePowerSaver& power_saver,
+		IKeySink& keys);
 	
 	void HandleUpdate();
 
@@ -35,6 +37,7 @@ private:
 	   constructor, so a reference to its parameter would dangle. */
 	PrintScreenSaver& m_Screenshots;
 	IdlePowerSaver& m_PowerSaver;
+	IKeySink& m_Keys;
 
 	std::future<void> keypress_future;
 	wxDECLARE_EVENT_TABLE();

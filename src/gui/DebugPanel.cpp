@@ -4,8 +4,9 @@
 wxBEGIN_EVENT_TABLE(DebugPanel, wxPanel)
 wxEND_EVENT_TABLE()
 
-DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePowerSaver& power_saver)
-	: wxPanel(parent, wxID_ANY), m_Screenshots(screenshots), m_PowerSaver(power_saver)
+DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePowerSaver& power_saver,
+	IKeySink& keys)
+	: wxPanel(parent, wxID_ANY), m_Screenshots(screenshots), m_PowerSaver(power_saver), m_Keys(keys)
 {
 	wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
@@ -42,9 +43,11 @@ DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePower
 			if(keypress_future.valid())
 				keypress_future.get();
 
-			keypress_future = std::async([key = m_KeyTopress->GetValue().ToStdString()] {
+			/* The sink, not `this`: the task sleeps half a second before it
+			   fires, and the panel may be gone by then. The sink outlives it. */
+			keypress_future = std::async([key = m_KeyTopress->GetValue().ToStdString(), keys = &m_Keys] {
 				std::this_thread::sleep_for(std::chrono::milliseconds(500));
-				CustomMacro::Get()->SimulateKeypress(key);
+				keys->OnKeyPressed(key);
 				});
 
         });

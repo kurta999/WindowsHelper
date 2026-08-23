@@ -33,7 +33,7 @@ class MyFrame : public wxFrame, public INotificationSink
 {
 public:
 	MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& screenshots,
-		DirectoryBackup& backups);
+		DirectoryBackup& backups, Settings& settings);
 	~MyFrame();
 
 	void SetIconTooltip(const wxString& str);
@@ -58,6 +58,7 @@ public:
 	AntiLock& m_AntiLock;
 	PrintScreenSaver& m_Screenshots;
 	DirectoryBackup& m_Backups;
+	Settings& m_Settings;
 	EscaperPanel* escape_panel = nullptr;
 	DebugPanel* debug_panel = nullptr;
 	FilePanel* file_panel = nullptr;

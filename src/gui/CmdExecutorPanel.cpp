@@ -110,10 +110,10 @@ wxBEGIN_EVENT_TABLE(CmdExecutorEditDialog, wxDialog)
 EVT_BUTTON(wxID_APPLY, CmdExecutorEditDialog::OnApply)
 wxEND_EVENT_TABLE()
 
-CmdExecutorPanelBase::CmdExecutorPanelBase(wxFrame* parent, CmdExecutor& executor)
+CmdExecutorPanelBase::CmdExecutorPanelBase(wxFrame* parent, CmdExecutor& executor, const wxSize& notebook_size)
     : wxPanel(parent, wxID_ANY), m_executor(executor)
 {
-    m_notebook = new wxAuiNotebook(this, wxID_ANY, wxPoint(0, 0), wxSize(Settings::Get()->window_size.width - 50, Settings::Get()->window_size.height - 50), wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
+    m_notebook = new wxAuiNotebook(this, wxID_ANY, wxPoint(0, 0), notebook_size, wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
     m_notebook->Connect(wxEVT_COMMAND_AUINOTEBOOK_TAB_RIGHT_DOWN, wxAuiNotebookEventHandler(CmdExecutorPanelBase::OnAuiRightClick), NULL, this);
 
     m_executor.SetMediator(this);

@@ -366,8 +366,11 @@ public:
     // Settings no longer needs to be a friend of this class.
     void ResetMacros() { macros.clear(); }
     void AddMacroProfile(std::unique_ptr<MacroAppProfile> profile) { macros.push_back(std::move(profile)); }
-    uint16_t GetKeyScanCode(const std::string& str);
-    std::string GetKeyStringFromScanCode(int scancode);
+    /* Both read the static scan-code table and nothing else, so a macro action
+       translating a key name does not need an instance - which is what it was
+       fetching the singleton for. */
+    static uint16_t GetKeyScanCode(const std::string& str);
+    static std::string GetKeyStringFromScanCode(int scancode);
 
     bool use_per_app_macro = true;
     bool advanced_key_binding = true;

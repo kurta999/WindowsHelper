@@ -13,7 +13,8 @@ void TerminalHotkey::SetKey(const std::string& key_str)
 	if(vkey == 0xFFFF)
 	{
 		LOG(LogLevel::Warning, "Invalid hotkey was specified for TerminalHotkey: {}", vkey);
-		TerminalHotkey::Get()->is_enabled = false;
+		/* This is a member function: the field is its own. */
+		is_enabled = false;
 	}
 #endif
 	UpdateHotkeyRegistration();

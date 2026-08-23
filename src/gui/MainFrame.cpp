@@ -102,7 +102,7 @@ void MyFrame::OnQuit(wxCommandEvent& event)
 
 void MyFrame::OnClose(wxCloseEvent& event)
 {
-	if(Settings::Get()->minimize_on_exit)
+	if(m_Settings.minimize_on_exit)
 		Hide();
 	else
 		wxExit();
@@ -236,7 +236,7 @@ void MyFrame::OnSaveBsecCache(wxCommandEvent& event)
 
 void MyFrame::OnSaveEverything(wxCommandEvent& event)
 {
-	Settings::Get()->SaveFile(false);
+	m_Settings.SaveFile(false);
 	std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
 
 	if(can_handler)
@@ -262,15 +262,15 @@ void MyFrame::OnEditSettings(wxCommandEvent& WXUNUSED(event))
 	if(!dialog.IsReady() || dialog.ShowModal() != wxID_OK)
 		return;
 
-	Settings::Get()->LoadFile();
-	SetCurrentPage(Settings::Get()->default_page);
+	m_Settings.LoadFile();
+	SetCurrentPage(m_Settings.default_page);
 	PostNotification(SimpleNotification{SimpleNotificationKind::SettingsSaved});
 }
 
 void MyFrame::OnReloadSettings(wxCommandEvent& WXUNUSED(event))
 {
-	Settings::Get()->LoadFile();
-	SetCurrentPage(Settings::Get()->default_page);
+	m_Settings.LoadFile();
+	SetCurrentPage(m_Settings.default_page);
 	SetStatusText("Settings reloaded from settings.ini");
 	LOG(LogLevel::Normal, "Settings reloaded from settings.ini");
 }
@@ -329,7 +329,7 @@ void MyFrame::HandleDebugPanelUpdate()
 void MyFrame::HandleAlwaysOnNumlock()
 {
 #ifdef _WIN32
-	if(Settings::Get()->always_on_numlock && !wxGetKeyState(WXK_NUMLOCK))  /* WXK_NUMLOCK causes assert failure on linux */
+	if(m_Settings.always_on_numlock && !wxGetKeyState(WXK_NUMLOCK))  /* WXK_NUMLOCK causes assert failure on linux */
 	{
 		INPUT input = { 0 };
 		input.type = INPUT_KEYBOARD;
@@ -406,11 +406,11 @@ void MyFrame::SetIconTooltip(const wxString &str)
 }
 
 MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& screenshots,
-	DirectoryBackup& backups)
+	DirectoryBackup& backups, Settings& settings)
 	: wxFrame(NULL, wxID_ANY, title), m_AntiLock(anti_lock), m_Screenshots(screenshots),
-	  m_Backups(backups), backup_progress(this, backups)
+	  m_Backups(backups), m_Settings(settings), backup_progress(this, backups)
 {
-	tray = new TrayIcon(m_AntiLock, m_Screenshots, m_Backups);
+	tray = new TrayIcon(m_AntiLock, m_Screenshots, m_Backups, m_Settings);
 	tray->SetMainFrame(this);
 	SetIconTooltip(wxT("No measurements"));
 	
@@ -456,13 +456,22 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	SetStatusText("WindowsHelper " + platform + " v" + COMMIT_TAG);
 #endif
 
-	SetClientSize(wxSize(Settings::Get()->window_size.width, Settings::Get()->window_size.height));
+	SetClientSize(wxSize(m_Settings.window_size.width, m_Settings.window_size.height));
 
 	/* One line per page: construct it, remember its notebook entry, and pick up
 	   whichever timer ticks the panel declares. */
 	RegisterLeadingFrameTicks();
 
-	UsedPages used_pages = Settings::Get()->used_pages;
+	UsedPages used_pages = m_Settings.used_pages;
+
+	/* Three pages own a notebook, and each sized it from the configured window
+	   less fifty pixels, spelling the same expression out. Once, here. */
+	const wxSize notebook_size(m_Settings.window_size.width - 50, m_Settings.window_size.height - 50);
+
+	/* Both wanted twice below: once for the main page's ports and once for
+	   the page or observer that follows it. */
+	CustomMacro* macros = CustomMacro::Get();
+	Sensors* sensors = Sensors::Get();
 
 	/* One lookup for the whole list. Nine of them stood here, and the moment a
 	   page needed two services the line asked twice. */
@@ -478,21 +487,22 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 			.screenshots = m_Screenshots,
 			.corsair_hid = *app.corsair_hid,
 			.can_port = *app.can_port,
-			.sensors = *Sensors::Get(),
+			.sensors = *sensors,
 			.database = *DatabaseLogic::Get(),
 			.bsec = *BsecHandler::Get(),
-			.settings = *Settings::Get(),
+			.settings = m_Settings,
 			.server = *Server::Get(),
 			.keyboard_port = *SerialPort::Get(),
-			.macros = *CustomMacro::Get(),
+			.macros = *macros,
 		});
 	escape_panel        = CreatePage<EscaperPanel>(used_pages.escaper(), "C StrEscape", wxART_LIST_VIEW, this);
-	debug_panel         = CreatePage<DebugPanel>(used_pages.debug(), "Debug Page", wxART_HELP, this, m_Screenshots, *app.idle_power_saver);
+	debug_panel         = CreatePage<DebugPanel>(used_pages.debug(), "Debug Page", wxART_HELP, this,
+		m_Screenshots, *app.idle_power_saver, *macros);
 	file_panel          = CreatePage<FilePanel>(used_pages.file_browser(), "File Browser", wxART_FILE_OPEN, this);
-	cmd_panel           = CreatePage<CmdExecutorPanelBase>(used_pages.cmd_executor(), "CMD Executor", wxART_FILE_OPEN, this, *app.cmd_executor);
-	can_panel           = CreatePage<CanPanel>(used_pages.can(), "CAN Sender", wxART_REMOVABLE, this, *app.can_entry, *app.can_port);
+	cmd_panel           = CreatePage<CmdExecutorPanelBase>(used_pages.cmd_executor(), "CMD Executor", wxART_FILE_OPEN, this, *app.cmd_executor, notebook_size);
+	can_panel           = CreatePage<CanPanel>(used_pages.can(), "CAN Sender", wxART_REMOVABLE, this, *app.can_entry, *app.can_port, notebook_size);
 	did_panel           = CreatePage<DidPanel>(used_pages.did(), "DID", wxART_FIND, this, *app.can_entry, *app.did_handler);
-	modbus_master_panel = CreatePage<ModbusMasterPanel>(used_pages.modbus_master(), "ModbusMaster", wxART_PRINT, this, *app.modbus_handler);
+	modbus_master_panel = CreatePage<ModbusMasterPanel>(used_pages.modbus_master(), "ModbusMaster", wxART_PRINT, this, *app.modbus_handler, notebook_size);
 	alarm_panel         = CreatePage<AlarmPanel>(used_pages.alarm_panel(), "AlarmPanel", wxART_TICK_MARK, this, *app.alarm_entry);
 	timesheet_panel     = CreatePage<TimeTrackerPanel>(used_pages.time_tracker(), "Timesheet", wxART_PLUS, this,
 		*app.time_tracker, *app.working_days);
@@ -507,7 +517,7 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 		logger->SetLogHelper(log_panel);
 
 	if(main_panel)
-		Sensors::Get()->AddObserver(main_panel);
+		sensors->AddObserver(main_panel);
 
 	RegisterTrailingFrameTicks();
 	logger->AppendPreinitedEntries();
@@ -523,8 +533,8 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	m_pendingPages.clear();
 	ctrl->Thaw();
 
-	SetCurrentPage(Settings::Get()->default_page);
-	Show(!Settings::Get()->minimize_on_startup);
+	SetCurrentPage(m_Settings.default_page);
+	Show(!m_Settings.minimize_on_startup);
 
 	m_10msTimer = new wxTimer(this, ID_10msTimer);
 	Connect(m_10msTimer->GetId(), wxEVT_TIMER, wxTimerEventHandler(MyFrame::On10msTimer), NULL, this);

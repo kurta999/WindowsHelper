@@ -133,7 +133,7 @@ KeyCombination::KeyCombination(std::string&& str)
     for(const auto& token : tok) /* do not throw on invalid key! */
     {
         std::string key_code = token;
-        uint16_t key = CustomMacro::Get()->GetKeyScanCode(key_code);
+        uint16_t key = CustomMacro::GetKeyScanCode(key_code);
         if(key == 0xFFFF)
             LOG(LogLevel::Error, "Invalid key found in settings.ini: {}", key_code);
         seq.push_back(key);
@@ -154,7 +154,7 @@ std::string KeyCombination::GenerateText(TextFormat fmt) const
     for(uint16_t key : seq)
     {
         if(!text.empty()) text += '+';
-        text += CustomMacro::Get()->GetKeyStringFromScanCode(key);
+        text += CustomMacro::GetKeyStringFromScanCode(key);
     }
     return fmt == TextFormat::Ini ? std::format(" KEY_SEQ[{}]", text) : text;
 }

@@ -6,14 +6,14 @@ wxBEGIN_EVENT_TABLE(CanPanel, wxPanel)
 EVT_SIZE(CanPanel::OnSize)
 wxEND_EVENT_TABLE()
 
-CanPanel::CanPanel(wxWindow* parent, CanEntryHandler& handler, CanSerialPort& port)
+CanPanel::CanPanel(wxWindow* parent, CanEntryHandler& handler, CanSerialPort& port, const wxSize& notebook_size)
 	: wxPanel(parent, wxID_ANY), m_handler(handler)
 {
     wxSize client_size = GetClientSize();
 
     m_mgr.SetManagedWindow(this);
 
-    m_notebook = new wxAuiNotebook(this, wxID_ANY, wxPoint(0, 0), wxSize(Settings::Get()->window_size.width - 50, Settings::Get()->window_size.height - 50), wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
+    m_notebook = new wxAuiNotebook(this, wxID_ANY, wxPoint(0, 0), notebook_size, wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
     sender = new CanSenderPanel(this, m_handler, port);
     log = new CanLogPanel(this, m_handler);
     script = new CanScriptPanel(this, m_handler);

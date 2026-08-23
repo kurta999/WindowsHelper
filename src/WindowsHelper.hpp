@@ -93,6 +93,10 @@ public:
     /* First member, so it is destroyed last. Nothing may be declared above it. */
     LoggerLifetime m_LoggerLifetime;
 
+    /* The macro engine, kept from the wiring pass. The alarm sinks below run
+       long after it and used to look it up again on every alarm. */
+    CustomMacro* m_Macros = nullptr;
+
     // !\brief Helper variable for logger to avoid crash when inserting log messages befor logger frame is created
     bool is_init_finished = false;
 

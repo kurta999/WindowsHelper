@@ -263,7 +263,7 @@ private:
 class ModbusMasterPanel : public wxPanel
 {
 public:
-	ModbusMasterPanel(wxWindow* parent, ModbusEntryHandler& handler);
+	ModbusMasterPanel(wxWindow* parent, ModbusEntryHandler& handler, const wxSize& notebook_size);
 	~ModbusMasterPanel();
 
 	void UpdateSubpanels();

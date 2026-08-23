@@ -74,6 +74,7 @@ void MyApp::RegisterHotkeyHandlers()
     m_Hotkeys.Register(m_TimeTrackerHotkey);
 
     CustomMacro* macros = CustomMacro::Get();
+    m_Macros = macros;
     macros->SetHotkeyRegistry(&m_Hotkeys);
     macros->SetMacroContext(MacroContext{ cmd_executor.get(), &m_ScreenAutomation, Sensors::Get() });
     macros->SetAlarmHandler([this](const std::string& key)
@@ -185,9 +186,9 @@ bool MyApp::OnInit()
     screenshots->Init();
     directory_backup->Init();
     SerialTcpBackend* serial_tcp = SerialTcpBackend::Get();
-    serial_tcp->SetReceptionSink([](const char* data, unsigned int len)
+    serial_tcp->SetReceptionSink([port = SerialPort::Get()](const char* data, unsigned int len)
     {
-        SerialPort::Get()->SimulateDataReception(data, len);
+        port->SimulateDataReception(data, len);
     });
     serial_tcp->Init();
     corsair_hid->Init();
@@ -203,7 +204,8 @@ bool MyApp::OnInit()
 
     if(!wxTaskBarIcon::IsAvailable())
         LOG(LogLevel::Warning, "There appears to be no system tray support in your current environment. This app may not behave as expected.");
-    MyFrame* frame = new MyFrame(wxT("WindowsHelper"), *anti_lock, *screenshots, *directory_backup);
+    MyFrame* frame = new MyFrame(wxT("WindowsHelper"), *anti_lock, *screenshots, *directory_backup,
+        *settings_service);
     SetTopWindow(frame);
     ConnectGuiPorts(*frame);
     is_init_finished = true;
@@ -312,7 +314,10 @@ void MyApp::OnAlarmLoaded(const AlarmEntry& entry)
     /* An alarm is armed by a macro key, so its trigger has to be known to the
        macro engine. The alarm loader used to do this itself, which is what tied
        reading an XML file to the macro singleton. */
-    auto& macros = CustomMacro::Get()->GetMacros();
+    if(m_Macros == nullptr)
+        return;
+
+    auto& macros = m_Macros->GetMacros();
     if(macros.empty())
     {
         LOG(LogLevel::Error, "No macro profile exists yet, alarm '{}' will not be triggerable", entry.name);
@@ -320,7 +325,7 @@ void MyApp::OnAlarmLoaded(const AlarmEntry& entry)
     }
     /* ParseMacroKeys consumes the command text through a mutable reference. */
     std::string execute = entry.execute;
-    CustomMacro::Get()->ParseMacroKeys(0, entry.trigger_key, execute, macros[0], MacroFlags::Alarm);
+    m_Macros->ParseMacroKeys(0, entry.trigger_key, execute, macros[0], MacroFlags::Alarm);
 }
 
 void MyApp::OnAlarmArmed(const std::string& name, std::chrono::seconds duration)
@@ -337,7 +342,8 @@ void MyApp::OnAlarmTriggered(const std::string& name)
 
 void MyApp::OnAlarmMacroRequested(const std::string& trigger_key)
 {
-    CustomMacro::Get()->SimulateKeypress(trigger_key, true);
+    if(m_Macros != nullptr)
+        m_Macros->SimulateKeypress(trigger_key, true);
 }
 
 std::string MyApp::AskForDuration(bool pump_timer_once)
