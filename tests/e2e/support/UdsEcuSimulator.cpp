@@ -4,17 +4,17 @@
 
 namespace e2e
 {
-namespace uds
+namespace uds_request
 {
 std::vector<std::uint8_t> ReadDataByIdentifier(std::uint16_t did)
 {
-    return { SID_READ_DATA_BY_IDENTIFIER,
+    return { ::uds::kReadDataByIdentifier,
         static_cast<std::uint8_t>(did >> 8), static_cast<std::uint8_t>(did & 0xFF) };
 }
 
 std::vector<std::uint8_t> WriteDataByIdentifier(std::uint16_t did, std::span<const std::uint8_t> value)
 {
-    std::vector<std::uint8_t> request{ SID_WRITE_DATA_BY_IDENTIFIER,
+    std::vector<std::uint8_t> request{ ::uds::kWriteDataByIdentifier,
         static_cast<std::uint8_t>(did >> 8), static_cast<std::uint8_t>(did & 0xFF) };
     request.insert(request.end(), value.begin(), value.end());
     return request;
@@ -22,12 +22,12 @@ std::vector<std::uint8_t> WriteDataByIdentifier(std::uint16_t did, std::span<con
 
 std::vector<std::uint8_t> DiagnosticSessionControl(std::uint8_t session)
 {
-    return { SID_DIAGNOSTIC_SESSION_CONTROL, session };
+    return { ::uds::kDiagnosticSessionControl, session };
 }
 
 std::vector<std::uint8_t> TesterPresent(bool suppress_response)
 {
-    return { SID_TESTER_PRESENT, static_cast<std::uint8_t>(suppress_response ? 0x80 : 0x00) };
+    return { ::uds::kTesterPresent, static_cast<std::uint8_t>(suppress_response ? 0x80 : 0x00) };
 }
 }
 
@@ -39,13 +39,13 @@ constexpr std::chrono::milliseconds RESPONSE_PENDING_GAP{ 150 };
 
 std::vector<std::uint8_t> NegativeResponse(std::uint8_t service_id, std::uint8_t nrc)
 {
-    return { uds::NEGATIVE_RESPONSE, service_id, nrc };
+    return { uds::kNegativeResponse, service_id, nrc };
 }
 
 // !\brief The positive response service identifier matching a request.
 constexpr std::uint8_t PositiveResponse(std::uint8_t service_id)
 {
-    return static_cast<std::uint8_t>(service_id + uds::POSITIVE_RESPONSE_OFFSET);
+    return static_cast<std::uint8_t>(service_id + uds::kPositiveResponseOffset);
 }
 }
 
@@ -166,21 +166,21 @@ void UdsEcuSimulator::HandleRequest(std::span<const std::uint8_t> request)
     const std::uint8_t service_id = request[0];
     switch(service_id)
     {
-        case uds::SID_DIAGNOSTIC_SESSION_CONTROL:
+        case uds::kDiagnosticSessionControl:
         {
             if(m_sessionControlSilent)
                 return;
             if(request.size() < 2)
-                return Schedule(NegativeResponse(service_id, uds::NRC_CONDITIONS_NOT_CORRECT));
+                return Schedule(NegativeResponse(service_id, uds::kConditionsNotCorrect));
             m_session = request[1];
             /* Positive response carries the session plus the P2 timing parameters. */
             Schedule(std::vector<std::uint8_t>{ PositiveResponse(service_id), m_session, 0x00, 0x32, 0x01, 0xF4 });
             return;
         }
-        case uds::SID_READ_DATA_BY_IDENTIFIER:
+        case uds::kReadDataByIdentifier:
         {
             if(request.size() < 3)
-                return Schedule(NegativeResponse(service_id, uds::NRC_CONDITIONS_NOT_CORRECT));
+                return Schedule(NegativeResponse(service_id, uds::kConditionsNotCorrect));
 
             const std::uint16_t did = static_cast<std::uint16_t>((request[1] << 8) | request[2]);
 
@@ -194,7 +194,7 @@ void UdsEcuSimulator::HandleRequest(std::span<const std::uint8_t> request)
             {
                 pending_count = pending->second;
                 for(unsigned index = 0; index < pending_count; ++index)
-                    Schedule(NegativeResponse(service_id, uds::NRC_RESPONSE_PENDING), RESPONSE_PENDING_GAP * index);
+                    Schedule(NegativeResponse(service_id, uds::kResponsePending), RESPONSE_PENDING_GAP * index);
                 m_didPendingReplies.erase(pending);
             }
             const auto answer_delay = RESPONSE_PENDING_GAP * pending_count;
@@ -205,16 +205,16 @@ void UdsEcuSimulator::HandleRequest(std::span<const std::uint8_t> request)
 
             const auto value = m_didValues.find(did);
             if(value == m_didValues.end())
-                return Schedule(NegativeResponse(service_id, uds::NRC_REQUEST_OUT_OF_RANGE), answer_delay);
+                return Schedule(NegativeResponse(service_id, uds::kRequestOutOfRange), answer_delay);
 
             std::vector<std::uint8_t> response{ PositiveResponse(service_id), request[1], request[2] };
             response.insert(response.end(), value->second.begin(), value->second.end());
             return Schedule(std::move(response), answer_delay);
         }
-        case uds::SID_WRITE_DATA_BY_IDENTIFIER:
+        case uds::kWriteDataByIdentifier:
         {
             if(request.size() < 4)
-                return Schedule(NegativeResponse(service_id, uds::NRC_CONDITIONS_NOT_CORRECT));
+                return Schedule(NegativeResponse(service_id, uds::kConditionsNotCorrect));
 
             const std::uint16_t did = static_cast<std::uint16_t>((request[1] << 8) | request[2]);
 
@@ -226,7 +226,7 @@ void UdsEcuSimulator::HandleRequest(std::span<const std::uint8_t> request)
             {
                 pending_count = pending->second;
                 for(unsigned index = 0; index < pending_count; ++index)
-                    Schedule(NegativeResponse(service_id, uds::NRC_RESPONSE_PENDING), RESPONSE_PENDING_GAP * index);
+                    Schedule(NegativeResponse(service_id, uds::kResponsePending), RESPONSE_PENDING_GAP * index);
                 m_writePendingReplies.erase(pending);
             }
             const auto answer_delay = RESPONSE_PENDING_GAP * pending_count;
@@ -235,8 +235,8 @@ void UdsEcuSimulator::HandleRequest(std::span<const std::uint8_t> request)
             if(rejection != m_writeRejections.end())
                 return Schedule(NegativeResponse(service_id, rejection->second), answer_delay);
 
-            if(m_session != uds::SESSION_EXTENDED)
-                return Schedule(NegativeResponse(service_id, uds::NRC_SECURITY_ACCESS_DENIED), answer_delay);
+            if(m_session != uds::kExtendedDiagnosticSession)
+                return Schedule(NegativeResponse(service_id, uds::kSecurityAccessDenied), answer_delay);
 
             std::vector<std::uint8_t> written(request.begin() + 3, request.end());
             m_writtenDids[did] = written;
@@ -244,14 +244,14 @@ void UdsEcuSimulator::HandleRequest(std::span<const std::uint8_t> request)
             return Schedule(std::vector<std::uint8_t>{ PositiveResponse(service_id), request[1], request[2] },
                 answer_delay);
         }
-        case uds::SID_TESTER_PRESENT:
+        case uds::kTesterPresent:
         {
             if(request.size() >= 2 && (request[1] & 0x80) != 0)
                 return;  /* suppressPosRspMsgIndicationBit */
             return Schedule(std::vector<std::uint8_t>{ PositiveResponse(service_id), 0x00 });
         }
         default:
-            return Schedule(NegativeResponse(service_id, uds::NRC_SERVICE_NOT_SUPPORTED));
+            return Schedule(NegativeResponse(service_id, uds::kServiceNotSupported));
     }
 }
 

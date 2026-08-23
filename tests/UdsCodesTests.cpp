@@ -34,7 +34,19 @@ TEST_CASE(TheTwoMeaningsOfTenAreDistinctConstants)
 {
     /* Both are 0x10. One is a service id, the other a negative response code,
        and they have nothing to do with each other. */
-    EXPECT_TRUE(uds::kDiagnosticSessionControl == uds::kRequestOutOfRange);
+    EXPECT_TRUE(uds::kDiagnosticSessionControl == uds::kGeneralReject);
+}
+
+TEST_CASE(NegativeResponseCodesCarryTheValuesIso14229Assigns)
+{
+    /* 0x10 is generalReject, not requestOutOfRange - which is 0x31. Naming
+       0x10 "request out of range" is the mistake this table exists to stop. */
+    EXPECT_TRUE(uds::kGeneralReject == 0x10);
+    EXPECT_TRUE(uds::kServiceNotSupported == 0x11);
+    EXPECT_TRUE(uds::kConditionsNotCorrect == 0x22);
+    EXPECT_TRUE(uds::kRequestOutOfRange == 0x31);
+    EXPECT_TRUE(uds::kSecurityAccessDenied == 0x33);
+    EXPECT_TRUE(uds::kResponsePending == 0x78);
 }
 
 TEST_CASE(NrcRangeIsInclusiveAtBothEnds)
@@ -42,7 +54,8 @@ TEST_CASE(NrcRangeIsInclusiveAtBothEnds)
     EXPECT_TRUE(uds::IsNrc(0x11));
     EXPECT_TRUE(uds::IsNrc(0x93));
     EXPECT_TRUE(uds::IsNrc(0x78));
-    EXPECT_TRUE(!uds::IsNrc(0x10));
+    /* generalReject is a real NRC that this range test excludes. */
+    EXPECT_TRUE(!uds::IsNrc(uds::kGeneralReject));
     EXPECT_TRUE(!uds::IsNrc(0x94));
     EXPECT_TRUE(!uds::IsNrc(0x00));
 }
@@ -73,12 +86,12 @@ TEST_CASE(PendingNeedsTheMatchingServiceId)
 
 TEST_CASE(RejectedIsTestedBeforeTheGeneralNrcAndIgnoresTheServiceId)
 {
-    EXPECT_TRUE(Read(0x7F, uds::kReadDataByIdentifier, uds::kRequestOutOfRange)
+    EXPECT_TRUE(Read(0x7F, uds::kReadDataByIdentifier, uds::kGeneralReject)
         == ResponseKind::Rejected);
 
     /* Byte 1 naming a service this request never sent still reads as Rejected,
        because the chain checks byte 2 alone. Inherited, not designed. */
-    EXPECT_TRUE(Read(0x7F, uds::kWriteDataByIdentifier, uds::kRequestOutOfRange)
+    EXPECT_TRUE(Read(0x7F, uds::kWriteDataByIdentifier, uds::kGeneralReject)
         == ResponseKind::Rejected);
 }
 
@@ -99,7 +112,7 @@ TEST_CASE(ByteZeroIsNotRequiredToBeSevenFAnywhereExceptThePositiveCheck)
        it is a decision rather than an accident. */
     EXPECT_TRUE(Read(0x00, uds::kReadDataByIdentifier, uds::kResponsePending)
         == ResponseKind::Pending);
-    EXPECT_TRUE(Read(0xAB, 0x00, uds::kRequestOutOfRange) == ResponseKind::Rejected);
+    EXPECT_TRUE(Read(0xAB, 0x00, uds::kGeneralReject) == ResponseKind::Rejected);
 }
 
 TEST_CASE(AnUnrelatedFrameIsUnexpected)

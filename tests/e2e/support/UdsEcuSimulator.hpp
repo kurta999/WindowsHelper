@@ -8,6 +8,7 @@
 // loopback socket.
 
 #include "support/CanBusSimulator.hpp"
+#include "UdsCodes.hpp"
 
 extern "C"
 {
@@ -19,25 +20,16 @@ extern "C"
 
 namespace e2e
 {
-// !\brief UDS service identifiers the simulator implements.
-namespace uds
+// !\brief Builders for the UDS requests the tests send.
+namespace uds_request
 {
-constexpr std::uint8_t SID_DIAGNOSTIC_SESSION_CONTROL = 0x10;
-constexpr std::uint8_t SID_READ_DATA_BY_IDENTIFIER = 0x22;
-constexpr std::uint8_t SID_WRITE_DATA_BY_IDENTIFIER = 0x2E;
-constexpr std::uint8_t SID_TESTER_PRESENT = 0x3E;
+/* Only the builders live here. The byte constants come from src/UdsCodes.hpp,
+   which is what the application itself compares against; this namespace used
+   to carry a second copy of them under different names, and the two disagreed:
+   0x10 was generalReject here and "request out of range" there.
 
-constexpr std::uint8_t POSITIVE_RESPONSE_OFFSET = 0x40;
-constexpr std::uint8_t NEGATIVE_RESPONSE = 0x7F;
-
-constexpr std::uint8_t NRC_SERVICE_NOT_SUPPORTED = 0x11;
-constexpr std::uint8_t NRC_CONDITIONS_NOT_CORRECT = 0x22;
-constexpr std::uint8_t NRC_REQUEST_OUT_OF_RANGE = 0x31;
-constexpr std::uint8_t NRC_SECURITY_ACCESS_DENIED = 0x33;
-constexpr std::uint8_t NRC_RESPONSE_PENDING = 0x78;
-
-constexpr std::uint8_t SESSION_DEFAULT = 0x01;
-constexpr std::uint8_t SESSION_EXTENDED = 0x03;
+   It is not called uds any more because a nested e2e::uds made every uds::
+   in a test that says `using namespace e2e` ambiguous. */
 
 // !\brief Builds a ReadDataByIdentifier request.
 [[nodiscard]] std::vector<std::uint8_t> ReadDataByIdentifier(std::uint16_t did);
@@ -129,7 +121,7 @@ private:
     std::vector<std::vector<std::uint8_t>> m_receivedRequests;
     std::deque<ScheduledResponse> m_scheduledResponses;
 
-    std::uint8_t m_session = uds::SESSION_DEFAULT;
+    std::uint8_t m_session = uds::kDefaultSession;
     bool m_sessionControlSilent = false;
     bool m_silent = false;
     std::chrono::milliseconds m_responseDelay{ 0 };

@@ -154,29 +154,29 @@ protected:
 
 TEST_F(UdsFixture, ADiagnosticSessionControlRequestFitsInASingleFrame)
 {
-    ASSERT_TRUE(Request(uds::DiagnosticSessionControl(uds::SESSION_EXTENDED)))
+    ASSERT_TRUE(Request(uds_request::DiagnosticSessionControl(uds::kExtendedDiagnosticSession)))
         << "the ECU never answered the session request";
 
     const auto response = LastResponse();
     ASSERT_GE(response.size(), 2u);
     EXPECT_EQ(response[0], 0x50) << "expected a positive response to service 0x10";
-    EXPECT_EQ(response[1], uds::SESSION_EXTENDED);
-    EXPECT_EQ(ecu->ActiveSession(), uds::SESSION_EXTENDED);
+    EXPECT_EQ(response[1], uds::kExtendedDiagnosticSession);
+    EXPECT_EQ(ecu->ActiveSession(), uds::kExtendedDiagnosticSession);
     EXPECT_EQ(observer.LastFrameId(), ECU_RESPONSE_ID);
 
     const auto frames = HostFrames();
     ASSERT_EQ(frames.size(), 1u) << "a two byte request must not be segmented";
     EXPECT_EQ(frames[0].data[0] & 0xF0, PCI_SINGLE_FRAME);
     EXPECT_EQ(frames[0].data[0] & 0x0F, 2) << "the single frame length nibble must match the payload";
-    EXPECT_EQ(frames[0].data[1], uds::SID_DIAGNOSTIC_SESSION_CONTROL);
-    EXPECT_EQ(frames[0].data[2], uds::SESSION_EXTENDED);
+    EXPECT_EQ(frames[0].data[1], uds::kDiagnosticSessionControl);
+    EXPECT_EQ(frames[0].data[2], uds::kExtendedDiagnosticSession);
 }
 
 TEST_F(UdsFixture, AShortDidIsReadWithASingleFrameExchange)
 {
     ecu->SetDidValue(0xF190, { 0x01, 0x02, 0x03 });
 
-    ASSERT_TRUE(Request(uds::ReadDataByIdentifier(0xF190)));
+    ASSERT_TRUE(Request(uds_request::ReadDataByIdentifier(0xF190)));
 
     const auto response = LastResponse();
     ASSERT_EQ(response.size(), 6u);
@@ -195,7 +195,7 @@ TEST_F(UdsFixture, ALongDidResponseIsSegmentedAndReassembled)
     std::iota(value.begin(), value.end(), static_cast<std::uint8_t>(0x40));
     ecu->SetDidValue(0xF18C, value);
 
-    ASSERT_TRUE(Request(uds::ReadDataByIdentifier(0xF18C), 10s))
+    ASSERT_TRUE(Request(uds_request::ReadDataByIdentifier(0xF18C), 10s))
         << "the segmented response never completed";
 
     const auto response = LastResponse();
@@ -229,12 +229,12 @@ TEST_F(UdsFixture, ALongDidResponseIsSegmentedAndReassembled)
 
 TEST_F(UdsFixture, ALongWriteRequestIsSegmentedByTheTester)
 {
-    ASSERT_TRUE(Request(uds::DiagnosticSessionControl(uds::SESSION_EXTENDED)));
+    ASSERT_TRUE(Request(uds_request::DiagnosticSessionControl(uds::kExtendedDiagnosticSession)));
 
     std::vector<std::uint8_t> value(32);
     std::iota(value.begin(), value.end(), static_cast<std::uint8_t>(0x80));
 
-    ASSERT_TRUE(Request(uds::WriteDataByIdentifier(0x4711, value), 10s))
+    ASSERT_TRUE(Request(uds_request::WriteDataByIdentifier(0x4711, value), 10s))
         << "the segmented write never completed";
 
     const auto response = LastResponse();
@@ -262,11 +262,11 @@ TEST_F(UdsFixture, ALongWriteRequestIsSegmentedByTheTester)
 
 TEST_F(UdsFixture, TheValueWrittenByTheTesterCanBeReadBack)
 {
-    ASSERT_TRUE(Request(uds::DiagnosticSessionControl(uds::SESSION_EXTENDED)));
+    ASSERT_TRUE(Request(uds_request::DiagnosticSessionControl(uds::kExtendedDiagnosticSession)));
 
     const std::vector<std::uint8_t> value{ 0xC0, 0xFF, 0xEE };
-    ASSERT_TRUE(Request(uds::WriteDataByIdentifier(0x2001, value)));
-    ASSERT_TRUE(Request(uds::ReadDataByIdentifier(0x2001)));
+    ASSERT_TRUE(Request(uds_request::WriteDataByIdentifier(0x2001, value)));
+    ASSERT_TRUE(Request(uds_request::ReadDataByIdentifier(0x2001)));
 
     const auto response = LastResponse();
     ASSERT_EQ(response.size(), 6u);
@@ -276,13 +276,13 @@ TEST_F(UdsFixture, TheValueWrittenByTheTesterCanBeReadBack)
 
 TEST_F(UdsFixture, AnUnknownDidIsRejectedWithRequestOutOfRange)
 {
-    ASSERT_TRUE(Request(uds::ReadDataByIdentifier(0xDEAD)));
+    ASSERT_TRUE(Request(uds_request::ReadDataByIdentifier(0xDEAD)));
 
     const auto response = LastResponse();
     ASSERT_EQ(response.size(), 3u);
-    EXPECT_EQ(response[0], uds::NEGATIVE_RESPONSE);
-    EXPECT_EQ(response[1], uds::SID_READ_DATA_BY_IDENTIFIER);
-    EXPECT_EQ(response[2], uds::NRC_REQUEST_OUT_OF_RANGE);
+    EXPECT_EQ(response[0], uds::kNegativeResponse);
+    EXPECT_EQ(response[1], uds::kReadDataByIdentifier);
+    EXPECT_EQ(response[2], uds::kRequestOutOfRange);
 }
 
 TEST_F(UdsFixture, AnUnsupportedServiceIsRejected)
@@ -291,19 +291,19 @@ TEST_F(UdsFixture, AnUnsupportedServiceIsRejected)
 
     const auto response = LastResponse();
     ASSERT_EQ(response.size(), 3u);
-    EXPECT_EQ(response[0], uds::NEGATIVE_RESPONSE);
+    EXPECT_EQ(response[0], uds::kNegativeResponse);
     EXPECT_EQ(response[1], 0x27);
-    EXPECT_EQ(response[2], uds::NRC_SERVICE_NOT_SUPPORTED);
+    EXPECT_EQ(response[2], uds::kServiceNotSupported);
 }
 
 TEST_F(UdsFixture, AWriteOutsideTheExtendedSessionIsDenied)
 {
-    ASSERT_TRUE(Request(uds::WriteDataByIdentifier(0x3001, std::vector<std::uint8_t>{ 0x01 })));
+    ASSERT_TRUE(Request(uds_request::WriteDataByIdentifier(0x3001, std::vector<std::uint8_t>{ 0x01 })));
 
     const auto response = LastResponse();
     ASSERT_EQ(response.size(), 3u);
-    EXPECT_EQ(response[0], uds::NEGATIVE_RESPONSE);
-    EXPECT_EQ(response[2], uds::NRC_SECURITY_ACCESS_DENIED);
+    EXPECT_EQ(response[0], uds::kNegativeResponse);
+    EXPECT_EQ(response[2], uds::kSecurityAccessDenied);
     EXPECT_FALSE(ecu->WrittenDid(0x3001).has_value());
 }
 
@@ -313,24 +313,24 @@ TEST_F(UdsFixture, ResponsePendingRepliesArriveBeforeTheRealAnswer)
     ecu->SetDidPendingReplies(0x1234, 2);
 
     // Three answers in total: two 0x78 and then the value.
-    handler->SendIsoTpFrame(ECU_REQUEST_ID, uds::ReadDataByIdentifier(0x1234).data(), 3);
+    handler->SendIsoTpFrame(ECU_REQUEST_ID, uds_request::ReadDataByIdentifier(0x1234).data(), 3);
     ASSERT_TRUE(WaitUntil([this]() { return observer.PayloadCount() >= 3; }, 10s))
         << "only " << observer.PayloadCount() << " of 3 answers arrived";
 
     const auto payloads = observer.Payloads();
-    EXPECT_EQ(payloads[0], (std::vector<std::uint8_t>{ uds::NEGATIVE_RESPONSE,
-        uds::SID_READ_DATA_BY_IDENTIFIER, uds::NRC_RESPONSE_PENDING }));
+    EXPECT_EQ(payloads[0], (std::vector<std::uint8_t>{ uds::kNegativeResponse,
+        uds::kReadDataByIdentifier, uds::kResponsePending }));
     EXPECT_EQ(payloads[1], payloads[0]);
     EXPECT_EQ(payloads[2], (std::vector<std::uint8_t>{ 0x62, 0x12, 0x34, 0xAB }));
 }
 
 TEST_F(UdsFixture, ATesterPresentRequestWithSuppressedResponseIsNotAnswered)
 {
-    ASSERT_TRUE(Request(uds::TesterPresent(false)));
+    ASSERT_TRUE(Request(uds_request::TesterPresent(false)));
     EXPECT_EQ(LastResponse(), (std::vector<std::uint8_t>{ 0x7E, 0x00 }));
 
     const std::size_t before = observer.PayloadCount();
-    auto suppressed = uds::TesterPresent(true);
+    auto suppressed = uds_request::TesterPresent(true);
     handler->SendIsoTpFrame(ECU_REQUEST_ID, suppressed.data(), static_cast<std::uint16_t>(suppressed.size()));
 
     ASSERT_TRUE(WaitUntil([this]() { return ecu->ReceivedRequestCount() >= 2; }))
@@ -343,7 +343,7 @@ TEST_F(UdsFixture, ASilentEcuLeavesTheTesterWithoutAnAnswer)
 {
     ecu->SetSilent(true);
 
-    auto request = uds::ReadDataByIdentifier(0xF190);
+    auto request = uds_request::ReadDataByIdentifier(0xF190);
     handler->SendIsoTpFrame(ECU_REQUEST_ID, request.data(), static_cast<std::uint16_t>(request.size()));
 
     ASSERT_TRUE(WaitUntil([this]() { return ecu->ReceivedRequestCount() >= 1; }))
@@ -389,7 +389,7 @@ TEST_F(UdsFixture, ATransferLongerThanOneSequenceNumberCycleIsReassembled)
         value[index] = static_cast<std::uint8_t>(index & 0xFF);
     ecu->SetDidValue(0x7000, value);
 
-    ASSERT_TRUE(Request(uds::ReadDataByIdentifier(0x7000), 20s))
+    ASSERT_TRUE(Request(uds_request::ReadDataByIdentifier(0x7000), 20s))
         << "the long transfer never completed";
 
     const auto response = LastResponse();
@@ -424,7 +424,7 @@ TEST_F(UdsFixture, UnrelatedBusTrafficDuringASegmentedTransferIsIgnored)
         }
     });
 
-    const bool answered = Request(uds::ReadDataByIdentifier(0x7100), 20s);
+    const bool answered = Request(uds_request::ReadDataByIdentifier(0x7100), 20s);
     chattering = false;
     noise.join();
 
@@ -445,21 +445,21 @@ TEST_F(UdsFixture, AResponseOnAnotherIdentifierIsNotTakenForOurs)
 
     // The link still works for a real exchange afterwards.
     ecu->SetDidValue(0xF190, { 0x01 });
-    ASSERT_TRUE(Request(uds::ReadDataByIdentifier(0xF190)));
+    ASSERT_TRUE(Request(uds_request::ReadDataByIdentifier(0xF190)));
     EXPECT_EQ(LastResponse().back(), 0x01);
 }
 
 TEST_F(UdsFixture, ARequestSentWhileTheEcuIsSilentDoesNotBlockTheNextOne)
 {
     ecu->SetSilent(true);
-    auto lost = uds::ReadDataByIdentifier(0xF190);
+    auto lost = uds_request::ReadDataByIdentifier(0xF190);
     handler->SendIsoTpFrame(ECU_REQUEST_ID, lost.data(), static_cast<std::uint16_t>(lost.size()));
     ASSERT_TRUE(WaitUntil([this]() { return ecu->ReceivedRequestCount() >= 1; }));
 
     ecu->SetSilent(false);
     ecu->SetDidValue(0xF190, { 0x42 });
 
-    ASSERT_TRUE(Request(uds::ReadDataByIdentifier(0xF190), 10s))
+    ASSERT_TRUE(Request(uds_request::ReadDataByIdentifier(0xF190), 10s))
         << "the link stayed stuck after an unanswered request";
     EXPECT_EQ(LastResponse().back(), 0x42);
 }
@@ -468,7 +468,7 @@ TEST_F(UdsFixture, AnEmptyDidValueYieldsAHeaderOnlyResponse)
 {
     ecu->SetDidValue(0x7200, {});
 
-    ASSERT_TRUE(Request(uds::ReadDataByIdentifier(0x7200)));
+    ASSERT_TRUE(Request(uds_request::ReadDataByIdentifier(0x7200)));
 
     const auto response = LastResponse();
     ASSERT_EQ(response.size(), 3u) << "expected just the positive response and the DID";
@@ -484,7 +484,7 @@ TEST_F(UdsFixture, ConsecutiveRequestsOnTheSameLinkStayInStep)
     ecu->SetDidValue(0x0003, { 0x33 });
 
     for(std::uint16_t did = 1; did <= 3; ++did)
-        ASSERT_TRUE(Request(uds::ReadDataByIdentifier(did))) << "DID " << did << " went unanswered";
+        ASSERT_TRUE(Request(uds_request::ReadDataByIdentifier(did))) << "DID " << did << " went unanswered";
 
     const auto payloads = observer.Payloads();
     ASSERT_EQ(payloads.size(), 3u);

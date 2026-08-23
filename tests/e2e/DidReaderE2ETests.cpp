@@ -166,9 +166,9 @@ TEST_F(DidReaderFixture, TheReaderOpensAnExtendedSessionBeforeReadingADid)
 
     const auto requests = ecu->ReceivedRequests();
     ASSERT_GE(requests.size(), 2u);
-    EXPECT_EQ(requests[0], (std::vector<std::uint8_t>{ uds::SID_DIAGNOSTIC_SESSION_CONTROL, uds::SESSION_EXTENDED }));
-    EXPECT_EQ(requests[1], (std::vector<std::uint8_t>{ uds::SID_READ_DATA_BY_IDENTIFIER, 0xF1, 0x90 }));
-    EXPECT_EQ(ecu->ActiveSession(), uds::SESSION_EXTENDED);
+    EXPECT_EQ(requests[0], (std::vector<std::uint8_t>{ uds::kDiagnosticSessionControl, uds::kExtendedDiagnosticSession }));
+    EXPECT_EQ(requests[1], (std::vector<std::uint8_t>{ uds::kReadDataByIdentifier, 0xF1, 0x90 }));
+    EXPECT_EQ(ecu->ActiveSession(), uds::kExtendedDiagnosticSession);
 }
 
 TEST_F(DidReaderFixture, ALongDidValueIsReassembledFromASegmentedResponse)
@@ -198,12 +198,12 @@ TEST_F(DidReaderFixture, ARejectedDidIsMarkedWithItsNegativeResponseCode)
 TEST_F(DidReaderFixture, AGeneralNegativeResponseIsRecordedAsIs)
 {
     did_loader.Add(0x2222, DET_UI8, "out of range", 1);
-    ecu->SetDidNegativeResponse(0x2222, uds::NRC_REQUEST_OUT_OF_RANGE);
+    ecu->SetDidNegativeResponse(0x2222, uds::kRequestOutOfRange);
     StartDidHandler(did_loader, cache_loader);
 
     ASSERT_TRUE(ReadDid(0x2222));
 
-    EXPECT_EQ(NrcOf(0x2222), uds::NRC_REQUEST_OUT_OF_RANGE);
+    EXPECT_EQ(NrcOf(0x2222), uds::kRequestOutOfRange);
 }
 
 TEST_F(DidReaderFixture, ThePendingResponseIsFollowedByTheRealValue)
@@ -251,6 +251,59 @@ TEST_F(DidReaderFixture, ReadingSeveralDidsInOneGoUpdatesAllOfThem)
     EXPECT_EQ(ValueOf(0x0A03), "3");
 }
 
+TEST_F(DidReaderFixture, ADidRejectedWithAGeneralNrcDoesNotBlockTheOnesBehindIt)
+{
+    /* The read queue used to drain only on a positive response and on
+       generalReject (0x10). A DID answering with any other NRC was left at the
+       head of it, and the branch that handled it broke the loop over the queue
+       as well, so every DID behind this one went unread - on this pass and on
+       every pass after it. */
+    did_loader.Add(0x0B01, DET_UI8, "rejected", 1);
+    did_loader.Add(0x0B02, DET_UI8, "behind it", 1);
+    ecu->SetDidNegativeResponse(0x0B01, uds::kConditionsNotCorrect);
+    ecu->SetDidValue(0x0B02, { 0x42 });
+    StartDidHandler(did_loader, cache_loader);
+
+    did_handler->AddDidToReadQueue(0x0B01);
+    did_handler->AddDidToReadQueue(0x0B02);
+    did_handler->NotifyDidUpdate();
+
+    ASSERT_TRUE(WaitUntil([this]()
+    {
+        std::scoped_lock lock(did_handler->m);
+        return !did_handler->m_DidList.at(0x0B02)->value_str.empty();
+    }, DID_READ_TIMEOUT)) << "the DID behind the rejected one was never read";
+
+    /* 0x0B02 having a value at all is the point: it sits behind 0x0B01 in the
+       queue, so it can only have been read if the rejected DID was dropped. */
+    EXPECT_EQ(NrcOf(0x0B01), uds::kConditionsNotCorrect);
+    EXPECT_EQ(ValueOf(0x0B02), "42");  /* DID values render as hex */
+}
+
+TEST_F(DidReaderFixture, AGeneralNrcDuringAPendingWaitAlsoReleasesTheQueue)
+{
+    /* Same defect, reached through the "response pending" wait loop instead of
+       directly. */
+    did_loader.Add(0x0C01, DET_UI8, "pending then rejected", 1);
+    did_loader.Add(0x0C02, DET_UI8, "behind it", 1);
+    ecu->SetDidPendingReplies(0x0C01, 2);
+    ecu->SetDidNegativeResponse(0x0C01, uds::kSecurityAccessDenied);
+    ecu->SetDidValue(0x0C02, { 0x07 });
+    StartDidHandler(did_loader, cache_loader);
+
+    did_handler->AddDidToReadQueue(0x0C01);
+    did_handler->AddDidToReadQueue(0x0C02);
+    did_handler->NotifyDidUpdate();
+
+    ASSERT_TRUE(WaitUntil([this]()
+    {
+        std::scoped_lock lock(did_handler->m);
+        return !did_handler->m_DidList.at(0x0C02)->value_str.empty();
+    }, DID_READ_TIMEOUT)) << "the DID behind the rejected one was never read";
+
+    EXPECT_EQ(ValueOf(0x0C02), "7");
+}
+
 TEST_F(DidReaderFixture, AnEcuThatNeverOpensASessionIsGivenUpOn)
 {
     did_loader.Add(0x4444, DET_UI8, "unreachable", 1);
@@ -269,7 +322,7 @@ TEST_F(DidReaderFixture, AnEcuThatNeverOpensASessionIsGivenUpOn)
     for(const auto& request : requests)
     {
         ASSERT_FALSE(request.empty());
-        EXPECT_EQ(request[0], uds::SID_DIAGNOSTIC_SESSION_CONTROL)
+        EXPECT_EQ(request[0], uds::kDiagnosticSessionControl)
             << "no DID may be requested before the session is open";
     }
 }
@@ -381,7 +434,7 @@ TEST_F(DidReaderFixture, AWriteRejectedByTheEcuLeavesTheStoredValueAlone)
 {
     did_loader.Add(0x7006, DET_BYTEARRAY, "read only", 2);
     ecu->SetDidValue(0x7006, { 0xAA, 0xBB });
-    ecu->RejectWriteWithNrc(0x7006, uds::NRC_SECURITY_ACCESS_DENIED);
+    ecu->RejectWriteWithNrc(0x7006, uds::kSecurityAccessDenied);
     StartDidHandler(did_loader, cache_loader);
 
     std::vector<std::uint8_t> value{ 0x11, 0x22 };
@@ -602,7 +655,7 @@ TEST_F(DidReaderFixture, ARejectedWriteStillLeavesTheQueueAbleToWriteTheNextDid)
     did_loader.Add(0x7121, DET_BYTEARRAY, "open", 1);
     ecu->SetDidValue(0x7120, { 0x01 });
     ecu->SetDidValue(0x7121, { 0x02 });
-    ecu->RejectWriteWithNrc(0x7120, uds::NRC_SECURITY_ACCESS_DENIED);
+    ecu->RejectWriteWithNrc(0x7120, uds::kSecurityAccessDenied);
     StartDidHandler(did_loader, cache_loader);
 
     std::vector<std::uint8_t> first{ 0xAA };

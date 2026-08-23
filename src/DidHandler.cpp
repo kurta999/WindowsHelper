@@ -428,11 +428,20 @@ void DidHandler::SetDidNrcAndTimestamp(std::unique_ptr<DidEntry>& entry, uint8_t
     entry->last_update = boost::posix_time::second_clock::local_time();
 }
 
+void DidHandler::DropCurrentDidRead()
+{
+    std::scoped_lock lock(m);
+    /* An abort can have dropped the entry while its answer was still in
+       flight, so the queue is not guaranteed to still hold it. */
+    if(!m_PendingDidReads.empty())
+        m_PendingDidReads.pop_front();
+}
+
 void DidHandler::ProcessRejectedNrc(std::unique_ptr<DidEntry>& entry)
 {
     LOG(LogLevel::Warning, "Rejected");
     std::unique_lock lock(m);
-    entry->nrc = uds::kRequestOutOfRange;
+    entry->nrc = uds::kGeneralReject;
     entry->last_update = boost::posix_time::second_clock::local_time();
     if(!m_PendingDidReads.empty())
         m_PendingDidReads.pop_front();
@@ -516,6 +525,7 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                                 {
                                     LOG(LogLevel::Warning, "Pending response general NRC: {}", ResponseByte(2));
                                     SetDidNrcAndTimestamp(did_it, ResponseByte(2));
+                                    DropCurrentDidRead();
                                     break;
                                 }
                                 else
@@ -529,15 +539,19 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                         }
                         else
                         {
-                            if(ResponseByte(2) == uds::kRequestOutOfRange)
+                            if(ResponseByte(2) == uds::kGeneralReject)
                             {
                                 ProcessRejectedNrc(did_it);
                             }
                             else if(ResponseByte(1) == uds::kReadDataByIdentifier && uds::IsNrc(ResponseByte(2)))
                             {
+                                /* This used to break the outer loop over the queue,
+                                   abandoning every DID behind this one, and it did not
+                                   drop this DID either. Its sibling branch above, for
+                                   NRC 0x10, does neither of those things. */
                                 LOG(LogLevel::Warning, "Pending response general NRC: {}", ResponseByte(2));
                                 SetDidNrcAndTimestamp(did_it, ResponseByte(2));
-                                break;
+                                DropCurrentDidRead();
                             }
                             else
                             {
@@ -650,7 +664,7 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
                         }
                         else
                         {
-                            if(ResponseByte(2) == uds::kRequestOutOfRange)
+                            if(ResponseByte(2) == uds::kGeneralReject)
                             {
                                 LOG(LogLevel::Warning, "Did write rejected");
                             }

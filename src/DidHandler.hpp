@@ -163,6 +163,13 @@ private:
     // !\brief Process a NRC response 
     void ProcessRejectedNrc(std::unique_ptr<DidEntry>& entry);
 
+    // !\brief Take the DID at the head of the read queue off it.
+    //
+    // The queue drained only on a positive response and on NRC 0x10, so a DID
+    // answering with any other NRC stayed at the head of it and was asked for
+    // again on every pass.
+    void DropCurrentDidRead();
+
     // !\brief Handle DID reading
     void HandleDidReading(std::stop_token& token);
 
