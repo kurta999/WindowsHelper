@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "../WxClipboard.hpp"
 #include "../GridBuilder.hpp"
 #include "../MainFrameAccess.hpp"
 
@@ -320,13 +321,7 @@ CanLogForFrameDialog::CanLogForFrameDialog(wxWindow* parent)
             if(selection == wxNOT_FOUND)
                 return;
 
-            /* See LogPanel: this used to leak a wxClipboard per double-click. */
-            if(wxTheClipboard->Open())
-            {
-                wxTheClipboard->SetData(new wxTextDataObject(m_Log->GetString(selection)));
-                wxTheClipboard->Flush();
-                wxTheClipboard->Close();
-            }
+            gui::CopyTextToClipboard(m_Log->GetString(selection));
         });
     sizerTop->Add(m_Log, wxSizerFlags(1).Left().Expand());
 

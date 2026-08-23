@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "WxClipboard.hpp"
 
 wxBEGIN_EVENT_TABLE(LogPanel, wxPanel)
 wxEND_EVENT_TABLE()
@@ -123,14 +124,7 @@ LogPanel::LogPanel(wxFrame* parent)
 			if(selection == wxNOT_FOUND)
 				return;
 
-			/* wxTheClipboard is owned by wxWidgets. Constructing a wxClipboard
-			   here leaked one per double-click and never opened it. */
-			if(wxTheClipboard->Open())
-			{
-				wxTheClipboard->SetData(new wxTextDataObject(m_Log->GetString(selection)));
-				wxTheClipboard->Flush();
-				wxTheClipboard->Close();
-			}
+			gui::CopyTextToClipboard(m_Log->GetString(selection));
 		});
 	bSizer1->Add(m_Log, wxSizerFlags(1).Left().Expand());
 

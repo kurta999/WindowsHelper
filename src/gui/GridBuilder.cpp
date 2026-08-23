@@ -1,6 +1,7 @@
 #include "pch.hpp"
 
 #include "GridBuilder.hpp"
+#include "WxClipboard.hpp"
 
 namespace gui
 {
@@ -66,12 +67,7 @@ bool CopySelectedRowsToClipboard(wxGrid& grid, int column_count)
        wxString::Last() on an empty string would be undefined. */
     text.RemoveLast();
 
-    if(!wxTheClipboard->Open())
-        return false;
-
-    wxTheClipboard->SetData(new wxTextDataObject(text));
-    wxTheClipboard->Close();
-    return true;
+    return CopyTextToClipboard(text);
 }
 
 namespace

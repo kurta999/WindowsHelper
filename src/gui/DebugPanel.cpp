@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "WxClipboard.hpp"
 
 wxBEGIN_EVENT_TABLE(DebugPanel, wxPanel)
 wxEND_EVENT_TABLE()
@@ -107,11 +108,7 @@ DebugPanel::DebugPanel(wxFrame* parent)
 			wxString input = m_HourMinSec->GetValue();
 			auto [hours, minutes] = utils::ConvertToDecimalHoursAndMinutes(input.ToStdString());
 
-			if (wxTheClipboard->Open())
-			{
-				wxTheClipboard->SetData(new wxTextDataObject(std::format("{},{}", hours, minutes)));
-				wxTheClipboard->Close();
-			}
+			gui::CopyTextToClipboard(std::format("{},{}", hours, minutes));
 		});
 	hsizer_2->Add(m_HourConvert);
 	bSizer1->Add(hsizer_2);

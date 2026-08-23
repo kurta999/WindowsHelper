@@ -18,12 +18,21 @@ std::optional<std::string> WxClipboard::GetText()
     return text;
 }
 
-bool WxClipboard::SetText(const std::string& text)
+namespace gui
+{
+bool CopyTextToClipboard(const wxString& text)
 {
     if(!wxTheClipboard->Open())
         return false;
 
-    const bool ok = wxTheClipboard->SetData(new wxTextDataObject(wxString(text)));
+    const bool ok = wxTheClipboard->SetData(new wxTextDataObject(text));
+    wxTheClipboard->Flush();
     wxTheClipboard->Close();
     return ok;
+}
+}
+
+bool WxClipboard::SetText(const std::string& text)
+{
+    return gui::CopyTextToClipboard(wxString(text));
 }
