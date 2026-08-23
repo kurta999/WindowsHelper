@@ -51,6 +51,7 @@ public:
 	void PostNotification(AppNotification notification) override;
 
 	MainPanel* main_panel = nullptr;
+	BackupPanel* backup_panel = nullptr;
 
 	/* Handed in by the composition root. The tray menu, the keyboard map and
 	   the anti-lock tick all used to look these two up for themselves. */

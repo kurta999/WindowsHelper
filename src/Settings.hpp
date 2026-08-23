@@ -52,6 +52,7 @@ public:
     [[nodiscard]] bool alarm_panel() const   { return Has(settings_schema::Page_AlarmPanel); }
     [[nodiscard]] bool time_tracker() const  { return Has(settings_schema::Page_TimeTracker); }
     [[nodiscard]] bool log() const           { return Has(settings_schema::Page_Log); }
+    [[nodiscard]] bool backup() const        { return Has(settings_schema::Page_Backup); }
 
     std::uint16_t pages = 0;
 };

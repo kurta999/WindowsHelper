@@ -64,13 +64,13 @@ TEST_CASE(UsedPagesRoundTripsForEveryCombinationOfPanels)
 TEST_CASE(UsedPagesUnderstandsTheListTheShippedSettingsFileContains)
 {
     const std::uint16_t pages = settings_schema::ParseUsedPages(
-        "Main, StringEscaper, Debug, FileBrowser, CmdExecutor, TimeTracker, Log");
+        "Main, StringEscaper, Debug, FileBrowser, CmdExecutor, TimeTracker, Backup, Log");
 
     EXPECT_EQ(pages, static_cast<std::uint16_t>(
         settings_schema::Page_Main | settings_schema::Page_StringEscaper |
         settings_schema::Page_Debug | settings_schema::Page_FileBrowser |
         settings_schema::Page_CmdExecutor | settings_schema::Page_TimeTracker |
-        settings_schema::Page_Log));
+        settings_schema::Page_Backup | settings_schema::Page_Log));
 }
 
 TEST_CASE(UsedPagesIgnoresCaseAndSeparators)

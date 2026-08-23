@@ -25,6 +25,7 @@ constexpr std::array PAGE_NAMES{
     PageName{ "AlarmPanel", settings_schema::Page_AlarmPanel },
     PageName{ "TimeTracker", settings_schema::Page_TimeTracker },
     PageName{ "Log", settings_schema::Page_Log },
+    PageName{ "Backup", settings_schema::Page_Backup },
 };
 
 [[nodiscard]] char Lower(char value)
