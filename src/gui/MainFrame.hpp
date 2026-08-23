@@ -32,7 +32,8 @@ class TrayIcon;
 class MyFrame : public wxFrame, public INotificationSink
 {
 public:
-	MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& screenshots);
+	MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& screenshots,
+		DirectoryBackup& backups);
 	~MyFrame();
 
 	void SetIconTooltip(const wxString& str);
@@ -55,6 +56,7 @@ public:
 	   the anti-lock tick all used to look these two up for themselves. */
 	AntiLock& m_AntiLock;
 	PrintScreenSaver& m_Screenshots;
+	DirectoryBackup& m_Backups;
 	EscaperPanel* escape_panel = nullptr;
 	DebugPanel* debug_panel = nullptr;
 	FilePanel* file_panel = nullptr;
@@ -67,7 +69,7 @@ public:
 	LogPanel* log_panel = nullptr;
 	wxAuiNotebook* ctrl = nullptr;
 	// !\brief The backup progress dialog, asked for from the backup worker.
-	gui::BackupProgressDialog backup_progress{ this };
+	gui::BackupProgressDialog backup_progress;
 	bool is_initialized = false;
 
 	wxDECLARE_EVENT_TABLE();

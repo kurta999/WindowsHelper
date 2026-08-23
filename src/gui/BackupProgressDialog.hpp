@@ -5,6 +5,8 @@
 
 #include <atomic>
 
+class DirectoryBackup;
+
 // !\brief The "Backing up files" progress dialog and its lifetime.
 //
 // The dialog pointer, the flag that asks for it and the thirty lines that
@@ -16,7 +18,8 @@ namespace gui
 class BackupProgressDialog
 {
 public:
-    explicit BackupProgressDialog(wxWindow* parent) : m_parent(parent) {}
+    BackupProgressDialog(wxWindow* parent, DirectoryBackup& backups) :
+        m_parent(parent), m_backups(backups) {}
     ~BackupProgressDialog() { Destroy(); }
 
     BackupProgressDialog(const BackupProgressDialog&) = delete;
@@ -35,6 +38,7 @@ private:
     void Destroy();
 
     wxWindow* m_parent = nullptr;
+    DirectoryBackup& m_backups;
     wxProgressDialog* m_dialog = nullptr;
     std::atomic<bool> m_wanted{ false };
 };

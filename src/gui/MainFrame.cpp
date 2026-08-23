@@ -401,10 +401,12 @@ void MyFrame::SetIconTooltip(const wxString &str)
 #endif
 }
 
-MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& screenshots)
-	: wxFrame(NULL, wxID_ANY, title), m_AntiLock(anti_lock), m_Screenshots(screenshots)
+MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& screenshots,
+	DirectoryBackup& backups)
+	: wxFrame(NULL, wxID_ANY, title), m_AntiLock(anti_lock), m_Screenshots(screenshots),
+	  m_Backups(backups), backup_progress(this, backups)
 {
-	tray = new TrayIcon(m_AntiLock, m_Screenshots);
+	tray = new TrayIcon(m_AntiLock, m_Screenshots, m_Backups);
 	tray->SetMainFrame(this);
 	SetIconTooltip(wxT("No measurements"));
 	

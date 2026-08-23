@@ -5,6 +5,7 @@
 class MyFrame;
 class AntiLock;
 class PrintScreenSaver;
+class DirectoryBackup;
 
 class MenuEventFilter : public wxEventFilter  /* without this event filter doing backups from tray is not possible due to dynamic menu ids */
 {
@@ -23,8 +24,8 @@ public:
 class TrayIcon : public wxTaskBarIcon
 {
 public:
-	TrayIcon(AntiLock& anti_lock, PrintScreenSaver& screenshots) :
-		m_AntiLock(anti_lock), m_Screenshots(screenshots)
+	TrayIcon(AntiLock& anti_lock, PrintScreenSaver& screenshots, DirectoryBackup& backups) :
+		m_AntiLock(anti_lock), m_Screenshots(screenshots), m_Backups(backups)
 	{
 	}
 	~TrayIcon(void);
@@ -56,6 +57,7 @@ protected:
 private:
 	AntiLock& m_AntiLock;
 	PrintScreenSaver& m_Screenshots;
+	DirectoryBackup& m_Backups;
 	MenuEventFilter* filter = nullptr;
 
 	DECLARE_EVENT_TABLE()

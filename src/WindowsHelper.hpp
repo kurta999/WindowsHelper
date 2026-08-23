@@ -41,6 +41,7 @@ class PathSeparator;
 class AntiLock;
 class PrintScreenSaver;
 class CorsairHid;
+class DirectoryBackup;
 class CanSerialPort;
 
 class TimeTrackerHotkey : public IHotkeyHandler
@@ -99,6 +100,7 @@ public:
     std::unique_ptr<AntiLock> anti_lock;
     std::unique_ptr<PrintScreenSaver> screenshots;
     std::unique_ptr<CorsairHid> corsair_hid;
+    std::unique_ptr<DirectoryBackup> directory_backup;
 
     /* Constructed before can_entry, which holds it as an ICanTransport&. */
     std::unique_ptr<CanSerialPort> can_port;

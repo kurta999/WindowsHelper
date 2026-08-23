@@ -15,9 +15,7 @@ namespace gui
 {
 void BackupProgressDialog::Tick()
 {
-    DirectoryBackup* backup = DirectoryBackup::TryGet();
-    if(!backup)
-        return;
+    DirectoryBackup* backup = &m_backups;
 
     const bool wanted = IsWanted();
 

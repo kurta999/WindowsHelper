@@ -19,17 +19,22 @@ int MenuEventFilter::FilterEvent(wxEvent& event)
 	if(t == wxEVT_MENU)
 	{
 		const int id = event.GetId();
+
+		/* Not a TrayIcon member, so there is nothing here to inject into: this
+		   filter is registered globally and dispatches by menu id. One lookup
+		   serves both branches. */
+		MyApp& app = wxGetApp();
 		if(id >= TrayIcon::ID::DoBackup && id < TrayIcon::ID::DoBackup + TrayIcon::max_backups)
 		{
 			int backup_id = id - TrayIcon::ID::DoBackup;
-			DirectoryBackup::Get()->BackupFile(backup_id);
+			app.directory_backup->BackupFile(backup_id);
 			return Event_Processed;
 		}
 		else if(id >= TrayIcon::ID::DoAlarm && id < TrayIcon::ID::DoAlarm + TrayIcon::max_alarms)
 		{
 			int alarm_id = id - TrayIcon::ID::DoAlarm;
 
-			std::unique_ptr<AlarmEntryHandler>& alarm_entry = wxGetApp().alarm_entry;
+			std::unique_ptr<AlarmEntryHandler>& alarm_entry = app.alarm_entry;
 			alarm_entry->HandleKeypress(alarm_entry->entries[alarm_id]->trigger_key, true);
 			return Event_Processed;
 		}
@@ -65,11 +70,11 @@ wxMenu* TrayIcon::CreatePopupMenu()
 {
 	wxMenu* popup = new wxMenu;  /* no memory leak here, wxWidgets takes care about it */
 	max_backups = 0;
-	for(const auto& i : DirectoryBackup::Get()->GetEntries())
+	for(const auto& i : m_Backups.GetEntries())
 	{
 		wxMenuItem* item = popup->Append(TrayIcon::ID::DoBackup + max_backups++, i.from.filename().generic_string());
 		item->SetBitmap(wxArtProvider::GetBitmap(wxART_NEW_DIR, wxART_OTHER, mainFrame->GetMainWindowOfCompositeControl()->FromDIP(wxSize(14, 14))));
-		if(DirectoryBackup::Get()->IsInProgress())
+		if(m_Backups.IsInProgress())
 			item->Enable(false);
 	}
 	popup->AppendSeparator();
@@ -80,7 +85,7 @@ wxMenu* TrayIcon::CreatePopupMenu()
 	{
 		wxMenuItem* item = popup->Append(TrayIcon::ID::DoAlarm + max_alarms++, i->name);
 		item->SetBitmap(wxArtProvider::GetBitmap(wxART_TICK_MARK, wxART_OTHER, mainFrame->GetMainWindowOfCompositeControl()->FromDIP(wxSize(14, 14))));
-		if(DirectoryBackup::Get()->IsInProgress())
+		if(m_Backups.IsInProgress())
 			item->Enable(false);
 	}
 

@@ -15,7 +15,7 @@ void BackupPanel::OnItemContextMenu(wxTreeListEvent& evt)
 	const gui::MenuEntry entries[]{
 		gui::MenuCommand{ "&Add new backup", [this, item]
 			{
-				DirectoryBackup::Get()->AddEntry(BackupEntry(L"C:\\folder_non_exists",
+				m_Backups.AddEntry(BackupEntry(L"C:\\folder_non_exists",
 					std::vector<std::filesystem::path>{L"C:\\backup"},
 					std::vector<std::string>({ ".gitignore", ".txt" }), 2, false, 0, 1));
 
@@ -31,7 +31,7 @@ void BackupPanel::OnItemContextMenu(wxTreeListEvent& evt)
 				if(!dret)
 					return;
 
-				DirectoryBackup::Get()->RemoveEntry(dret->GetValue());
+				m_Backups.RemoveEntry(dret->GetValue());
 				UpdateMainTree();
 			}, wxART_DELETE,
 			/* Offered always, but only choosable on an item that has children -
@@ -53,7 +53,7 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 
 		wxIntClientData<uint16_t>* dret = dynamic_cast<wxIntClientData<uint16_t>*>(itemdata);
 		uint16_t id = dret->GetValue();
-		auto entry = DirectoryBackup::Get()->GetEntry(id);
+		auto entry = m_Backups.GetEntry(id);
 		if(!entry)
 			return;
 
@@ -67,7 +67,7 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 				if(std::filesystem::exists(str))
 				{
 					entry->from = str;
-					DirectoryBackup::Get()->UpdateEntry(id, std::move(*entry));
+					m_Backups.UpdateEntry(id, std::move(*entry));
 					UpdateMainTree();
 				}
 				else
@@ -94,7 +94,7 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 				boost::split(new_destination_list, result, boost::is_any_of("\n"));
 
 				entry->to = std::move(new_destination_list);
-				DirectoryBackup::Get()->UpdateEntry(id, std::move(*entry));
+				m_Backups.UpdateEntry(id, std::move(*entry));
 				UpdateMainTree();
 			}
 		}
@@ -116,7 +116,7 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 				boost::split(new_ignore_list, result, boost::is_any_of("\n"));
 
 				entry->ignore_list = std::move(new_ignore_list);
-				DirectoryBackup::Get()->UpdateEntry(id, std::move(*entry));
+				m_Backups.UpdateEntry(id, std::move(*entry));
 				UpdateMainTree();
 			}
 		}
@@ -131,7 +131,7 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 				{
 					entry->max_backups = BackupEntry::ClampMaxBackups(
 						utils::stoi<long long>(d.GetValue().ToStdString()));
-					DirectoryBackup::Get()->UpdateEntry(id, std::move(*entry));
+					m_Backups.UpdateEntry(id, std::move(*entry));
 					UpdateMainTree();
 				}
 				catch(...)
@@ -149,7 +149,7 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 			if(ret_code == wxID_OK)  /* OK */
 			{
 				entry->m_Compress = utils::stob(d.GetValue().ToStdString());
-				DirectoryBackup::Get()->UpdateEntry(id, std::move(*entry));
+				m_Backups.UpdateEntry(id, std::move(*entry));
 				UpdateMainTree();
 			}
 		}
@@ -162,7 +162,7 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 			if(ret_code == wxID_OK)  /* OK */
 			{
 				entry->calculate_hash = utils::stob(d.GetValue().ToStdString());
-				DirectoryBackup::Get()->UpdateEntry(id, std::move(*entry));
+				m_Backups.UpdateEntry(id, std::move(*entry));
 				UpdateMainTree();
 			}
 		}
@@ -178,7 +178,7 @@ void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
 				{
 					size_t max_backups = utils::stoi<size_t>(d.GetValue().ToStdString());
 					entry->hash_buf_size = max_backups;
-					DirectoryBackup::Get()->UpdateEntry(id, std::move(*entry));
+					m_Backups.UpdateEntry(id, std::move(*entry));
 					UpdateMainTree();
 				}
 				catch(...)
@@ -197,7 +197,7 @@ void BackupPanel::UpdateMainTree()
 	wxTreeListItem root = tree->GetRootItem();
 	tree->DeleteAllItems();
 	uint16_t cnt = 0;
-	for(const auto& i : DirectoryBackup::Get()->GetEntries())
+	for(const auto& i : m_Backups.GetEntries())
 	{
 		wxTreeListItem item = tree->AppendItem(root, i.from.filename().generic_string().c_str(), -1, -1, new wxIntClientData(cnt++));
 		wxTreeListItem bind_item = tree->AppendItem(item, "Source");
@@ -227,8 +227,8 @@ void BackupPanel::UpdateMainTree()
 	}
 }
 
-BackupPanel::BackupPanel(wxWindow* parent)
-	: wxPanel(parent, wxID_ANY)
+BackupPanel::BackupPanel(wxWindow* parent, DirectoryBackup& backups)
+	: wxPanel(parent, wxID_ANY), m_Backups(backups)
 {
 	wxBoxSizer* bSizer1 = new wxBoxSizer(wxHORIZONTAL);
 

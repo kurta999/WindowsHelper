@@ -42,7 +42,7 @@ void MyApp::RegisterSettingsBindings()
     settings->RegisterBinding(*anti_lock);
     settings->RegisterBinding(*TerminalHotkey::Get());
     settings->RegisterBinding(*IdlePowerSaver::Get());
-    settings->RegisterBinding(*DirectoryBackup::Get());
+    settings->RegisterBinding(*directory_backup);
     settings->RegisterBinding(*DatabaseLogic::Get());
     settings->RegisterBinding(*time_tracker);
 
@@ -126,6 +126,7 @@ bool MyApp::OnInit()
 
     can_port = std::make_unique<CanSerialPort>();
     corsair_hid = std::make_unique<CorsairHid>();
+    directory_backup = std::make_unique<DirectoryBackup>();
     can_entry = std::make_unique<CanEntryHandler>(xml, rx_xml, mapping_xml, *can_port, clock, this);
     cmd_executor = std::make_unique<CmdExecutor>(command_runner, command_text_resolver);
     did_handler = std::make_unique<DidHandler>(did_xml_loader, did_xml_chace_loader, can_entry.get());
@@ -142,7 +143,7 @@ bool MyApp::OnInit()
     anti_lock = std::make_unique<AntiLock>();
     screenshots = std::make_unique<PrintScreenSaver>();
 
-    DirectoryBackup::Get()->SetEventSink(this);
+    directory_backup->SetEventSink(this);
 
     RegisterSettingsBindings();
     RegisterHotkeyHandlers();
@@ -153,7 +154,7 @@ bool MyApp::OnInit()
     Server::Get()->Init();
     Sensors::Get()->Init();
     screenshots->Init();
-    DirectoryBackup::Get()->Init();
+    directory_backup->Init();
     SerialTcpBackend::Get()->Init();
     corsair_hid->Init();
     BsecHandler::Get()->Init();
@@ -168,7 +169,7 @@ bool MyApp::OnInit()
 
     if(!wxTaskBarIcon::IsAvailable())
         LOG(LogLevel::Warning, "There appears to be no system tray support in your current environment. This app may not behave as expected.");
-    MyFrame* frame = new MyFrame(wxT("WindowsHelper"), *anti_lock, *screenshots);
+    MyFrame* frame = new MyFrame(wxT("WindowsHelper"), *anti_lock, *screenshots, *directory_backup);
     SetTopWindow(frame);
     ConnectGuiPorts(*frame);
     is_init_finished = true;
@@ -200,14 +201,14 @@ int MyApp::OnExit()
     anti_lock.reset();
     screenshots.reset();
     corsair_hid.reset();
+    directory_backup.reset();
 
     /* After can_entry, which holds a reference to it. */
     can_port.reset();
 
     // Stop producers before their consumers. These are legacy service-locator
     // instances; new services are owned directly above and injected.
-    DirectoryBackup::Get()->SetEventSink(nullptr);
-    DirectoryBackup::CSingleton::Destroy();
+    directory_backup->SetEventSink(nullptr);
     Server::CSingleton::Destroy();
     SerialTcpBackend::CSingleton::Destroy();
     SerialPort::CSingleton::Destroy();

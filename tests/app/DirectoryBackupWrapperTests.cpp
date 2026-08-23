@@ -122,8 +122,10 @@ class DirectoryBackupTest : public ::testing::Test
 protected:
     void SetUp() override
     {
-        DirectoryBackup::CSingleton::Destroy();
-        backup = DirectoryBackup::Get();
+        /* One instance per case, now that this is not a singleton. The
+           destroy-and-recreate dance existed only to undo the last case. */
+        owned = std::make_unique<DirectoryBackup>();
+        backup = owned.get();
         backup->SetEventSink(&sink);
         backup->SetBackupTimeFormat("_%Y_%m_%d %H_%M_%S");
     }
@@ -132,7 +134,7 @@ protected:
     {
         if(backup)
             backup->SetEventSink(nullptr);
-        DirectoryBackup::CSingleton::Destroy();
+        owned.reset();
         backup = nullptr;
     }
 
@@ -150,6 +152,7 @@ protected:
 
     ScopedTempDirectory temp;
     RecordingBackupSink sink;
+    std::unique_ptr<DirectoryBackup> owned;
     DirectoryBackup* backup = nullptr;
 };
 }
@@ -159,16 +162,16 @@ protected:
 TEST_F(DirectoryBackupTest, AnEntryOverAnExistingDirectoryIsValid)
 {
     const auto source = temp.Sub("source");
-    EXPECT_TRUE(MakeEntry(source, { temp.Sub("destination") }).IsValid(DirectoryBackup::Get()->FileSystem()));
+    EXPECT_TRUE(MakeEntry(source, { temp.Sub("destination") }).IsValid(backup->FileSystem()));
 }
 
 TEST_F(DirectoryBackupTest, AnEntryOverAMissingPathOrAFileIsNotValid)
 {
-    EXPECT_FALSE(MakeEntry(temp.Path("does-not-exist"), { temp.Sub("destination") }).IsValid(DirectoryBackup::Get()->FileSystem()));
+    EXPECT_FALSE(MakeEntry(temp.Path("does-not-exist"), { temp.Sub("destination") }).IsValid(backup->FileSystem()));
 
     const auto file = temp.Path("a-file.txt");
     WriteFile(file, "not a directory");
-    EXPECT_FALSE(MakeEntry(file, { temp.Sub("destination") }).IsValid(DirectoryBackup::Get()->FileSystem()))
+    EXPECT_FALSE(MakeEntry(file, { temp.Sub("destination") }).IsValid(backup->FileSystem()))
         << "a backup source has to be a directory";
 }
 
@@ -751,7 +754,7 @@ TEST_F(DirectoryBackupTest, TearingDownWhileABackupRunsDoesNotUseTheStateItIsDes
     backup->BackupFile(static_cast<int>(id));
 
     backup->SetEventSink(nullptr);
-    DirectoryBackup::CSingleton::Destroy();
+    owned.reset();
     backup = nullptr;  /* the fixture must not touch it again */
     SUCCEED() << "destruction joined the worker instead of racing it";
 }

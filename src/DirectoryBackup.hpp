@@ -58,10 +58,9 @@ public:
     size_t hash_buf_size;
 };
 
-class DirectoryBackup : public CSingleton < DirectoryBackup >, public ISettingsBinding
+// !\brief The backup jobs: their settings, and running one on demand.
+class DirectoryBackup : public ISettingsBinding
 {
-    friend class CSingleton < DirectoryBackup >;
-
 public:
     // ISettingsBinding - this subsystem owns its own block of settings.ini.
     [[nodiscard]] std::string_view SettingsSection() const override { return "BackupSettings"; }
