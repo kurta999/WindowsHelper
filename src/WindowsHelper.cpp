@@ -86,6 +86,11 @@ void MyApp::RegisterHotkeyHandlers()
         if(auto* frame = dynamic_cast<MyFrame*>(wxGetApp().GetTopWindow()))
             frame->ToggleForegroundVisibility();
     });
+
+    /* The two keypad drivers deliver into the macro engine. They used to fetch
+       it themselves, from their own receive threads. */
+    SerialPort::Get()->SetKeySink(macros);
+    corsair_hid->SetKeySink(macros);
 }
 
 std::string TimeTrackerHotkey::HotkeyBinding() const
@@ -152,11 +157,21 @@ bool MyApp::OnInit()
     Settings::Get()->Init();
     SerialPort::Get()->Init();
     can_port->Init();
-    Server::Get()->Init();
-    Sensors::Get()->Init();
+    /* The sensor coordinator is the sink for anything the TCP server
+       accepts; Round 3 unpicks the rest of this pair. */
+    Server* server = Server::Get();
+    Sensors* sensors = Sensors::Get();
+    server->SetMeasurementSink(*sensors);
+    server->Init();
+    sensors->Init();
     screenshots->Init();
     directory_backup->Init();
-    SerialTcpBackend::Get()->Init();
+    SerialTcpBackend* serial_tcp = SerialTcpBackend::Get();
+    serial_tcp->SetReceptionSink([](const char* data, unsigned int len)
+    {
+        SerialPort::Get()->SimulateDataReception(data, len);
+    });
+    serial_tcp->Init();
     corsair_hid->Init();
     BsecHandler::Get()->Init();
     working_days->Update();

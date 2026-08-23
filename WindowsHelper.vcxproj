@@ -580,6 +580,7 @@
     <ClInclude Include="src\interface\IAlarmEventSink.hpp" />
     <ClInclude Include="src\interface\IAlarmPrompt.hpp" />
     <ClInclude Include="src\interface\IMeasurementSink.hpp" />
+    <ClInclude Include="src\interface\IKeySink.hpp" />
     <ClInclude Include="src\interface\IScreenAutomation.hpp" />
     <ClInclude Include="src\platform\ScreenAutomation.hpp" />
     <ClInclude Include="src\utils\TextStyleXml.hpp" />

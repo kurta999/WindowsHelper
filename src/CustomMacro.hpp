@@ -22,6 +22,7 @@
 #include "HotkeyRegistry.hpp"
 #include "Logger.hpp"
 #include "interface/ISettingsBinding.hpp"
+#include "interface/IKeySink.hpp"
 
 /* MacroSettings derives from ISettingsBinding and CustomMacro holds a
    HotkeyRegistry*, on every platform. Those two headers, <functional> and
@@ -320,7 +321,7 @@ struct MacroAppProfile
     std::string app_name;
 };
 
-class CustomMacro : public CSingleton < CustomMacro >
+class CustomMacro : public CSingleton < CustomMacro >, public IKeySink
 {
     friend class CSingleton < CustomMacro >;
 
@@ -328,6 +329,11 @@ public:
 
     CustomMacro() = default;
     ~CustomMacro() = default;
+
+    // IKeySink - the two operations a keypad driver needs, named for the port
+    // so a driver does not have to know what is behind them.
+    void OnKeypadData(std::string_view data) override { ProcessReceivedData(data); }
+    void OnKeyPressed(std::string_view key) override { SimulateKeypress(std::string(key)); }
 
     void ParseMacroKeys(size_t id, const std::string& key_code, std::string& str, std::unique_ptr<MacroAppProfile>& c, MacroFlags flags);
 

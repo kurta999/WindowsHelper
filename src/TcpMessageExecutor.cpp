@@ -2,7 +2,7 @@
 #include "TcpMessageExecutor.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
-#include "Sensors.hpp"
+#include "interface/IMeasurementSink.hpp"
 #include "Session.hpp"
 #include "Settings.hpp"
 
@@ -32,12 +32,15 @@ std::string_view ContentTypeFor(std::string_view file_name)
 }
 }
 
-TcpMessageExecutor::TcpMessageExecutor() = default;
+TcpMessageExecutor::TcpMessageExecutor(IMeasurementSink& measurements) :
+    m_Measurements(measurements)
+{
+}
 
 TcpMessageReturn TcpMessageExecutor::HandleAirQualityData(const SharedSession& session,
                                                            std::span<const char> message)
 {
-    Sensors::Get()->HandleAndForwardIncomingMeasurements(
+    m_Measurements.HandleIncomingMeasurements(
         message.data(), message.size(), session->sessionAddress.c_str());
     return std::make_tuple(true, true, "");
 }

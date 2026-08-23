@@ -171,6 +171,39 @@ void WriteFile(const std::filesystem::path& path, std::string_view content)
     file << content;
 }
 
+// !\brief Stands in for Sensors, and records what the server handed it.
+//
+// The executor used to reach the sensor coordinator through a singleton, so
+// nothing here could see what a measurement request actually delivered. It
+// takes an IMeasurementSink now, and this is what the server is given.
+class RecordingMeasurementSink final : public IMeasurementSink
+{
+public:
+    void HandleIncomingMeasurements(const char* data, std::size_t len, const char* source) override
+    {
+        std::scoped_lock lock(m_mutex);
+        m_payloads.emplace_back(data, len);
+        m_source = source != nullptr ? source : "";
+    }
+
+    [[nodiscard]] std::vector<std::string> Payloads() const
+    {
+        std::scoped_lock lock(m_mutex);
+        return m_payloads;
+    }
+
+    [[nodiscard]] std::string Source() const
+    {
+        std::scoped_lock lock(m_mutex);
+        return m_source;
+    }
+
+private:
+    mutable std::mutex m_mutex;
+    std::vector<std::string> m_payloads;
+    std::string m_source;
+};
+
 class TcpBackendTest : public ::testing::Test
 {
 protected:
@@ -190,6 +223,7 @@ protected:
     void StartServer(const std::string& bind_address = "127.0.0.1")
     {
         auto* server = Server::Get();
+        server->SetMeasurementSink(sink);
         server->SetEnabled(true);
         server->SetPort(port);
         server->SetBindAddress(bind_address);
@@ -197,6 +231,7 @@ protected:
         ASSERT_TRUE(server->IsOk()) << "the listener never came up on port " << port;
     }
 
+    RecordingMeasurementSink sink;
     std::uint16_t port = 0;
 };
 }
@@ -280,6 +315,11 @@ TEST_F(TcpBackendTest, AMeasurementRequestIsConsumedAndTheSessionIsClosed)
     EXPECT_TRUE(client.Read(std::chrono::seconds(3)).empty())
         << "a measurement must not be answered";
     EXPECT_TRUE(client.PeerClosed()) << "the session was left open after a complete measurement";
+
+    const auto delivered = sink.Payloads();
+    ASSERT_EQ(delivered.size(), 1u) << "the broadcast never reached the measurement sink";
+    EXPECT_EQ(delivered.front(), payload);
+    EXPECT_EQ(sink.Source(), "127.0.0.1") << "the sink is told which peer sent it";
 }
 
 TEST_F(TcpBackendTest, TheGraphWorkerIsAskedForAFreshRenderWhenTheListenerComesUp)

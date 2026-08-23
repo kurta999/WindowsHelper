@@ -18,6 +18,8 @@
 typedef std::shared_ptr<boost::asio::ip::tcp::acceptor> SharedAcceptor;
 typedef std::shared_ptr<Session> SharedSession;
 
+class IMeasurementSink;
+
 struct ForwardEndpoint
 {
     std::string address;
@@ -54,6 +56,11 @@ public:
     
     // !\brief Get Forward TCP Server 2 IP & Port
     const std::string GetForwardIpAddress2();
+
+    // !\brief Where sensor broadcasts from accepted connections go.
+    // Supplied by the composition root; without it the server refuses to
+    // accept rather than dropping measurements silently.
+    void SetMeasurementSink(IMeasurementSink& sink) noexcept { m_Measurements = &sink; }
 
     void SetEnabled(bool enabled) noexcept { m_isEnabled = enabled; }
     [[nodiscard]] bool IsEnabled() const noexcept { return m_isEnabled; }
@@ -106,6 +113,7 @@ private:
     mutable std::mutex m_IoMutex;
 
     mutable std::mutex m_StateMutex;
+    IMeasurementSink* m_Measurements = nullptr;
     std::atomic<bool> m_isEnabled{false};
     std::atomic<bool> m_isOk{false};
     std::atomic<uint16_t> m_tcpPort{2005};

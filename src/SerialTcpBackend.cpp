@@ -19,7 +19,8 @@ boost::asio::awaitable<void> SerialTcpBackend::echo(tcp_socket socket)
         {
             std::size_t n = co_await socket.async_read_some(boost::asio::buffer(data));
 
-            SerialPort::Get()->SimulateDataReception(data, static_cast<unsigned int>(n));
+            if(m_Reception)
+                m_Reception(data, static_cast<unsigned int>(n));
         }
     }
     catch(const std::exception& e)
@@ -31,7 +32,9 @@ boost::asio::awaitable<void> SerialTcpBackend::echo(tcp_socket socket)
 boost::asio::awaitable<void> SerialTcpBackend::listener()
 {
     auto executor = co_await boost::asio::this_coro::executor;
-    tcp_acceptor acceptor(executor, { tcp::endpoint(boost::asio::ip::make_address(SerialTcpBackend::Get()->bind_ip), SerialTcpBackend::Get()->tcp_port) });
+    /* This is a member function: the two settings it needs are its own, and
+       going through the singleton for them was a habit, not a dependency. */
+    tcp_acceptor acceptor(executor, { tcp::endpoint(boost::asio::ip::make_address(bind_ip), tcp_port) });
     for(;;)
     {
         auto socket = co_await acceptor.async_accept();

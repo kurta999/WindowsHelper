@@ -265,6 +265,9 @@ protected:
     void StartServer()
     {
         auto* server = Server::Get();
+        /* This suite's subject is the real pipeline, so the sink the
+           server hands broadcasts to is the real Sensors. */
+        server->SetMeasurementSink(*Sensors::Get());
         server->SetEnabled(true);
         server->SetPort(port);
         server->SetBindAddress("127.0.0.1");

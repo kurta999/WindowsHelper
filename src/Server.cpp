@@ -219,7 +219,14 @@ void Server::StopAsync()
 
 void Server::StartAccept()
 {
-    SharedSession session = std::make_shared<Session>(io_service, m_IoMutex, std::make_unique<TcpMessageExecutor>());
+    if(m_Measurements == nullptr)
+    {
+        LOG(LogLevel::Error, "No measurement sink wired to the TCP server, not accepting connections");
+        return;
+    }
+
+    SharedSession session = std::make_shared<Session>(io_service, m_IoMutex,
+        std::make_unique<TcpMessageExecutor>(*m_Measurements));
     acceptor->async_accept(session->sessionSocket, std::bind(&Server::HandleAccept, this, std::placeholders::_1, session));
 }
 

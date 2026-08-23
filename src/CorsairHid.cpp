@@ -6,7 +6,7 @@
 #include "SettingsReader.hpp"
 #include "SettingsWriter.hpp"
 #include <ostream>
-#include "CustomMacro.hpp"
+#include "interface/IKeySink.hpp"
 
 using namespace std::chrono_literals;
 
@@ -224,7 +224,8 @@ void CorsairHid::HandleKeypress(const std::string& key)
     if(elapsed > m_DebouncingInterval)
     {
         last_keypress = time_now;
-        CustomMacro::Get()->SimulateKeypress(key);
+        if(m_KeySink != nullptr)
+            m_KeySink->OnKeyPressed(key);
     }
     else
     {

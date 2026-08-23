@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <boost/asio.hpp>
 
 #include "utils/CSingleton.hpp"
@@ -45,7 +47,18 @@ public:
 
     // !\brief Listening port (if no port-forwarding or redirecting happens, should be same as "RemoteTcpPort" config entry)
     uint16_t tcp_port = 10000;
+
+    // !\brief What arrives on this socket is handed on as though it had come
+    // off the serial port. Supplied by the composition root - this ran on an
+    // asio coroutine and reached for the port's singleton to deliver it.
+    void SetReceptionSink(std::function<void(const char*, unsigned int)> sink)
+    {
+        m_Reception = std::move(sink);
+    }
+
 private:
+    std::function<void(const char*, unsigned int)> m_Reception;
+
 #ifdef _WIN32
     boost::asio::awaitable<void> echo(tcp_socket socket);
     

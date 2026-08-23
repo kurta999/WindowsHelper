@@ -9,6 +9,8 @@
 #include <iosfwd>
 #include <string_view>
 
+class IKeySink;
+
 class SerialPort : public SerialPortBase, public CSingleton < SerialPort >, public ISettingsBinding
 {
     friend class CSingleton < SerialPort >;
@@ -16,6 +18,11 @@ class SerialPort : public SerialPortBase, public CSingleton < SerialPort >, publ
 public:
     // ISettingsBinding - this subsystem owns its own block of settings.ini.
     [[nodiscard]] std::string_view SettingsSection() const override { return "COM_Backend"; }
+
+    // !\brief Where bytes off the wire go. Supplied by the composition root;
+    // without it the port reads and discards rather than reaching for a
+    // global from its receive thread.
+    void SetKeySink(IKeySink* sink) noexcept { m_KeySink = sink; }
     void LoadSettings(SettingsReader& reader) override;
     void SaveSettings(std::ostream& out) const override;
 
@@ -46,6 +53,7 @@ public:
     // !\brief Simulate data reception
     void SimulateDataReception(const char* data, unsigned int len);
 
+IKeySink* m_KeySink = nullptr;
 private:
     // !\brief Called when data was received via serial port (called by boost::asio::read_some)
     // !\param serial_port [in] Pointer to received data

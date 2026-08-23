@@ -5,7 +5,7 @@
 #include "SettingsReader.hpp"
 #include "SettingsWriter.hpp"
 #include <ostream>
-#include "CustomMacro.hpp"
+#include "interface/IKeySink.hpp"
 
 using namespace std::chrono_literals;
 
@@ -69,17 +69,14 @@ void SerialPort::SimulateDataReception(const char* data, unsigned int len)
 
 void SerialPort::OnDataReceived(const char* data, unsigned int len)
 {
-    if(forward_serial_to_tcp)
+    if(forward_serial_to_tcp && IsUsingVmOrWsl())
     {
-        if(IsUsingVmOrWsl())
-            utils::SendTcpBlocking(remote_tcp_ip, remote_tcp_port, data, len);
-        else
-            CustomMacro::Get()->ProcessReceivedData(std::string_view(data, len));
+        utils::SendTcpBlocking(remote_tcp_ip, remote_tcp_port, data, len);
+        return;
     }
-    else
-    {
-        CustomMacro::Get()->ProcessReceivedData(std::string_view(data, len));
-    }
+
+    if(m_KeySink != nullptr)
+        m_KeySink->OnKeypadData(std::string_view(data, len));
 }
 
 // \x00\x00\x00\x00\x00\x00\x00\x00\x00\x54\x00\x00\x00\x00\x00\x4C\x45
