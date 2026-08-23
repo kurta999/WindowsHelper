@@ -116,4 +116,18 @@ void ApplyRowShading(wxGrid& grid, int row, int column_count);
 // identical lines inside their own Ctrl+C handler, down to the trailing-newline
 // trim and the clipboard open/close pair.
 bool CopySelectedRowsToClipboard(wxGrid& grid, int column_count);
+
+// !\brief Makes sure `row` exists, appending one row if it does not.
+//
+// Eight grids are filled by a counter walking down them, growing by a row when
+// it reaches the end and writing over what is already there when it has not.
+// Each spelled the same three lines, and each compared the grid's int row count
+// against a size_t counter to do it.
+void EnsureRow(wxGrid& grid, size_t row);
+
+// !\brief Appends a row and returns its index.
+//
+// The other half of the same idiom: two grids append first and then work out
+// where the new row landed.
+[[nodiscard]] int AppendRow(wxGrid& grid);
 }

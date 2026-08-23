@@ -36,9 +36,7 @@ DidGrid::DidGrid(wxWindow* parent)
 
 void DidGrid::AddRow(std::unique_ptr<DidEntry>& entry)
 {
-    int num_rows = m_grid->GetNumberRows();
-    if(num_rows <= cnt)
-        m_grid->AppendRows(1);
+    gui::EnsureRow(*m_grid, cnt);
 
     m_grid->SetCellValue(wxGridCellCoords(cnt, DidGridCol::Did_ID), wxString::Format("%X", entry->id));
     m_grid->SetCellValue(wxGridCellCoords(cnt, DidGridCol::Did_Type), wxString::Format("%s", XmlDidLoader::GetStringFromType(entry->type)));

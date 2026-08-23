@@ -51,9 +51,7 @@ CanGrid::CanGrid(wxWindow* parent)
 
 void CanGrid::AddRow(wxString id, wxString dlc, wxString data, wxString period, wxString count, wxString loglevel, wxString comment)
 {
-    int num_rows = m_grid->GetNumberRows();
-    if(num_rows <= cnt)
-        m_grid->AppendRows(1);
+    gui::EnsureRow(*m_grid, cnt);
 
     m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Id), id);
     m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_DataSize), dlc);
@@ -73,9 +71,7 @@ void CanGrid::AddRow(wxString id, wxString dlc, wxString data, wxString period, 
 
 void CanGrid::AddRow(std::unique_ptr<CanTxEntry>& e)
 {
-    int num_rows = m_grid->GetNumberRows();
-    if(num_rows <= cnt)
-        m_grid->AppendRows(1);
+    gui::EnsureRow(*m_grid, cnt);
 
     m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_Id), wxString::Format("%X", e->id));
     m_grid->SetCellValue(wxGridCellCoords(cnt, CanSenderGridCol::Sender_DataSize), wxString::Format("%lld", e->data.size()));
@@ -158,8 +154,7 @@ CanGridRx::CanGridRx(wxWindow* parent)
 
 void CanGridRx::AddRow(const RxRow& row)
 {
-    m_grid->AppendRows(1);
-    int num_row = m_grid->GetNumberRows() - 1;
+    const int num_row = gui::AppendRow(*m_grid);
     m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_Period), "0");
     m_grid->SetCellValue(wxGridCellCoords(num_row, CanSenderGridCol::Sender_Count), "1");
     rx_grid_to_entry[static_cast<uint16_t>(num_row)] = row.frame_id;

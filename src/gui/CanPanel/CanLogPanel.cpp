@@ -215,9 +215,10 @@ void CanLogPanel::On10MsTimer()
 
 void CanLogPanel::InsertRow(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint32_t id, std::vector<uint8_t>& data, std::string& comment)
 {
-    int num_rows = m_grid->GetNumberRows();
-    if(num_rows <= cnt)
-        m_grid->AppendRows(1);
+    /* The row count before the append: the auto-scroll below moves by it,
+       which reaches the bottom of a grid that is still growing. */
+    const int num_rows = m_grid->GetNumberRows();
+    gui::EnsureRow(*m_grid, cnt);
 
     uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - m_handler.GetStartTime()).count();
     m_grid->SetCellValue(wxGridCellCoords(cnt, CanLogGridCol::Log_Time), wxString::Format("%.3lf", static_cast<double>(elapsed) / 1000.0));

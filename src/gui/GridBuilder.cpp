@@ -46,6 +46,18 @@ wxGrid* BuildGrid(wxWindow* parent, const GridSpec& spec)
     return grid;
 }
 
+void EnsureRow(wxGrid& grid, size_t row)
+{
+    if(static_cast<size_t>(grid.GetNumberRows()) <= row)
+        grid.AppendRows(1);
+}
+
+int AppendRow(wxGrid& grid)
+{
+    grid.AppendRows(1);
+    return grid.GetNumberRows() - 1;
+}
+
 bool CopySelectedRowsToClipboard(wxGrid& grid, int column_count)
 {
     const wxArrayInt rows = grid.GetSelectedRows();

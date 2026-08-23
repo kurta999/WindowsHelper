@@ -273,9 +273,10 @@ void ModbusSpecialRegisterPanel::OnKeyDown(wxKeyEvent& evt)
 
 void ModbusSpecialRegisterPanel::AppendLog(std::chrono::steady_clock::time_point t1, const std::vector<uint16_t>& data)
 {
-    int num_rows = m_grid->GetNumberRows();
-    if(num_rows <= cnt)
-        m_grid->AppendRows(1);
+    /* The row count before the append: the auto-scroll below moves by it,
+       which reaches the bottom of a grid that is still growing. */
+    const int num_rows = m_grid->GetNumberRows();
+    gui::EnsureRow(*m_grid, cnt);
 
     uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - m_handler.GetStartTime()).count();
     m_grid->SetCellValue(wxGridCellCoords(cnt, ModbusSpecialRegisterCol::ModbusSpec_Time), wxString::Format("%.3lf", static_cast<double>(elapsed) / 1000.0));
@@ -340,9 +341,10 @@ void ModbusSpecialRegisterPanel::OnSize(wxSizeEvent& event)
 
 void ModbusLogPanel::AppendLog(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint8_t fcode, uint8_t error, const std::vector<uint8_t>& data)
 {
-    int num_rows = m_grid->GetNumberRows();
-    if(num_rows <= cnt)
-        m_grid->AppendRows(1);
+    /* The row count before the append: the auto-scroll below moves by it,
+       which reaches the bottom of a grid that is still growing. */
+    const int num_rows = m_grid->GetNumberRows();
+    gui::EnsureRow(*m_grid, cnt);
 
     uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - m_handler.GetStartTime()).count();
     m_grid->SetCellValue(wxGridCellCoords(cnt, ModbusLogGridCol::ModbusLog_Time), wxString::Format("%.3lf", static_cast<double>(elapsed) / 1000.0));

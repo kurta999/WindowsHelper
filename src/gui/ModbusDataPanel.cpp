@@ -98,8 +98,7 @@ ModbusItemPanel::ModbusItemPanel(wxWindow* parent, ModbusEntryHandler& handler,
 void ModbusItemPanel::AddItem(size_t item_index, const ModbusItem& item)
 {
     const ModbusItem* e = &item;
-    m_grid->AppendRows(1);
-    int num_row = m_grid->GetNumberRows() - 1;
+    const int num_row = gui::AppendRow(*m_grid);
     if (e->GetSize() == 1)
         m_grid->SetRowLabelValue(num_row, wxString::Format("%lld", e->m_Offset));
     else

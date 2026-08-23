@@ -74,9 +74,7 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry, int hourly_rate)
     static boost::posix_time::time_duration totalDuration(0, 0, 0); // Tracks total duration
     static bool isGray = true;
 
-    int num_rows = m_grid->GetNumberRows();
-    if (num_rows <= cnt)
-        m_grid->AppendRows(1);
+    gui::EnsureRow(*m_grid, cnt);
 
     // Extract the date from the entry's start time
     boost::gregorian::date currentDate = entry->start.date();
@@ -152,9 +150,7 @@ void TimeTrackerGrid::AddRowSerialized(TimeEntrySerialized* entry)
     if(!entry || !entry->entry)
         return;
 
-    int num_rows = m_grid->GetNumberRows();
-    if (num_rows <= cnt)
-        m_grid->AppendRows(1);
+    gui::EnsureRow(*m_grid, cnt);
 
     if (!entry->date.is_not_a_date())
     {
