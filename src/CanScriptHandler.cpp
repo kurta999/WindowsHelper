@@ -104,7 +104,7 @@ void CanScriptHandler::OnFrameOnBus(uint32_t frame_id, uint8_t* data, uint16_t s
     }
 }
 
-void CanScriptHandler::OnIsoTpDataReceived(uint32_t frame_id, uint8_t* data, uint16_t size)
+void CanScriptHandler::OnIsoTpDataReceived(uint32_t frame_id, const uint8_t* data, uint16_t size)
 {
 }
 

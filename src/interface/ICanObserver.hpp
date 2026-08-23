@@ -10,5 +10,5 @@ public:
     virtual ~ICanObserver() = default;
 
     virtual void OnFrameOnBus(uint32_t frame_id, uint8_t* data, uint16_t size) = 0;
-    virtual void OnIsoTpDataReceived(uint32_t frame_id, uint8_t* data, uint16_t size) = 0;
+    virtual void OnIsoTpDataReceived(uint32_t frame_id, const uint8_t* data, uint16_t size) = 0;
 };

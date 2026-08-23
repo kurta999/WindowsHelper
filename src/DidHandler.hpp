@@ -114,7 +114,7 @@ public:
 
     void OnFrameOnBus(uint32_t frame_id, uint8_t* data, uint16_t size) override;
 
-    void OnIsoTpDataReceived(uint32_t frame_id, uint8_t* data, uint16_t size) override;
+    void OnIsoTpDataReceived(uint32_t frame_id, const uint8_t* data, uint16_t size) override;
 
     // !\brief Reads one byte of the current response snapshot.
     // !\param index [in] Byte offset into the response

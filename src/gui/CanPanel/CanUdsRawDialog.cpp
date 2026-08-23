@@ -190,8 +190,7 @@ void CanUdsRawDialog::HandleFrameSending()
     m_LastDelayBetweenFrames = GetDelayBetweenFrames();
     m_LastRecvWaitingTime = GetWaitingTimeForFrames();
 
-    auto& uds_responses = can_handler->GetUdsRawBuffer();
-    uds_responses.clear();  /* Clear every older request */
+    can_handler->ClearUdsRawFrames();  /* Clear every older request */
 
     uint32_t old_recv_frame_id = can_handler->GetIsoTpResponseFrameId();
     std::vector<std::string> lines;
@@ -242,14 +241,16 @@ void CanUdsRawDialog::HandleFrameSending()
     }
     LOG(LogLevel::Warning, "Sending complete 2");
 
+    /* Taking the frames both reads and clears them, under the endpoint's
+       lock. This used to iterate a reference to the vector that the receive
+       thread was appending to. */
     std::string response;
-    for(auto& i : uds_responses)
+    for(const auto& i : can_handler->TakeUdsRawFrames())
     {
         std::string tmp;
         utils::ConvertHexBufferToString(i.c_str(), i.length(), tmp);
         response += tmp + "\r\n";
     }
-    uds_responses.clear();
     m_DataRecv->SetValue(response);
 
     if(old_recv_frame_id != m_LastUdsReceiverId)

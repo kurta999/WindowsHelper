@@ -287,6 +287,7 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         src/CanDeviceStm32.cpp
         src/CanEntryHandler.cpp
         src/CanFrameLog.cpp
+        src/CanIsoTpEndpoint.cpp
         src/CanScriptHandler.cpp
         src/CanSerialPort.cpp
         src/CanXmlLoaders.cpp
@@ -812,6 +813,7 @@ if(BUILD_TESTING)
         tests/e2e/ModbusEntryHandlerE2ETests.cpp
         tests/e2e/ModbusFrameLogTests.cpp
         tests/e2e/CanFrameLogTests.cpp
+        tests/e2e/CanIsoTpEndpointTests.cpp
         tests/e2e/SensorPipelineE2ETests.cpp
         tests/e2e/TcpBackendE2ETests.cpp
         tests/e2e/support/CanBusSimulator.cpp
@@ -827,6 +829,7 @@ if(BUILD_TESTING)
         src/CanDeviceStm32.cpp
         src/CanEntryHandler.cpp
         src/CanFrameLog.cpp
+        src/CanIsoTpEndpoint.cpp
         src/CanSerialPort.cpp
         src/CanScriptHandler.cpp
         src/CanXmlLoaders.cpp

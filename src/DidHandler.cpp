@@ -103,7 +103,7 @@ void DidHandler::OnFrameOnBus(uint32_t frame_id, uint8_t* data, uint16_t size)
 
 }
 
-void DidHandler::OnIsoTpDataReceived(uint32_t frame_id, uint8_t* data, uint16_t size)
+void DidHandler::OnIsoTpDataReceived(uint32_t frame_id, const uint8_t* data, uint16_t size)
 {
     if(data == nullptr || size == 0)
         return;

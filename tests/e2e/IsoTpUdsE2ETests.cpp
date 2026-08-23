@@ -38,7 +38,7 @@ class RecordingCanObserver final : public ICanObserver
 public:
     void OnFrameOnBus(std::uint32_t, std::uint8_t*, std::uint16_t) override {}
 
-    void OnIsoTpDataReceived(std::uint32_t frame_id, std::uint8_t* data, std::uint16_t size) override
+    void OnIsoTpDataReceived(std::uint32_t frame_id, const std::uint8_t* data, std::uint16_t size) override
     {
         std::scoped_lock lock(m_mutex);
         m_payloads.push_back(std::vector<std::uint8_t>(data, data + size));

@@ -11,13 +11,24 @@
 #include "ICanTransport.hpp"
 #include "IClock.hpp"
 
-extern "C"
-{
-#include <isotp/isotp.h>
+/* These four used to sit inside a single extern "C" block opened for
+   <isotp/isotp.h> and never closed until after the last of them.
+
+   <iosfwd> and <string_view> declare templates, which may not have C language
+   linkage at all, so that block was only well formed as long as something had
+   already included them - the precompiled header pulls both in transitively
+   through <iostream> and <fstream>, leaving nothing but include guards here.
+   ISettingsBinding declares one class of virtual members, which language
+   linkage does not reach, so it was inside the block by accident rather than
+   to any effect.
+
+   The ISO-TP link now lives behind CanIsoTpEndpoint, which does its own
+   extern "C" wrapping around the one header that needs it. */
+#include "CanIsoTpEndpoint.hpp"
 #include "interface/ISettingsBinding.hpp"
+
 #include <iosfwd>
 #include <string_view>
-}
 
 class CanEntryHandler : public ICanSubscriber, public ICanTransportListener
 {
@@ -43,7 +54,7 @@ public:
     void ClearRecording();
 
     void SendDataFrame(uint32_t frame_id, std::span<const uint8_t> data);
-    void SendIsoTpFrame(uint32_t frame_id, uint8_t* data, uint16_t size);
+    void SendIsoTpFrame(uint32_t frame_id, const uint8_t* data, uint16_t size);
 
     bool LoadTxList(std::filesystem::path& path);
     bool SaveTxList(std::filesystem::path& path);
@@ -64,8 +75,8 @@ public:
 
     void GenerateLogForFrame(uint32_t frame_id, bool is_rx, std::vector<std::string>& log);
 
-    void     SetIsoTpResponseFrame(uint32_t frame_id) { m_IsoTpResponseId = frame_id; }
-    uint32_t GetIsoTpResponseFrameId() const { return m_IsoTpResponseId; }
+    void     SetIsoTpResponseFrame(uint32_t frame_id) { m_IsoTp.SetResponseId(frame_id); }
+    uint32_t GetIsoTpResponseFrameId() const { return m_IsoTp.ResponseId(); }
 
     uint64_t GetTxFrameCount() const { return m_TxFrameCount; }
     uint64_t GetRxFrameCount() const { return m_RxFrameCount; }
@@ -78,7 +89,12 @@ public:
     CanMapping&         GetMapping()         { return m_Mapping; }
     CanFrameMetadataMap& GetFrameMetadata()  { return m_FrameMetadata; }
 
-    std::vector<std::string>& GetUdsRawBuffer() { return m_UdsFrames; }
+    /* !\brief Everything received since the last clear, and clears it.
+       Was a reference to the vector itself, which the raw UDS dialog held
+       across a send and a wait while the receive thread appended to it. */
+    [[nodiscard]] std::vector<std::string> TakeUdsRawFrames() { return m_IsoTp.TakeReceivedFrames(); }
+
+    void ClearUdsRawFrames() { m_IsoTp.ClearReceivedFrames(); }
     uint32_t GetElapsedTimeSinceLastUdsFrame() const;
     std::chrono::steady_clock::time_point GetStartTime() const { return m_StartTime; }
 
@@ -134,9 +150,6 @@ private:
 
     std::mutex m;
 
-    static int IsoTpSendCan(void* context, uint32_t arbitration_id, const uint8_t* data, uint8_t size);
-    static uint32_t IsoTpGetMilliseconds(void* context);
-
     template <typename T> void HandleBitReading(uint32_t frame_id, bool is_rx, std::unique_ptr<CanMap>& m, size_t offset, CanBitfieldInfo& info);
     template <typename T> void HandleBitWriting(uint32_t frame_id, uint8_t& pos, uint8_t offset, uint8_t size, uint8_t* byte_array, std::vector<std::string>& new_data);
 
@@ -163,15 +176,8 @@ private:
     uint8_t  m_RecordingLogLevel   = 1;
     uint8_t  m_DefaultFavouriteLevel = 1;
     uint32_t m_DefaultEcuId        = 0x8AB;
-    uint32_t m_IsoTpResponseId     = 0x7DA;
 
-    /* ISO-TP state — internal only */
-    IsoTpLink m_IsoTpLink;
-    uint8_t   m_IsoTpSendBuf[MAX_ISOTP_FRAME_LEN];
-    uint8_t   m_IsoTpRecvBuf[MAX_ISOTP_FRAME_LEN];
-    uint8_t   m_UdsRecvData[4096] = {};
-    std::vector<std::string>              m_UdsFrames;
-    std::chrono::steady_clock::time_point m_LastUdsFrameReceived;
+    CanIsoTpEndpoint m_IsoTp;
 };
 
 class CanSerialPort;

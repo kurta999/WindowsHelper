@@ -13,28 +13,12 @@ using namespace std::chrono_literals;
 CanEntryHandler::CanEntryHandler(ICanEntryLoader& loader, ICanRxEntryLoader& rx_loader, ICanMappingLoader& mapping_loader,
     ICanTransport& transport, IClock& clock, ICanEventSink* event_sink) :
     m_CanEntryLoader(loader), m_CanRxEntryLoader(rx_loader), m_CanMappingLoader(mapping_loader),
-    m_CanTransport(transport), m_Clock(clock), m_EventSink(event_sink)
+    m_CanTransport(transport), m_Clock(clock), m_EventSink(event_sink),
+    m_IsoTp(transport, clock, m_DefaultEcuId)
 {
     m_StartTime = m_Clock.Now();
     m_Log.SetStart(m_StartTime);
-    isotp_init_link(&m_IsoTpLink, m_DefaultEcuId, m_IsoTpSendBuf, sizeof(m_IsoTpSendBuf), m_IsoTpRecvBuf, sizeof(m_IsoTpRecvBuf));
-    isotp_set_callbacks(&m_IsoTpLink, this, &CanEntryHandler::IsoTpSendCan, &CanEntryHandler::IsoTpGetMilliseconds);
     m_CanTransport.SetListener(this);
-}
-
-int CanEntryHandler::IsoTpSendCan(void* context, uint32_t arbitration_id, const uint8_t* data, uint8_t size)
-{
-    auto& handler = *static_cast<CanEntryHandler*>(context);
-    handler.m_CanTransport.Send(arbitration_id, std::span<const uint8_t>{data, size});
-    return ISOTP_RET_OK;
-}
-
-uint32_t CanEntryHandler::IsoTpGetMilliseconds(void* context)
-{
-    const auto& handler = *static_cast<CanEntryHandler*>(context);
-    const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
-        handler.m_Clock.Now().time_since_epoch()).count();
-    return static_cast<uint32_t>(milliseconds);
 }
 
 CanEntryHandler::~CanEntryHandler()
@@ -64,7 +48,7 @@ void CanEntryHandler::LoadFiles()
 void CanEntryHandler::SetDefaultEcuId(uint32_t ecu_id)
 {
     m_DefaultEcuId = ecu_id;
-    m_IsoTpLink.send_arbitration_id = m_DefaultEcuId;
+    m_IsoTp.SetRequestId(ecu_id);
 }
 
 void CanEntryHandler::WorkerThread(std::stop_token token)
@@ -89,7 +73,7 @@ void CanEntryHandler::WorkerThread(std::stop_token token)
             }
 
             m_Cv.wait_for(lock, token, 1ms, []() { return false; });
-            isotp_poll(&m_IsoTpLink);
+            m_IsoTp.Poll();
         }
     }
     DBG("exit");
@@ -148,18 +132,10 @@ void CanEntryHandler::OnFrameReceived(uint32_t frame_id, uint8_t data_len, uint8
     if(m_Log.IsRecording() && m_rxData[frame_id]->log_level >= m_RecordingLogLevel)
         m_Log.Append(std::make_unique<CanLogEntry>(CAN_LOG_DIR_RX, frame_id, data, data_len, m_rxData[frame_id]->last_execution));
 
-    if(frame_id == m_IsoTpResponseId)
+    if(frame_id == m_IsoTp.ResponseId())
     {
-        isotp_on_can_message(&m_IsoTpLink, data, data_len);
-
-        uint16_t recv_size = 0;
-        if(isotp_receive(&m_IsoTpLink, m_UdsRecvData, sizeof(m_UdsRecvData), &recv_size) == ISOTP_RET_OK)
-        {
-            DBG("iso-tp recv: %d", recv_size);
-            m_UdsFrames.push_back(std::string(reinterpret_cast<const char*>(m_UdsRecvData), recv_size));
-            m_LastUdsFrameReceived = m_Clock.Now();
-            NotifyIsoTpData(frame_id, m_UdsRecvData, recv_size);
-        }
+        if(const auto message = m_IsoTp.OnCanFrame(data, data_len))
+            NotifyIsoTpData(frame_id, message->data(), static_cast<uint16_t>(message->size()));
     }
 
     NotifyFrameOnBus(frame_id, data, data_len);
@@ -195,9 +171,9 @@ void CanEntryHandler::SendDataFrame(uint32_t frame_id, std::span<const uint8_t> 
     m_CanTransport.Send(frame_id, data);
 }
 
-void CanEntryHandler::SendIsoTpFrame(uint32_t frame_id, uint8_t* data, uint16_t size)
+void CanEntryHandler::SendIsoTpFrame(uint32_t frame_id, const uint8_t* data, uint16_t size)
 {
-    isotp_send_with_id(&m_IsoTpLink, frame_id, data, size);
+    m_IsoTp.Send(frame_id, data, size);
 }
 
 bool CanEntryHandler::LoadTxList(std::filesystem::path& path)
@@ -434,34 +410,7 @@ uint32_t CanEntryHandler::FindFrameIdOnMapByName(const std::string& name)
 
 uint32_t CanEntryHandler::GetElapsedTimeSinceLastUdsFrame() const
 {
-    int64_t diff = std::chrono::duration_cast<std::chrono::milliseconds>(
-        m_Clock.Now() - m_LastUdsFrameReceived).count();
-    return static_cast<uint32_t>(std::clamp<int64_t>(diff, 0, std::numeric_limits<uint32_t>::max()));
-}
-
-extern "C" void isotp_user_debug(const char* message, ...)
-{
-    char buffer[256];
-    va_list args;
-    va_start(args, message);
-    vsnprintf(buffer, sizeof(buffer), message, args);
-    va_end(args);
-
-    LOG(LogLevel::Verbose, "IsoTP: {}", buffer);
-    DBG("%s", buffer);
-}
-
-extern "C" uint32_t isotp_user_get_ms(void)
-{
-    return utils::GetTickCount();
-}
-
-extern "C" int isotp_user_send_can(const uint32_t arbitration_id, const uint8_t* data, const uint8_t size)
-{
-    (void)arbitration_id;
-    (void)data;
-    (void)size;
-    return ISOTP_RET_ERROR;
+    return m_IsoTp.MillisecondsSinceLastFrame();
 }
 
 void CanSenderSettings::LoadSettings(SettingsReader& reader)

@@ -696,6 +696,9 @@
     <ClCompile Include="src\CanFrameLog.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\CanIsoTpEndpoint.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\CanDeviceLawicel.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -926,6 +929,7 @@
     <ClInclude Include="src\MacroKeyFrame.hpp" />
     <ClInclude Include="src\CanModels.hpp" />
     <ClInclude Include="src\CanFrameLog.hpp" />
+    <ClInclude Include="src\CanIsoTpEndpoint.hpp" />
     <ClInclude Include="src\CanXmlLoaders.hpp" />
     <ClInclude Include="src\DirectoryBackupCore.hpp" />
     <ClInclude Include="src\GraphGenerator.hpp" />
