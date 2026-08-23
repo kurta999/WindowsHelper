@@ -6,6 +6,10 @@ MyFrame::~MyFrame()
 {
 	if(auto* sensors = Sensors::TryGet(); sensors != nullptr && main_panel != nullptr)
 		sensors->RemoveObserver(main_panel);
+
+	/* Before the children go: the view the logger points at is one of them. */
+	if(auto* logger = Logger::TryGet(); logger != nullptr && log_panel != nullptr)
+		logger->SetLogHelper(nullptr);
 	m_mgr.UnInit();  /* deinitialize the frame manager */
 }
 /* commitid.h is generated into src/, which only the CMake include path
@@ -463,9 +467,25 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	/* One lookup for the whole list. Nine of them stood here, and the moment a
 	   page needed two services the line asked twice. */
 	MyApp& app = wxGetApp();
+	/* Named rather than positional: thirteen references in a row is a list
+	   nobody can check by eye, and two of the same type in the wrong order
+	   would compile. */
 	main_panel          = CreatePage<MainPanel>(used_pages.main(), "Main Page", wxART_GO_HOME, this,
-		MainPanelPorts{ *app.crypto_price, *app.path_separator, m_AntiLock, m_Screenshots,
-			*app.corsair_hid, *app.can_port });
+		MainPanelPorts{
+			.crypto_price = *app.crypto_price,
+			.path_separator = *app.path_separator,
+			.anti_lock = m_AntiLock,
+			.screenshots = m_Screenshots,
+			.corsair_hid = *app.corsair_hid,
+			.can_port = *app.can_port,
+			.sensors = *Sensors::Get(),
+			.database = *DatabaseLogic::Get(),
+			.bsec = *BsecHandler::Get(),
+			.settings = *Settings::Get(),
+			.server = *Server::Get(),
+			.keyboard_port = *SerialPort::Get(),
+			.macros = *CustomMacro::Get(),
+		});
 	escape_panel        = CreatePage<EscaperPanel>(used_pages.escaper(), "C StrEscape", wxART_LIST_VIEW, this);
 	debug_panel         = CreatePage<DebugPanel>(used_pages.debug(), "Debug Page", wxART_HELP, this, m_Screenshots, *app.idle_power_saver);
 	file_panel          = CreatePage<FilePanel>(used_pages.file_browser(), "File Browser", wxART_FILE_OPEN, this);
@@ -477,13 +497,20 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	timesheet_panel     = CreatePage<TimeTrackerPanel>(used_pages.time_tracker(), "Timesheet", wxART_PLUS, this,
 		*app.time_tracker, *app.working_days);
 	backup_panel        = CreatePage<BackupPanel>(used_pages.backup(), "Backups", wxART_HARDDISK, this, m_Backups);
-	log_panel           = CreatePage<LogPanel>(used_pages.log(), "Log", wxART_TIP, this);
+	Logger* logger = Logger::Get();
+	log_panel           = CreatePage<LogPanel>(used_pages.log(), "Log", wxART_TIP, this, *logger);
+
+	/* The frame wires the view to the logger. The panel used to register
+	   itself from its own constructor, which inverted ILogHelper: the port
+	   exists so the logger does not have to know what a panel is. */
+	if(log_panel)
+		logger->SetLogHelper(log_panel);
 
 	if(main_panel)
 		Sensors::Get()->AddObserver(main_panel);
 
 	RegisterTrailingFrameTicks();
-	Logger::Get()->AppendPreinitedEntries();
+	logger->AppendPreinitedEntries();
 	
 	wxSize client_size = GetClientSize();
 	ctrl = new wxAuiNotebook(this, wxID_ANY, wxPoint(client_size.x, client_size.y), FromDIP(wxSize(430, 200)), wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);

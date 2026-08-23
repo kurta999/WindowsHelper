@@ -156,8 +156,9 @@ bool MyApp::OnInit()
 
     /* The two log keys in [App] belong to the logger, which reads and
        writes them itself. */
-    Settings::Get()->SetLogger(*Logger::Get());
-    Settings::Get()->Init();
+    Settings* settings_service = Settings::Get();
+    settings_service->SetLogger(*Logger::Get());
+    settings_service->Init();
     SerialPort::Get()->Init();
     can_port->Init();
     /* The sensor coordinator is the sink for anything the TCP server

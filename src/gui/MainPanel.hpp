@@ -12,6 +12,13 @@ class AntiLock;
 class PrintScreenSaver;
 class CorsairHid;
 class CanSerialPort;
+class CustomMacro;
+class DatabaseLogic;
+class Server;
+class Sensors;
+class Settings;
+class SerialPort;
+class BsecHandler;
 
 // !\brief What the main page reads, handed in by the composition root.
 //
@@ -27,6 +34,18 @@ struct MainPanelPorts
 	PrintScreenSaver& screenshots;
 	CorsairHid& corsair_hid;
 	CanSerialPort& can_port;
+
+	/* The measurement half of the page: the sensor readings, the graph window,
+	   the crypto refresh interval and the air-quality index. */
+	Sensors& sensors;
+	DatabaseLogic& database;
+	BsecHandler& bsec;
+	Settings& settings;
+
+	/* The status strip and the keyboard map. */
+	Server& server;
+	SerialPort& keyboard_port;
+	CustomMacro& macros;
 };
 
 class MainPanel : public wxPanel, public ISensorObserver

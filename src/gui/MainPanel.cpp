@@ -16,7 +16,7 @@ MainPanel::MainPanel(wxFrame* parent, const MainPanelPorts& ports)
 	horizontal_sizer->Add(m_RefreshButton);
 	m_RefreshButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
-			for(auto ip : Server::Get()->GetConnectedSensorAddresses())
+			for(auto ip : m_Ports.server.GetConnectedSensorAddresses())
 			{
 				std::string sensor_ip = boost::asio::ip::address_v4(ip).to_string();
 				utils::SendTcpBlocking(sensor_ip, 80, "SEND_SENSOR_DATA", 16);
@@ -28,7 +28,7 @@ MainPanel::MainPanel(wxFrame* parent, const MainPanelPorts& ports)
 	horizontal_sizer->Add(m_ResetButton);
 	m_ResetButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
-			for(auto ip : Server::Get()->GetConnectedSensorAddresses())
+			for(auto ip : m_Ports.server.GetConnectedSensorAddresses())
 			{
 				std::string sensor_ip = boost::asio::ip::address_v4(ip).to_string();
 				utils::SendTcpBlocking(sensor_ip, 80, "RESET", 5);
@@ -42,16 +42,16 @@ MainPanel::MainPanel(wxFrame* parent, const MainPanelPorts& ports)
 	horizontal_sizer_2->Add(m_GenerateGraphs);
 	m_GenerateGraphs->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
-			DatabaseLogic::Get()->SetGraphHours(0, (uint32_t)m_GraphStartHours1->GetValue());
-			DatabaseLogic::Get()->SetGraphHours(1, (uint32_t)m_GraphStartHours2->GetValue());
-			DatabaseLogic::Get()->GenerateGraphs(Sensors::Get()->GetGraphResolution());
+			m_Ports.database.SetGraphHours(0, (uint32_t)m_GraphStartHours1->GetValue());
+			m_Ports.database.SetGraphHours(1, (uint32_t)m_GraphStartHours2->GetValue());
+			m_Ports.database.GenerateGraphs(m_Ports.sensors.GetGraphResolution());
 		});
 	m_ClearMeasurements = new wxButton(this, wxID_ANY, wxT("Clear"), wxDefaultPosition, wxDefaultSize, 0);
 	m_ClearMeasurements->SetToolTip("Clear measurements");
 	horizontal_sizer_2->Add(m_ClearMeasurements);
 	m_ClearMeasurements->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
-			Sensors::Get()->ResetMeasurements();
+			m_Ports.sensors.ResetMeasurements();
 		});
 
 	bSizer1->Add(horizontal_sizer_2);
@@ -110,12 +110,12 @@ MainPanel::MainPanel(wxFrame* parent, const MainPanelPorts& ports)
 	bSizer1->Add(graph_helper_1, 0, wxALL, 5);
 	m_GraphStartHours1 = new wxSpinCtrl(this, wxID_ANY, wxT(""), wxDefaultPosition, wxDefaultSize, 16384, 1, 10 * 24 * 365); 
 	m_GraphStartHours1->SetToolTip("Sets how many hours before the current time the first graph should be generated");
-	m_GraphStartHours1->SetValue(DatabaseLogic::Get()->GetGraphHours(0));
+	m_GraphStartHours1->SetValue(m_Ports.database.GetGraphHours(0));
 	bSizer1->Add(m_GraphStartHours1, 0, wxALL, 5);
 
 	m_GraphStartHours2 = new wxSpinCtrl(this, wxID_ANY, wxT(""), wxDefaultPosition, wxDefaultSize, 16384, 1, 10 * 24 * 365); 
 	m_GraphStartHours2->SetToolTip("Sets how many hours before the current time the second graph should be generated");
-	m_GraphStartHours2->SetValue(DatabaseLogic::Get()->GetGraphHours(1));
+	m_GraphStartHours2->SetValue(m_Ports.database.GetGraphHours(1));
 	bSizer1->Add(m_GraphStartHours2, 0, wxALL, 5);
 
 	m_EthPrice = new wxStaticText(this, wxID_ANY, "ETH: 0.0 - 0.0", wxDefaultPosition, wxSize(-1, -1), 0);
@@ -160,7 +160,7 @@ MainPanel::MainPanel(wxFrame* parent, const MainPanelPorts& ports)
 			\
 			char* data = reinterpret_cast<char*>(btn->GetClientData()); \
 			if(!data) return; \
-			CustomMacro::Get()->SimulateKeypress(data); \
+			m_Ports.macros.SimulateKeypress(data); \
 		}); \
 	}
 
@@ -211,7 +211,7 @@ MainPanel::MainPanel(wxFrame* parent, const MainPanelPorts& ports)
 			\
 			char* data = reinterpret_cast<char*>(btn->GetClientData()); \
 			if(!data) return; \
-			CustomMacro::Get()->SimulateKeypress(data); \
+			m_Ports.macros.SimulateKeypress(data); \
 		}); \
 	}
 	
@@ -288,10 +288,10 @@ void MainPanel::UpdateKeybindings()
 {
 	for(auto& i : key_map)
 	{
-		auto it = CustomMacro::Get()->GetMacros()[0]->key_vec.find(i.first);
-		if(it != CustomMacro::Get()->GetMacros()[0]->key_vec.end())
+		auto it = m_Ports.macros.GetMacros()[0]->key_vec.find(i.first);
+		if(it != m_Ports.macros.GetMacros()[0]->key_vec.end())
 		{
-			i.second->SetLabelText(CustomMacro::Get()->GetMacros()[0]->bind_name[i.first]);
+			i.second->SetLabelText(m_Ports.macros.GetMacros()[0]->bind_name[i.first]);
 			i.second->SetFont(wxFont(wxNORMAL_FONT->GetPointSize(), wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
 			continue;
 		}
@@ -318,7 +318,7 @@ void MainPanel::UpdateKeybindings()
 	{
 		MarkFunctionalKey(it->second, "PATH");
 	}
-	it = key_map.find(CustomMacro::Get()->bring_to_foreground_key);
+	it = key_map.find(m_Ports.macros.bring_to_foreground_key);
 	if(it != key_map.end())
 	{
 		MarkFunctionalKey(it->second, "TOGGLE");
@@ -395,8 +395,8 @@ void MainPanel::RefreshCryptoPrices()
 
 void MainPanel::UpdateStatuses()
 {
-	gui::SetLinkStatus(m_TcpBackendStatus, "TCP", gui::LinkStatusOf(*Server::Get()));
-	gui::SetLinkStatus(m_KeyboardStatus, "Keyboard", gui::LinkStatusOf(*SerialPort::Get()));
+	gui::SetLinkStatus(m_TcpBackendStatus, "TCP", gui::LinkStatusOf(m_Ports.server));
+	gui::SetLinkStatus(m_KeyboardStatus, "Keyboard", gui::LinkStatusOf(m_Ports.keyboard_port));
 	gui::SetLinkStatus(m_CanStatus, "CAN", gui::LinkStatusOf(m_Ports.can_port));
 	gui::SetLinkStatus(m_ModbusStatus, "Modbus", gui::LinkStatusOf(wxGetApp().modbus_handler->GetSerial()));
 }
@@ -412,7 +412,7 @@ void MainPanel::OnMeasurementUpdated(const Measurement& m, size_t recv_count)
 	m_textTemp->SetLabelText(wxString::Format(wxT("Temperature: %.1f"), m.temp));
 	m_textHum->SetLabelText(wxString::Format(wxT("Humidity: %.1f"), m.hum));
 	m_textCO2->SetLabelText(wxString::Format(wxT("CO2: %i"), m.co2));
-	m_textVOC->SetLabelText(wxString(std::format("IAQ: {:.1f}, Gas: {:.1f}%", m.voc, BsecHandler::Get()->GetGasPercentage())));
+	m_textVOC->SetLabelText(wxString(std::format("IAQ: {:.1f}, Gas: {:.1f}%", m.voc, m_Ports.bsec.GetGasPercentage())));
 	m_textCO->SetLabelText(wxString::Format(wxT("CO: %i"), m.co));
 	m_textPM25->SetLabelText(wxString::Format(wxT("PM2.5: %i"), m.pm25));
 	m_textPM10->SetLabelText(wxString::Format(wxT("PM10: %i"), m.pm10));
@@ -435,7 +435,7 @@ void MainPanel::OnMeasurementUpdated(const Measurement& m, size_t recv_count)
 
 void MainPanel::UpdateCryptoPrices(float eth_buy, float eth_sell, float btc_buy, float btc_sell)
 {
-	if(Settings::Get()->crypto_price_update != 0)
+	if(m_Ports.settings.crypto_price_update != 0)
 	{
 		m_EthPrice->SetLabelText(wxString::Format("ETH: %.1f - %.1f", eth_buy, eth_sell));
 		m_BtcPrice->SetLabelText(wxString::Format("BTC: %.1f - %.1f", btc_buy, btc_sell));
