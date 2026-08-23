@@ -17,6 +17,7 @@
 #include <boost/property_tree/ptree.hpp>
 #include "ModbusTypeTraits.hpp"
 #include "Utils.hpp"
+#include "utils/ColorCode.hpp"
 
 namespace modbus_json
 {
@@ -98,30 +99,19 @@ inline std::string ResolveDeviceName(const std::vector<std::string>& devices, co
     return devices.empty() ? std::string{} : devices.front();
 }
 
+/* Type names come from modbus_types::kTraits, the table the rest of the Modbus
+   code already reads. docs/architecture.md records that the MBT_* set was
+   enumerated in seven separate places and consolidated onto that table; these
+   two maps were an eighth copy the sweep did not reach, and they had to agree
+   with it for a device file to round-trip. */
 inline ModbusBitfieldType StringToModbusBitfieldType(const std::string& type)
 {
-    static const std::map<std::string, ModbusBitfieldType> types = {
-        { "bool", MBT_BOOL }, { "uint8_t", MBT_UI8 }, { "int8_t", MBT_I8 },
-        { "uint16_t", MBT_UI16 }, { "int16_t", MBT_I16 },
-        { "uint32_t", MBT_UI32 }, { "int32_t", MBT_I32 },
-        { "uint64_t", MBT_UI64 }, { "int64_t", MBT_I64 },
-        { "float", MBT_FLOAT }, { "double", MBT_DOUBLE }, { "string", MBT_STRING }
-    };
-    const auto found = types.find(type);
-    return found == types.end() ? MBT_INVALID : found->second;
+    return modbus_types::FromName(type);
 }
 
 inline std::string ModbusBitfieldTypeToString(ModbusBitfieldType type)
 {
-    static const std::map<ModbusBitfieldType, std::string> types = {
-        { MBT_BOOL, "bool" }, { MBT_UI8, "uint8_t" }, { MBT_I8, "int8_t" },
-        { MBT_UI16, "uint16_t" }, { MBT_I16, "int16_t" },
-        { MBT_UI32, "uint32_t" }, { MBT_I32, "int32_t" },
-        { MBT_UI64, "uint64_t" }, { MBT_I64, "int64_t" },
-        { MBT_FLOAT, "float" }, { MBT_DOUBLE, "double" }, { MBT_STRING, "string" }
-    };
-    const auto found = types.find(type);
-    return found == types.end() ? "invalid" : found->second;
+    return std::string(modbus_types::NameOf(type));
 }
 
 inline ModbusRegisterByteOrder StringToRegisterByteOrder(const std::string& order)
@@ -177,34 +167,17 @@ inline std::string ComparisonToString(ModbusConditionalColorComparison compariso
     return "not_used";
 }
 
-inline uint32_t ColorStringToInt(const std::string& value)
-{
-    static const std::map<std::string, uint32_t> names = {
-        { "red", 0xFF0000 }, { "green", 0x33FF33 }, { "blue", 0x6495ED },
-        { "orange", 0xFF7F50 }, { "white", 0xFFFFFF }, { "black", 0 }, { "pink", 0xFF10F0 }
-    };
-    if(const auto named = names.find(value); named != names.end())
-        return named->second;
-    size_t offset = value.starts_with('#') ? 1 :
-        (value.starts_with("0x") || value.starts_with("0X") ? 2 : 0);
-
-    /* An unrecognised colour in a hand-edited layout used to throw
-       std::invalid_argument out of the JSON loader, losing the whole device.
-       Black is what an absent colour already means. */
-    return utils::ParseOr<uint32_t>(value.substr(offset), 0, utils::ParseMode::Whole, 16);
-}
-
-inline std::string ColorIntToString(uint32_t value)
-{
-    std::ostringstream out;
-    out << "0x" << std::uppercase << std::hex << value;
-    return out.str();
-}
+/* Colours go through utils/ColorCode.hpp. This file used to carry its own
+   copy of the same seven-name table, and the two had drifted: 0xFF0000 was
+   written back as "red" by the XML side and "0xFF0000" here, so one colour was
+   spelled two ways depending on which format a device came from. Both spellings
+   still load. An unreadable colour still reads as black here rather than being
+   reported, because this header is used from targets without the logger. */
 
 inline std::optional<uint32_t> GetColor(const boost::property_tree::ptree& node, const char* key)
 {
     const auto value = node.get_optional<std::string>(key);
-    return value ? std::optional<uint32_t>(ColorStringToInt(*value)) : std::nullopt;
+    return value ? std::optional<uint32_t>(utils::ParseColor(*value).value_or(0)) : std::nullopt;
 }
 
 inline ModbusValueScaling GetScaling(const boost::property_tree::ptree& node)
@@ -333,8 +306,8 @@ inline void AppendRegisterArray(boost::property_tree::ptree& device, const char*
         if(item->m_FavLevel) node.put("fav_level", static_cast<unsigned>(item->m_FavLevel));
         if(!item->m_Desc.empty()) { auto desc = item->m_Desc; boost::algorithm::replace_all(desc, "\n", "\\n"); node.put("desc", desc); }
         if(item->m_Value.Integer()) node.put("last_val", item->m_Value.Integer());
-        if(item->m_color) node.put("color", ColorIntToString(*item->m_color));
-        if(item->m_bg_color) node.put("background_color", ColorIntToString(*item->m_bg_color));
+        if(item->m_color) node.put("color", utils::FormatColor(*item->m_color));
+        if(item->m_bg_color) node.put("background_color", utils::FormatColor(*item->m_bg_color));
         if(item->m_is_bold) node.put("bold", true);
         if(item->m_scale != 1.0f) node.put("scale", item->m_scale);
         if(!item->m_font_face.empty()) node.put("font_face", item->m_font_face);
@@ -348,8 +321,8 @@ inline void AppendRegisterArray(boost::property_tree::ptree& device, const char*
                 continue;
             boost::property_tree::ptree color;
             color.put("comparison", ComparisonToString(rule.comparison)); color.put("value", rule.value);
-            if(rule.color) color.put("color", ColorIntToString(*rule.color));
-            if(rule.background_color) color.put("background_color", ColorIntToString(*rule.background_color));
+            if(rule.color) color.put("color", utils::FormatColor(*rule.color));
+            if(rule.background_color) color.put("background_color", utils::FormatColor(*rule.background_color));
             colors.push_back({ "", color });
         }
         if(!colors.empty()) node.add_child("conditional_colors", colors);

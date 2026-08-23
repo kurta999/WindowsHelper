@@ -135,6 +135,9 @@
     <ClInclude Include="src\utils\Crc16Modbus.hpp">
       <Filter>Header Files\utils</Filter>
     </ClInclude>
+    <ClInclude Include="src\utils\ColorCode.hpp">
+      <Filter>Header Files\utils</Filter>
+    </ClInclude>
     <ClInclude Include="src\utils\InterruptibleSleep.hpp">
       <Filter>Header Files\utils</Filter>
     </ClInclude>

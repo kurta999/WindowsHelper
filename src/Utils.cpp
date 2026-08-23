@@ -3,6 +3,7 @@
 
 #include <boost/asio.hpp>
 #include <boost/crc.hpp>
+#include "utils/ColorCode.hpp"
 #include "utils/WindowsCommand.hpp"
 
 namespace utils
@@ -498,58 +499,20 @@ using namespace std::chrono_literals;
 		}
 	}
 
-	const std::unordered_map<std::string, uint32_t> color_code_str_mapping =
-	{
-		{"red",			0xFF0000},
-		{"green",       0x33FF33},
-		{"blue",		0x6495ED},
-		{"orange",      0xFF7F50},
-		{"white",       0xFFFFFF},
-		{"black",       0},
-		{"pink",		0xFF10F0},
-	};
-
 	uint32_t ColorStringToInt(const std::string& in)
 	{
-		auto it = color_code_str_mapping.find(in);
-		if(it != color_code_str_mapping.end())
-			return it->second;
-
-		/* Configuration files use "#RRGGBB", "0xRRGGBB" and bare "RRGGBB". */
-		std::string_view text = in;
-		if(text.starts_with("#"))
-			text.remove_prefix(1);
-		else if(text.starts_with("0x") || text.starts_with("0X"))
-			text.remove_prefix(2);
-
-		uint32_t ret = 0;
-		const char* const end = text.data() + text.size();
-		const auto parsed = std::from_chars(text.data(), end, ret, 16);
-
-		/* The whole string has to be a number. sscanf("%x") stopped at the first
-		   character it could not use, so an unknown colour name that happens to
-		   start with hex digits - "chartreuse", "beef" - silently became one. */
-		if(parsed.ec != std::errc{} || parsed.ptr != end)
+		const std::optional<uint32_t> parsed = ParseColor(in);
+		if(!parsed)
 		{
 			LOG(LogLevel::Error, "Invalid color format: {}", in);
 			return 0;
 		}
-		return ret;
+		return *parsed;
 	}
 
 	const std::string ColorIntToString(uint32_t in)
 	{
-		std::string ret;
-		auto it = std::find_if(color_code_str_mapping.begin(), color_code_str_mapping.end(), [&in](auto x) { return x.second == in; });
-		if(it != color_code_str_mapping.end())
-		{
-			ret = it->first;
-		}
-		else
-		{
-			ret = std::format("0x{:X}", in);
-		}
-		return ret;
+		return FormatColor(in);
 	}
 
 	std::string decode64(const std::string& val) 
