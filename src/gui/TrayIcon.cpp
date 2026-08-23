@@ -99,7 +99,7 @@ wxMenu* TrayIcon::CreatePopupMenu()
 void TrayIcon::OnOpenScreenshots(wxCommandEvent& WXUNUSED(event))
 {
 #ifdef _WIN32
-	ShellExecuteW(NULL, NULL, PrintScreenSaver::Get()->screenshot_path.generic_wstring().c_str(), NULL, NULL, SW_SHOWNORMAL);
+	ShellExecuteW(NULL, NULL, m_Screenshots.screenshot_path.generic_wstring().c_str(), NULL, NULL, SW_SHOWNORMAL);
 #endif
 }
 
@@ -133,8 +133,8 @@ void TrayIcon::OnReload(wxCommandEvent& WXUNUSED(event))
 
 void TrayIcon::OnToggleAntiLock(wxCommandEvent& WXUNUSED(event))
 {
-	AntiLock::Get()->is_suspended ^= 1;
-	LOG(LogLevel::Verbose, "AntiLock suspended: {}", AntiLock::Get()->is_suspended);
+	m_AntiLock.is_suspended ^= 1;
+	LOG(LogLevel::Verbose, "AntiLock suspended: {}", m_AntiLock.is_suspended);
 }
 
 void TrayIcon::OnQuit(wxCommandEvent& WXUNUSED(event))

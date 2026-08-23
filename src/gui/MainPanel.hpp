@@ -8,11 +8,14 @@
 
 class CryptoPrice;
 class PathSeparator;
+class AntiLock;
+class PrintScreenSaver;
 
 class MainPanel : public wxPanel, public ISensorObserver
 {
 public:
-	MainPanel(wxFrame* parent, CryptoPrice& crypto_price, PathSeparator& path_separator);
+	MainPanel(wxFrame* parent, CryptoPrice& crypto_price, PathSeparator& path_separator,
+		AntiLock& anti_lock, PrintScreenSaver& screenshots);
 
 	// !\brief Fetch the prices if it is time, and redraw them if they changed.
 	void RefreshCryptoPrices();
@@ -58,6 +61,8 @@ private:
 
 	CryptoPrice& m_CryptoPrice;
 	PathSeparator& m_PathSeparator;
+	AntiLock& m_AntiLock;
+	PrintScreenSaver& m_Screenshots;
 	wxStaticText* m_TcpBackendStatus = nullptr;
 	wxStaticText* m_KeyboardStatus = nullptr;
 	wxStaticText* m_CanStatus = nullptr;

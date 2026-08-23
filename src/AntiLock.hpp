@@ -15,10 +15,12 @@ enum
     e_ANTILOCK_ALL = e_ANTILOCK_SCROLL | e_ANTILOCK_NUM | e_ANTILOCK_MOUSE
 };
 
-class AntiLock : public CSingleton < AntiLock >, public ISettingsBinding, public IHotkeyHandler
+// !\brief Keeps the workstation awake, on one global hotkey.
+//
+// Like PathSeparator, its outbound edges were already injected; the tray menu,
+// the main page and the frame's tick are the three that used to look it up.
+class AntiLock : public ISettingsBinding, public IHotkeyHandler
 {
-    friend class CSingleton < AntiLock >;
-
 public:
     // IHotkeyHandler - this feature owns one global key.
     [[nodiscard]] std::string HotkeyBinding() const override { return toggle_key; }

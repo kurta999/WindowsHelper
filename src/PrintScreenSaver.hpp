@@ -14,9 +14,9 @@
 #include "interface/IHotkeyHandler.hpp"
 #include "interface/INotificationSink.hpp"
 
-class PrintScreenSaver : public CSingleton < PrintScreenSaver >, public ISettingsBinding, public IHotkeyHandler
+// !\brief Saves a screenshot to a folder, on one global hotkey.
+class PrintScreenSaver : public ISettingsBinding, public IHotkeyHandler
 {
-    friend class CSingleton < PrintScreenSaver >;
 public:
     // IHotkeyHandler - this feature owns one global key.
     [[nodiscard]] std::string HotkeyBinding() const override { return screenshot_key; }

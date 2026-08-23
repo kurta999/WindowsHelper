@@ -3,6 +3,8 @@
 #include <wx/taskbar.h>
 
 class MyFrame;
+class AntiLock;
+class PrintScreenSaver;
 
 class MenuEventFilter : public wxEventFilter  /* without this event filter doing backups from tray is not possible due to dynamic menu ids */
 {
@@ -21,9 +23,9 @@ public:
 class TrayIcon : public wxTaskBarIcon
 {
 public:
-	TrayIcon(void)
+	TrayIcon(AntiLock& anti_lock, PrintScreenSaver& screenshots) :
+		m_AntiLock(anti_lock), m_Screenshots(screenshots)
 	{
-
 	}
 	~TrayIcon(void);
 
@@ -52,6 +54,8 @@ public:
 protected:
 	MyFrame* mainFrame = nullptr;
 private:
+	AntiLock& m_AntiLock;
+	PrintScreenSaver& m_Screenshots;
 	MenuEventFilter* filter = nullptr;
 
 	DECLARE_EVENT_TABLE()

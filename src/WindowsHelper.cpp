@@ -37,9 +37,9 @@ void MyApp::RegisterSettingsBindings()
     settings->RegisterBinding(*modbus_handler);
     settings->RegisterBinding(*settings);
     settings->RegisterBinding(*CorsairHid::Get());
-    settings->RegisterBinding(*PrintScreenSaver::Get());
+    settings->RegisterBinding(*screenshots);
     settings->RegisterBinding(*path_separator);
-    settings->RegisterBinding(*AntiLock::Get());
+    settings->RegisterBinding(*anti_lock);
     settings->RegisterBinding(*TerminalHotkey::Get());
     settings->RegisterBinding(*IdlePowerSaver::Get());
     settings->RegisterBinding(*DirectoryBackup::Get());
@@ -67,9 +67,9 @@ void MyApp::RegisterHotkeyHandlers()
         wxGetApp().CallAfter(std::move(action));
     });
 
-    m_Hotkeys.Register(*PrintScreenSaver::Get());
+    m_Hotkeys.Register(*screenshots);
     m_Hotkeys.Register(*path_separator);
-    m_Hotkeys.Register(*AntiLock::Get());
+    m_Hotkeys.Register(*anti_lock);
     m_Hotkeys.Register(*script_launcher);
     m_Hotkeys.Register(m_TimeTrackerHotkey);
 
@@ -110,8 +110,8 @@ void TimeTrackerHotkey::OnHotkeyPressed()
 // dialog or the frame is already gone.
 void MyApp::ConnectGuiPorts(MyFrame& frame)
 {
-    AntiLock::Get()->SetNotificationSink(&frame);
-    PrintScreenSaver::Get()->SetNotificationSink(&frame);
+    anti_lock->SetNotificationSink(&frame);
+    screenshots->SetNotificationSink(&frame);
     path_separator->SetNotificationSink(&frame);
     path_separator->SetClipboard(&m_Clipboard);
     TerminalHotkey::Get()->SetHotkeyRegistrar([&frame](int vkey) { frame.RegisterTerminalHotkey(vkey); });
@@ -137,6 +137,8 @@ bool MyApp::OnInit()
     working_days = std::make_unique<WorkingDays>();
     crypto_price = std::make_unique<CryptoPrice>();
     path_separator = std::make_unique<PathSeparator>();
+    anti_lock = std::make_unique<AntiLock>();
+    screenshots = std::make_unique<PrintScreenSaver>();
 
     DirectoryBackup::Get()->SetEventSink(this);
 
@@ -148,7 +150,7 @@ bool MyApp::OnInit()
     CanSerialPort::Get()->Init();
     Server::Get()->Init();
     Sensors::Get()->Init();
-    PrintScreenSaver::Get()->Init();
+    screenshots->Init();
     DirectoryBackup::Get()->Init();
     SerialTcpBackend::Get()->Init();
     CorsairHid::Get()->Init();
@@ -164,7 +166,7 @@ bool MyApp::OnInit()
 
     if(!wxTaskBarIcon::IsAvailable())
         LOG(LogLevel::Warning, "There appears to be no system tray support in your current environment. This app may not behave as expected.");
-    MyFrame* frame = new MyFrame(wxT("WindowsHelper"));
+    MyFrame* frame = new MyFrame(wxT("WindowsHelper"), *anti_lock, *screenshots);
     SetTopWindow(frame);
     ConnectGuiPorts(*frame);
     is_init_finished = true;
@@ -193,6 +195,8 @@ int MyApp::OnExit()
     working_days.reset();
     crypto_price.reset();
     path_separator.reset();
+    anti_lock.reset();
+    screenshots.reset();
 
     // Stop producers before their consumers. These are legacy service-locator
     // instances; new services are owned directly above and injected.
@@ -203,14 +207,12 @@ int MyApp::OnExit()
     CanSerialPort::CSingleton::Destroy();
     SerialPort::CSingleton::Destroy();
     CorsairHid::CSingleton::Destroy();
-    PrintScreenSaver::CSingleton::Destroy();
 
     // Stop the graph worker before releasing the sensor coordinator.
     DatabaseLogic::CSingleton::Destroy();
     Sensors::CSingleton::Destroy();
     BsecHandler::CSingleton::Destroy();
     CustomMacro::CSingleton::Destroy();
-    AntiLock::CSingleton::Destroy();
     TerminalHotkey::CSingleton::Destroy();
 
     // Restores CPU power and may log failures, so Logger must remain last.

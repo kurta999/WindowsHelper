@@ -32,7 +32,7 @@ class TrayIcon;
 class MyFrame : public wxFrame, public INotificationSink
 {
 public:
-	MyFrame(const wxString& title);
+	MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& screenshots);
 	~MyFrame();
 
 	void SetIconTooltip(const wxString& str);
@@ -50,6 +50,11 @@ public:
 	void PostNotification(AppNotification notification) override;
 
 	MainPanel* main_panel = nullptr;
+
+	/* Handed in by the composition root. The tray menu, the keyboard map and
+	   the anti-lock tick all used to look these two up for themselves. */
+	AntiLock& m_AntiLock;
+	PrintScreenSaver& m_Screenshots;
 	EscaperPanel* escape_panel = nullptr;
 	DebugPanel* debug_panel = nullptr;
 	FilePanel* file_panel = nullptr;

@@ -291,10 +291,10 @@ void MyFrame::RegisterLeadingFrameTicks()
 	m_tick10ms.Register([this] { HandleAlwaysOnNumlock(); });
 
 	m_tick100ms.Register([this] { HandleDebugPanelUpdate(); });
-	m_tick100ms.Register([]
+	m_tick100ms.Register([this]
 	{
-		AntiLock::Get()->Process();
-		AntiLock::Get()->ProcessPause();
+		m_AntiLock.Process();
+		m_AntiLock.ProcessPause();
 	});
 	m_tick100ms.Register([this] { HandleNotifications(); });
 	m_tick100ms.Register([this] { backup_progress.Tick(); });
@@ -401,10 +401,10 @@ void MyFrame::SetIconTooltip(const wxString &str)
 #endif
 }
 
-MyFrame::MyFrame(const wxString& title)
-	: wxFrame(NULL, wxID_ANY, title)
+MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& screenshots)
+	: wxFrame(NULL, wxID_ANY, title), m_AntiLock(anti_lock), m_Screenshots(screenshots)
 {
-	tray = new TrayIcon();
+	tray = new TrayIcon(m_AntiLock, m_Screenshots);
 	tray->SetMainFrame(this);
 	SetIconTooltip(wxT("No measurements"));
 	
@@ -461,9 +461,10 @@ MyFrame::MyFrame(const wxString& title)
 	/* One lookup for the whole list. Nine of them stood here, and the moment a
 	   page needed two services the line asked twice. */
 	MyApp& app = wxGetApp();
-	main_panel          = CreatePage<MainPanel>(used_pages.main(), "Main Page", wxART_GO_HOME, this, *app.crypto_price, *app.path_separator);
+	main_panel          = CreatePage<MainPanel>(used_pages.main(), "Main Page", wxART_GO_HOME, this,
+		*app.crypto_price, *app.path_separator, m_AntiLock, m_Screenshots);
 	escape_panel        = CreatePage<EscaperPanel>(used_pages.escaper(), "C StrEscape", wxART_LIST_VIEW, this);
-	debug_panel         = CreatePage<DebugPanel>(used_pages.debug(), "Debug Page", wxART_HELP, this);
+	debug_panel         = CreatePage<DebugPanel>(used_pages.debug(), "Debug Page", wxART_HELP, this, m_Screenshots);
 	file_panel          = CreatePage<FilePanel>(used_pages.file_browser(), "File Browser", wxART_FILE_OPEN, this);
 	cmd_panel           = CreatePage<CmdExecutorPanelBase>(used_pages.cmd_executor(), "CMD Executor", wxART_FILE_OPEN, this, *app.cmd_executor);
 	can_panel           = CreatePage<CanPanel>(used_pages.can(), "CAN Sender", wxART_REMOVABLE, this, *app.can_entry);

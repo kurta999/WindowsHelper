@@ -4,8 +4,10 @@
 wxBEGIN_EVENT_TABLE(MainPanel, wxPanel)
 wxEND_EVENT_TABLE()
 
-MainPanel::MainPanel(wxFrame* parent, CryptoPrice& crypto_price, PathSeparator& path_separator)
-	: wxPanel(parent, wxID_ANY), m_CryptoPrice(crypto_price), m_PathSeparator(path_separator)
+MainPanel::MainPanel(wxFrame* parent, CryptoPrice& crypto_price, PathSeparator& path_separator,
+	AntiLock& anti_lock, PrintScreenSaver& screenshots)
+	: wxPanel(parent, wxID_ANY), m_CryptoPrice(crypto_price), m_PathSeparator(path_separator),
+	  m_AntiLock(anti_lock), m_Screenshots(screenshots)
 {
 	wxBoxSizer* split_sizer = new wxBoxSizer(wxHORIZONTAL);
 	wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
@@ -308,7 +310,7 @@ void MainPanel::UpdateKeybindings()
 		};
 
 	std::unique_ptr<TimeTracker>& time_tracker = wxGetApp().time_tracker;
-	auto it = key_map.find(PrintScreenSaver::Get()->screenshot_key);
+	auto it = key_map.find(m_Screenshots.screenshot_key);
 	if(it != key_map.end())
 	{
 		MarkFunctionalKey(it->second, "SCREEN");
@@ -323,7 +325,7 @@ void MainPanel::UpdateKeybindings()
 	{
 		MarkFunctionalKey(it->second, "TOGGLE");
 	}	
-	it = key_map.find(AntiLock::Get()->toggle_key);
+	it = key_map.find(m_AntiLock.toggle_key);
 	if(it != key_map.end())
 	{
 		MarkFunctionalKey(it->second, "ANTILOCK");

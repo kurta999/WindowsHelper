@@ -4,8 +4,8 @@
 wxBEGIN_EVENT_TABLE(DebugPanel, wxPanel)
 wxEND_EVENT_TABLE()
 
-DebugPanel::DebugPanel(wxFrame* parent)
-	: wxPanel(parent, wxID_ANY)
+DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots)
+	: wxPanel(parent, wxID_ANY), m_Screenshots(screenshots)
 {
 	wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
@@ -20,7 +20,7 @@ DebugPanel::DebugPanel(wxFrame* parent)
 	m_SaveScreenshot->SetToolTip("Save screenshot from clipboard to a .png file");
     m_SaveScreenshot->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-			PrintScreenSaver::Get()->SaveScreenshot();
+			m_Screenshots.SaveScreenshot();
         });
 	bSizer1->Add(m_SaveScreenshot);	
 	

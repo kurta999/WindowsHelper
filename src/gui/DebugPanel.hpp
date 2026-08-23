@@ -2,10 +2,12 @@
 
 #include <wx/wx.h>
 
+class PrintScreenSaver;
+
 class DebugPanel : public wxPanel
 {
 public:
-	DebugPanel(wxFrame* parent);
+	DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots);
 	
 	void HandleUpdate();
 
@@ -28,6 +30,10 @@ public:
 	wxButton* m_HourConvert = nullptr;
 
 private:
+	/* Held rather than captured: the button's handler outlives the
+	   constructor, so a reference to its parameter would dangle. */
+	PrintScreenSaver& m_Screenshots;
+
 	std::future<void> keypress_future;
 	wxDECLARE_EVENT_TABLE();
 };
