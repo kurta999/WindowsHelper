@@ -261,54 +261,82 @@ bool CanEntryHandler::SaveMapping(std::filesystem::path& path)
     return m_CanMappingLoader.Save(path, m_Mapping, m_FrameMetadata);
 }
 
+std::string CanEntryHandler::CommentForFrame(const CanLogEntry& entry)
+{
+    if(entry.direction == CAN_LOG_DIR_TX)
+    {
+        if(auto tx = FindTxCanEntryByFrame(entry.frame_id))
+            return tx->get().comment;
+
+        return {};
+    }
+
+    const auto it = rx_entry_comment.find(entry.frame_id);
+    return it != rx_entry_comment.end() ? it->second : std::string{};
+}
+
+std::string CanEntryHandler::FormatLogLine(const CanLogEntry& entry, LogLineStyle style)
+{
+    std::string hex;
+    utils::ConvertHexBufferToString(entry.data, hex);
+
+    const uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        entry.last_execution - m_StartTime).count();
+    const double seconds = static_cast<double>(elapsed) / 1000.0;
+    const char* direction = entry.direction == 0 ? "TX" : "RX";
+    const auto frame_id = static_cast<uint32_t>(entry.frame_id);
+    const std::string comment = CommentForFrame(entry);
+
+    if(style == LogLineStyle::Csv)
+    {
+        std::string line = std::format("{:.3f},{},{:X},{},{}",
+            seconds, direction, frame_id, entry.data.size(), hex);
+        if(!comment.empty())
+            line += "," + comment;
+        return line;
+    }
+
+    std::string line = std::format("{:<6.03f}{:<6}{:<6X}{:<6}{:<6}",
+        seconds, direction, frame_id, entry.data.size(), hex);
+    if(!comment.empty())
+        line += std::format("   {:^6}", comment);
+    return line;
+}
+
 bool CanEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
 {
     const auto t1 = m_Clock.Now();
-    std::scoped_lock lock{ m };
-    bool ret = false;
-    if(!m_LogEntries.empty())
+
+    /* Rendered under the lock, written outside it. This used to hold the model
+       lock across the whole file write, so a recording of any size blocked the
+       transmit thread for as long as the disk took. */
+    std::vector<std::string> lines;
     {
-        std::ofstream out(path, std::ofstream::binary);
-        if(out.is_open())
-        {
-            out << "Time,Direction,FrameID,DataSize,Data,Comment\n";
-            for(auto& i : m_LogEntries)
-            {
-                std::string hex;
-                utils::ConvertHexBufferToString(i->data, hex);
-                uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(i->last_execution - m_StartTime).count();
-                out << std::format("{:.3f},{},{:X},{},{}", static_cast<double>(elapsed) / 1000.0,
-                    i->direction == 0 ? "TX" : "RX", static_cast<uint32_t>(i->frame_id), i->data.size(), hex);
+        std::scoped_lock lock{ m };
+        if(m_LogEntries.empty())
+            return false;
 
-                std::string* comment = nullptr;
-                if(i->direction == CAN_LOG_DIR_TX)
-                {
-                    if(auto tx = FindTxCanEntryByFrame(i->frame_id))
-                        comment = &tx->get().comment;
-                }
-                else if(rx_entry_comment.contains(i->frame_id))
-                {
-                    comment = &rx_entry_comment[i->frame_id];
-                }
-
-                out << (comment && !comment->empty() ? "," + *comment : "") << "\n";
-            }
-            out.flush();
-            ret = true;
-        }
-        else
-        {
-            LOG(LogLevel::Error, "Failed to open file for saving CAN recording: {}", path.generic_string());
-        }
+        lines.reserve(m_LogEntries.size());
+        for(const auto& entry : m_LogEntries)
+            lines.push_back(FormatLogLine(*entry, LogLineStyle::Csv));
     }
 
-    if(ret)
+    std::ofstream out(path, std::ofstream::binary);
+    if(!out.is_open())
     {
-        const int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(m_Clock.Now() - t1).count();
-        if(m_EventSink)
-            m_EventSink->OnCanRecordingSaved(path, dif);
+        LOG(LogLevel::Error, "Failed to open file for saving CAN recording: {}", path.generic_string());
+        return false;
     }
-    return ret;
+
+    out << "Time,Direction,FrameID,DataSize,Data,Comment\n";
+    for(const std::string& line : lines)
+        out << line << "\n";
+    out.flush();
+
+    const int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(m_Clock.Now() - t1).count();
+    if(m_EventSink)
+        m_EventSink->OnCanRecordingSaved(path, dif);
+    return true;
 }
 
 void CanEntryHandler::GenerateLogForFrame(uint32_t frame_id, bool is_rx, std::vector<std::string>& log)
@@ -318,27 +346,7 @@ void CanEntryHandler::GenerateLogForFrame(uint32_t frame_id, bool is_rx, std::ve
        locking on the assumption that its caller already has. */
     std::scoped_lock lock(m);
 
-    auto format_entry = [&](const auto& i) -> std::string
-    {
-        std::string hex;
-        utils::ConvertHexBufferToString(i->data, hex);
-        uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(i->last_execution - m_StartTime).count();
-        std::string out = std::format("{:<6.03f}{:<6}{:<6X}{:<6}{:<6}", static_cast<double>(elapsed) / 1000.0,
-            i->direction == 0 ? "TX" : "RX", static_cast<uint32_t>(i->frame_id), i->data.size(), hex);
-
-        std::string* comment = nullptr;
-        if(i->direction == CAN_LOG_DIR_TX)
-        {
-            if(auto tx = FindTxCanEntryByFrame(i->frame_id))
-                comment = &tx->get().comment;
-        }
-        else if(rx_entry_comment.contains(i->frame_id))
-            comment = &rx_entry_comment[i->frame_id];
-
-        if(comment && !comment->empty())
-            out += std::format("   {:^6}", *comment);
-        return out;
-    };
+    auto format_entry = [this](const auto& i) { return FormatLogLine(*i, LogLineStyle::Columns); };
 
     auto filtered = m_LogEntries
         | std::views::filter([frame_id](const auto& i) { return i->frame_id == frame_id; })

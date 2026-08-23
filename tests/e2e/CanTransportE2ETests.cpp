@@ -13,6 +13,11 @@
 #include "platform/SystemClock.hpp"
 
 #include <gtest/gtest.h>
+#include <fstream>
+#include <filesystem>
+#include <algorithm>
+#include <string>
+#include <vector>
 
 using namespace e2e;
 
@@ -505,4 +510,68 @@ TEST(CanEntryHandlerE2ETest, RecordingCapturesBothDirectionsOfTheTraffic)
     });
     EXPECT_TRUE(saw_tx);
     EXPECT_TRUE(saw_rx);
+}
+
+TEST(CanEntryHandlerE2ETest, ARecordingIsWrittenAsCsvWithARowPerFrame)
+{
+    /* The CSV export and the per-frame log view render the same five fields
+       from the same entry, so this pins the written form. Nothing covered it
+       while both were spelled out separately. */
+    CanEntryHandlerFixture fixture;
+    ASSERT_TRUE(fixture.WaitForLink());
+    fixture.entry_loader.Add(0x111, { 0xAB }, 0);
+    fixture.StartHandler();
+    fixture.handler->ToggleRecording(true, false);
+
+    fixture.handler->SendDataFrame(0x111, std::vector<std::uint8_t>{ 0xAB });
+    fixture.bus.InjectFrame(0x222, std::vector<std::uint8_t>{ 0xCD, 0xEF });
+
+    ASSERT_TRUE(WaitUntil([&]()
+    {
+        return fixture.handler->WithModel([](CanEntryHandler::Model& model)
+            { return model.log_entries.size() >= 2; });
+    })) << "the recording did not capture both directions";
+
+    const e2e::ScopedTempDirectory temp("windowshelper-can-e2e-");
+    std::filesystem::path path = temp.File("recording.csv");
+    ASSERT_TRUE(fixture.handler->SaveRecordingToFile(path));
+
+    std::ifstream file(path);
+    ASSERT_TRUE(file.is_open());
+    std::vector<std::string> lines;
+    for(std::string line; std::getline(file, line); )
+    {
+        if(!line.empty() && line.back() == '\r')
+            line.pop_back();
+        if(!line.empty())
+            lines.push_back(line);
+    }
+
+    ASSERT_GE(lines.size(), 3u) << "a header and a row per captured frame";
+    EXPECT_EQ(lines.front(), "Time,Direction,FrameID,DataSize,Data,Comment");
+
+    const bool tx_row = std::ranges::any_of(lines, [](const std::string& line)
+        { return line.contains(",TX,111,1,AB"); });
+    /* The payload column is space-separated inside its comma-separated
+       field - which only a multi-byte frame shows. */
+    const bool rx_row = std::ranges::any_of(lines, [](const std::string& line)
+        { return line.contains(",RX,222,2,CD EF"); });
+    std::string written;
+    for(const std::string& line : lines)
+        written += "\n  " + line;
+
+    EXPECT_TRUE(tx_row) << "no transmitted frame in:" << written;
+    EXPECT_TRUE(rx_row) << "no received frame in:" << written;
+}
+
+TEST(CanEntryHandlerE2ETest, SavingAnEmptyRecordingWritesNothingAndSaysSo)
+{
+    CanEntryHandlerFixture fixture;
+    ASSERT_TRUE(fixture.WaitForLink());
+    fixture.StartHandler();
+
+    const e2e::ScopedTempDirectory temp("windowshelper-can-e2e-");
+    std::filesystem::path path = temp.File("empty.csv");
+    EXPECT_FALSE(fixture.handler->SaveRecordingToFile(path));
+    EXPECT_FALSE(std::filesystem::exists(path)) << "an empty recording must not leave a file behind";
 }

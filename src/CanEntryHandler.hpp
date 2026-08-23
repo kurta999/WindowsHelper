@@ -123,6 +123,20 @@ private:
     std::unordered_map<uint32_t, uint8_t>             m_RxLogLevels;
     std::vector<std::unique_ptr<CanLogEntry>>         m_LogEntries;
 
+    /* !\brief How a recorded frame is written out.
+       The CSV export and the per-frame log view rendered the same five fields
+       from the same entry - elapsed seconds, direction, frame id, length,
+       payload - one with commas and one with column padding, and each looked
+       the comment up for itself. */
+    enum class LogLineStyle : std::uint8_t { Csv, Columns };
+
+    /* !\brief The comment a frame carries, or empty. Caller holds `m`: this
+       reads the entry list and the receive-side comment map. */
+    [[nodiscard]] std::string CommentForFrame(const CanLogEntry& entry);
+
+    /* !\brief One recorded frame as a line. Caller holds `m`. */
+    [[nodiscard]] std::string FormatLogLine(const CanLogEntry& entry, LogLineStyle style);
+
     std::mutex m;
 
     static int IsoTpSendCan(void* context, uint32_t arbitration_id, const uint8_t* data, uint8_t size);

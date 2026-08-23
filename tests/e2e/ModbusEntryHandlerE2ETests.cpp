@@ -110,29 +110,6 @@ struct DecodedRequest
     return seed;
 }
 
-class ScopedTempDirectory
-{
-public:
-    ScopedTempDirectory() :
-        m_path(std::filesystem::temp_directory_path() /
-            ("windowshelper-modbus-e2e-" +
-                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())))
-    {
-        std::filesystem::create_directories(m_path);
-    }
-
-    ~ScopedTempDirectory()
-    {
-        std::error_code ec;
-        std::filesystem::remove_all(m_path, ec);
-    }
-
-    [[nodiscard]] std::filesystem::path File(const std::string& name) const { return m_path / name; }
-
-private:
-    std::filesystem::path m_path;
-};
-
 // !\brief Owns a live ModbusEntryHandler talking to a simulated slave over loopback.
 class ModbusEntryHandlerTest : public ::testing::Test
 {
@@ -650,7 +627,7 @@ TEST_F(ModbusEntryHandlerTest, DisablingTheHandlerStopsTheTrafficAndEnablingResu
 
 TEST_F(ModbusEntryHandlerTest, RecordingCapturesBothDirectionsAndWritesThemToACsv)
 {
-    ScopedTempDirectory temp;
+    e2e::ScopedTempDirectory temp;
     Device().holding = { Reg("value", 0) };
     slave->SetHoldingRegister(0, 0x00AA);
 
@@ -700,7 +677,7 @@ TEST_F(ModbusEntryHandlerTest, RecordingCapturesBothDirectionsAndWritesThemToACs
 
 TEST_F(ModbusEntryHandlerTest, SavingAnEmptyRecordingFailsAndRaisesNoEvent)
 {
-    ScopedTempDirectory temp;
+    e2e::ScopedTempDirectory temp;
     Device().holding = { Reg("value", 0) };
 
     Start();
@@ -830,7 +807,7 @@ TEST_F(ModbusEntryHandlerTest, AFailedLoadDuringADeviceChangeKeepsTheOldModel)
 
 TEST_F(ModbusEntryHandlerTest, ExportedValuesCanBeImportedBackAndAreWrittenToTheDevice)
 {
-    ScopedTempDirectory temp;
+    e2e::ScopedTempDirectory temp;
     Device().coils = { Reg("relay", 0, MBT_BOOL) };
     Device().holding = { Reg("setpoint", 0) };
 

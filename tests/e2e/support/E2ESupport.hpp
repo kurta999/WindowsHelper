@@ -12,10 +12,12 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -26,6 +28,36 @@ using namespace std::chrono_literals;
 // !\brief Polls a predicate until it holds or the deadline passes.
 // !\return The final value of the predicate
 bool WaitUntil(const std::function<bool()>& predicate, std::chrono::milliseconds timeout = 5s);
+
+// !\brief A directory that removes itself, for the cases that write files.
+//
+// The Modbus suite kept its own copy of this; anything that saves a recording
+// needs one, so it lives here.
+class ScopedTempDirectory
+{
+public:
+    explicit ScopedTempDirectory(std::string_view prefix = "windowshelper-e2e-") :
+        m_path(std::filesystem::temp_directory_path() /
+            (std::string(prefix) +
+                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())))
+    {
+        std::filesystem::create_directories(m_path);
+    }
+
+    ~ScopedTempDirectory()
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(m_path, ec);
+    }
+
+    ScopedTempDirectory(const ScopedTempDirectory&) = delete;
+    ScopedTempDirectory& operator=(const ScopedTempDirectory&) = delete;
+
+    [[nodiscard]] std::filesystem::path File(const std::string& name) const { return m_path / name; }
+
+private:
+    std::filesystem::path m_path;
+};
 
 // !\brief A simulated device sitting at the far end of the wire.
 class IWireDevice
