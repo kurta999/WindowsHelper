@@ -1,5 +1,7 @@
 #pragma once
 
+#include "utils/ScalarTypeDispatch.hpp"
+
 #include <vector>
 #include <chrono>
 #include <string>
@@ -17,26 +19,34 @@ enum CanBitfieldType : uint8_t
     CBT_BOOL, CBT_UI8, CBT_I8, CBT_UI16, CBT_I16, CBT_UI32, CBT_I32, CBT_UI64, CBT_I64, CBT_FLOAT, CBT_DOUBLE, CBT_INVALID
 };
 
-/* Type-dispatch helper — replaces duplicated switch blocks across the codebase.
-   Caller passes a generic lambda: [&]<typename T>() { ... } */
-template <typename F>
-void DispatchBitfieldType(CanBitfieldType type, F&& fn)
+// !\brief The scalar a CAN field is decoded as. A bool travels as one byte.
+[[nodiscard]] constexpr utils::ScalarType ScalarTypeOf(CanBitfieldType type)
 {
     switch(type)
     {
         case CBT_BOOL:
-        case CBT_UI8:    std::forward<F>(fn).template operator()<uint8_t>();  break;
-        case CBT_I8:     std::forward<F>(fn).template operator()<int8_t>();   break;
-        case CBT_UI16:   std::forward<F>(fn).template operator()<uint16_t>(); break;
-        case CBT_I16:    std::forward<F>(fn).template operator()<int16_t>();  break;
-        case CBT_UI32:   std::forward<F>(fn).template operator()<uint32_t>(); break;
-        case CBT_I32:    std::forward<F>(fn).template operator()<int32_t>();  break;
-        case CBT_UI64:   std::forward<F>(fn).template operator()<uint64_t>(); break;
-        case CBT_I64:    std::forward<F>(fn).template operator()<int64_t>();  break;
-        case CBT_FLOAT:  std::forward<F>(fn).template operator()<float>();    break;
-        case CBT_DOUBLE: std::forward<F>(fn).template operator()<double>();   break;
-        default: break;
+        case CBT_UI8:    return utils::ScalarType::U8;
+        case CBT_I8:     return utils::ScalarType::I8;
+        case CBT_UI16:   return utils::ScalarType::U16;
+        case CBT_I16:    return utils::ScalarType::I16;
+        case CBT_UI32:   return utils::ScalarType::U32;
+        case CBT_I32:    return utils::ScalarType::I32;
+        case CBT_UI64:   return utils::ScalarType::U64;
+        case CBT_I64:    return utils::ScalarType::I64;
+        case CBT_FLOAT:  return utils::ScalarType::Float;
+        case CBT_DOUBLE: return utils::ScalarType::Double;
+        case CBT_INVALID: break;
     }
+    return utils::ScalarType::None;
+}
+
+/* Type dispatch. Caller passes a generic lambda: [&]<typename T>() { ... }
+   The switch itself lives in utils/ScalarTypeDispatch.hpp - Modbus had a
+   character-for-character copy of it. */
+template <typename F>
+void DispatchBitfieldType(CanBitfieldType type, F&& fn)
+{
+    utils::DispatchScalarType(ScalarTypeOf(type), std::forward<F>(fn));
 }
 
 class CanEntryBase

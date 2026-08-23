@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../utils/ScalarTypeDispatch.hpp"
+
 #include <filesystem>
 #include <bitset>
 #include <array>
@@ -407,26 +409,35 @@ public:
     }
 };
 
-/* Single-switch type-dispatch for Modbus bitfield types, mirrors DispatchBitfieldType in CanModels.hpp.
-   Caller passes a generic lambda: [&]<typename T>() { ... } */
+// !\brief The scalar a register value is decoded as. A bool travels as one
+// byte; a string is not a scalar at all.
+[[nodiscard]] constexpr utils::ScalarType ScalarTypeOf(ModbusBitfieldType type)
+{
+    switch(type)
+    {
+        case MBT_BOOL:
+        case MBT_UI8:    return utils::ScalarType::U8;
+        case MBT_I8:     return utils::ScalarType::I8;
+        case MBT_UI16:   return utils::ScalarType::U16;
+        case MBT_I16:    return utils::ScalarType::I16;
+        case MBT_UI32:   return utils::ScalarType::U32;
+        case MBT_I32:    return utils::ScalarType::I32;
+        case MBT_UI64:   return utils::ScalarType::U64;
+        case MBT_I64:    return utils::ScalarType::I64;
+        case MBT_FLOAT:  return utils::ScalarType::Float;
+        case MBT_DOUBLE: return utils::ScalarType::Double;
+        case MBT_STRING:
+        case MBT_INVALID: break;
+    }
+    return utils::ScalarType::None;
+}
+
+/* Type dispatch, over the same switch CAN uses - the two used to be separate
+   copies of it, differing only in the enumerator prefix. */
 template <typename F>
 void DispatchModbusBitfieldType(ModbusBitfieldType type, F&& fn)
 {
-    switch (type)
-    {
-        case MBT_BOOL:
-        case MBT_UI8:    std::forward<F>(fn).template operator()<uint8_t>();  break;
-        case MBT_I8:     std::forward<F>(fn).template operator()<int8_t>();   break;
-        case MBT_UI16:   std::forward<F>(fn).template operator()<uint16_t>(); break;
-        case MBT_I16:    std::forward<F>(fn).template operator()<int16_t>();  break;
-        case MBT_UI32:   std::forward<F>(fn).template operator()<uint32_t>(); break;
-        case MBT_I32:    std::forward<F>(fn).template operator()<int32_t>();  break;
-        case MBT_UI64:   std::forward<F>(fn).template operator()<uint64_t>(); break;
-        case MBT_I64:    std::forward<F>(fn).template operator()<int64_t>();  break;
-        case MBT_FLOAT:  std::forward<F>(fn).template operator()<float>();    break;
-        case MBT_DOUBLE: std::forward<F>(fn).template operator()<double>();   break;
-        default: break;
-    }
+    utils::DispatchScalarType(ScalarTypeOf(type), std::forward<F>(fn));
 }
 
 // !\brief Told when displayed register values have changed.

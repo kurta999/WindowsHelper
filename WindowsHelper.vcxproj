@@ -569,6 +569,7 @@
     <ClInclude Include="src\utils\InterruptibleSleep.hpp" />
     <ClInclude Include="src\utils\HexBytes.hpp" />
     <ClInclude Include="src\utils\EnumNameTable.hpp" />
+    <ClInclude Include="src\utils\ScalarTypeDispatch.hpp" />
     <ClInclude Include="src\WorkingDays.hpp" />
     <ClInclude Include="src\WorkingDaysCalendar.hpp" />
     <ClInclude Include="src\ModbusItemRender.hpp" />
