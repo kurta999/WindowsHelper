@@ -195,8 +195,13 @@ public:
     // !\brief log_level Log level name in string format
     bool SearchInLogFile(std::string_view filter, std::string_view log_level);
 
+    // !\brief Write one line, to the log file and to the pending queue.
+    //
+    // Was called LogInternal, which said where it sat rather than what it
+    // does; LogM and LogW both forward here and there is nothing else it
+    // could have meant.
     template<class T, typename... Args>
-    void LogInternal(LogLevel lvl, const std::source_location& location, std::basic_string_view<T> msg, Args &&...args)
+    void Emit(LogLevel lvl, const std::source_location& location, std::basic_string_view<T> msg, Args &&...args)
     {
         using string_type = get_fmt_ret_string_type<T>::type;
 
@@ -257,13 +262,13 @@ public:
     template<typename... Args>
     void LogM(LogLevel lvl, const std::source_location& location, std::string_view msg, Args &&...args)
     {
-        LogInternal(lvl, location, msg, std::forward<Args>(args)...);
+        Emit(lvl, location, msg, std::forward<Args>(args)...);
     }
 
     template<typename... Args>
     void LogW(LogLevel lvl, const std::source_location& location, std::wstring_view msg, Args &&...args)
     {
-        LogInternal(lvl, location, msg, std::forward<Args>(args)...);
+        Emit(lvl, location, msg, std::forward<Args>(args)...);
     }
 
     // !\brief Write given log message to logfile.txt & LogPanel
@@ -307,7 +312,7 @@ private:
     // !\brief File handle for log 
     std::ofstream fLog;
 
-    // !\brief Upper bound on undrained entries, see LogInternal.
+    // !\brief Upper bound on undrained entries, see Emit.
     static constexpr std::size_t kMaxPendingEntries = 1000;
 
     // !\brief Log messages waiting to be published to the log view

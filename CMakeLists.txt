@@ -316,6 +316,7 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
     add_library(windowshelper_modbus STATIC
         src/ModbusFrameLog.cpp
         src/ModbusHandler.cpp
+        src/ModbusJsonPersistence.cpp
         src/ModbusXmlLoaders.cpp
         src/ModbusValueIo.cpp
         src/ModbusMasterSerialPort.cpp
@@ -441,6 +442,7 @@ if(BUILD_TESTING)
 
         add_executable(WindowsHelperExternalTests
             src/WorkingDaysCalendar.cpp
+            src/ModbusJsonPersistence.cpp
             tests/ModbusJsonPersistenceTests.cpp
             tests/WorkingDaysCalendarTests.cpp
             tests/TimeTrackerTests.cpp
@@ -461,6 +463,7 @@ if(BUILD_TESTING)
 
         add_executable(WindowsHelperModbusTests
             src/utils/AsyncSerial.cpp
+            src/ModbusJsonPersistence.cpp
             tests/AsyncSerialTcpTests.cpp
             tests/GTestMain.cpp
             tests/ModbusConditionalColorsTests.cpp
@@ -836,6 +839,7 @@ if(BUILD_TESTING)
         src/DidHandler.cpp
         src/ModbusFrameLog.cpp
         src/ModbusHandler.cpp
+        src/ModbusJsonPersistence.cpp
         src/ModbusValueIo.cpp
         src/ModbusMasterSerialPort.cpp
         src/SerialPortBase.cpp

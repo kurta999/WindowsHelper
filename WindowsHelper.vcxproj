@@ -826,6 +826,9 @@
     <ClCompile Include="src\ModbusHandler.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\ModbusJsonPersistence.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\ModbusXmlLoaders.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>

@@ -608,6 +608,9 @@
     <ClCompile Include="src\ModbusHandler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\ModbusJsonPersistence.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\ModbusXmlLoaders.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
