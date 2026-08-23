@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "MenuCommand.hpp"
 #include "MainFrameAccess.hpp"
 
 wxBEGIN_EVENT_TABLE(AlarmPanel, wxPanel)
@@ -95,23 +96,11 @@ void AlarmPanel::OnRightClick(wxMouseEvent& event)
     }
 
     AlarmEntry* e = reinterpret_cast<AlarmEntry*>(clientdata);
-    wxMenu menu;
-    menu.Append(ID_AlarmTrigger, "&Trigger")->SetBitmap(wxArtProvider::GetBitmap(wxART_EDIT, wxART_OTHER, FromDIP(wxSize(14, 14))));
-    menu.Append(ID_AlarmCancel, "&Cancel")->SetBitmap(wxArtProvider::GetBitmap(wxART_DELETE, wxART_OTHER, FromDIP(wxSize(14, 14))));
-    int ret = GetPopupMenuSelectionFromUser(menu);
 
-    switch (ret)
-    {
-        case ID_AlarmTrigger:
-        {
-            m_handler.SetupAlarm(e);
-            break;
-        }
-        case ID_AlarmCancel:
-        {
-            m_handler.CancelAlarm(e);
-            break;
-        }
-    }
+    const gui::MenuEntry entries[]{
+        gui::MenuCommand{ "&Trigger", [this, e] { m_handler.SetupAlarm(e); }, wxART_EDIT },
+        gui::MenuCommand{ "&Cancel", [this, e] { m_handler.CancelAlarm(e); }, wxART_DELETE },
+    };
+    gui::RunContextMenu(this, entries);
     event.Skip();
 }

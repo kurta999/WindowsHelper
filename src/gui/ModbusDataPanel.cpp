@@ -998,22 +998,18 @@ void ModbusDataPanel::OnGridLabelRightClick(wxGridEvent& ev)
 {
     if (ev.GetEventObject() == static_cast<wxObject*>(m_holding->m_grid))
     {
-        wxMenu menu;
-        menu.Append(ID_ModbusEditFavourites, "&Edit favourites")->SetBitmap(wxArtProvider::GetBitmap(wxART_FOLDER, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        int ret = GetPopupMenuSelectionFromUser(menu);
-        switch (ret)
-        {
-            case ID_ModbusEditFavourites:
-            {
-                if(const auto favourite_level = gui::PromptForByte(this, "Enter default favourite level for modbus list",
-                       "Default favourite level", m_handler.GetFavouriteLevel(), "favourite level"))
+        const gui::MenuEntry entries[]{
+            gui::MenuCommand{ "&Edit favourites", [this]
                 {
-                    m_handler.SetFavouriteLevel(*favourite_level);
-                    m_holding->UpdatePanel();
-                }
-                break;
-            }
-        }
+                    if(const auto favourite_level = gui::PromptForByte(this, "Enter default favourite level for modbus list",
+                           "Default favourite level", m_handler.GetFavouriteLevel(), "favourite level"))
+                    {
+                        m_handler.SetFavouriteLevel(*favourite_level);
+                        m_holding->UpdatePanel();
+                    }
+                }, wxART_FOLDER },
+        };
+        gui::RunContextMenu(this, entries);
     }
     ev.Skip();
 }

@@ -37,6 +37,9 @@ void RunContextMenu(wxWindow* parent, std::span<const MenuEntry> entries)
                 item->SetBitmap(wxArtProvider::GetBitmap(command->icon, wxART_OTHER,
                     parent->FromDIP(wxSize(14, 14))));
             }
+            if(command->is_enabled && !command->is_enabled())
+                item->Enable(false);
+
             actions.emplace_back(id, command->action);
             continue;
         }

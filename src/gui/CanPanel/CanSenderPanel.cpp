@@ -915,33 +915,24 @@ void CanSenderPanel::OnGridLabelRightClick(wxGridEvent& ev)
 {
     if(ev.GetEventObject() == static_cast<wxObject*>(can_grid_rx->m_grid) || ev.GetEventObject() == static_cast<wxObject*>(can_grid_tx->m_grid))
     {
-        wxMenu menu;
-        menu.Append(ID_CanSenderEditLogLevel, "&Edit log level")->SetBitmap(wxArtProvider::GetBitmap(wxART_CDROM, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        menu.Append(ID_CanSenderEditFavourites, "&Edit favourites")->SetBitmap(wxArtProvider::GetBitmap(wxART_FOLDER, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        int ret = GetPopupMenuSelectionFromUser(menu);
-        switch(ret)
-        {
-            case ID_CanSenderEditLogLevel:
-            {
-                if(const auto loglevel = gui::PromptForByte(this, "Enter default log level for TX & RX list",
-                       "Default log level", m_handler.GetRecordingLogLevel(), "log level"))
+        const gui::MenuEntry entries[]{
+            gui::MenuCommand{ "&Edit log level", [this]
                 {
-                    m_handler.SetRecordingLogLevel(*loglevel);
-                }
-                break;
-            }
-            case ID_CanSenderEditFavourites:
-            {
-                if(const auto favourite_level = gui::PromptForByte(this, "Enter default favourite level for TX & RX list",
-                       "Default favourite level", m_handler.GetFavouriteLevel(), "favourite level"))
+                    if(const auto loglevel = gui::PromptForByte(this, "Enter default log level for TX & RX list",
+                           "Default log level", m_handler.GetRecordingLogLevel(), "log level"))
+                        m_handler.SetRecordingLogLevel(*loglevel);
+                }, wxART_CDROM },
+            gui::MenuCommand{ "&Edit favourites", [this]
                 {
-                    m_handler.SetFavouriteLevel(*favourite_level);
-                    RefreshTx();
-                }
-
-                break;
-            }
-        }
+                    if(const auto favourite_level = gui::PromptForByte(this, "Enter default favourite level for TX & RX list",
+                           "Default favourite level", m_handler.GetFavouriteLevel(), "favourite level"))
+                    {
+                        m_handler.SetFavouriteLevel(*favourite_level);
+                        RefreshTx();
+                    }
+                }, wxART_FOLDER },
+        };
+        gui::RunContextMenu(this, entries);
     }
 }
 

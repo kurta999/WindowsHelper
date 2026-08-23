@@ -36,6 +36,13 @@ struct MenuCommand
 
     // !\brief Whether the item is offered at all. Empty means always.
     std::function<bool()> is_available;
+
+    // !\brief Whether the item can be chosen. Empty means always.
+    //
+    // The difference from `is_available`: an item that says no here is still
+    // in the menu, greyed out. The backup tree offers "Delete" that way, so
+    // the menu keeps its shape whichever item is right-clicked.
+    std::function<bool()> is_enabled;
 };
 
 // !\brief A group of mutually exclusive items in a submenu.

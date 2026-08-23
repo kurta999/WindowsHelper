@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "MenuCommand.hpp"
 #include "GridBuilder.hpp"
 #include "MainFrameAccess.hpp"
 
@@ -555,45 +556,38 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
     if (ev.GetEventObject() == static_cast<wxObject*>(tracker_grid->m_grid))
     {
         FinishActiveEdit();
-        wxMenu menu;
-        menu.Append(ID_TimesheetAdd, "&Add")->SetBitmap(wxArtProvider::GetBitmap(wxART_ADD_BOOKMARK, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        menu.Append(ID_TimesheetDelete, "&Delete")->SetBitmap(wxArtProvider::GetBitmap(wxART_DELETE, wxART_OTHER, FromDIP(wxSize(14, 14))));
-        int ret = GetPopupMenuSelectionFromUser(menu);
-        switch (ret)
-        {
-            case ID_TimesheetAdd:
-            {
-
-                const auto now = boost::posix_time::second_clock::local_time();
-				if(!m_tracker.AddEntry(now, now, ""))
+        const gui::MenuEntry entries[]{
+            gui::MenuCommand{ "&Add", [this]
                 {
-                    wxMessageBox(m_tracker.LastError(), "Unable to add time entry", wxOK | wxICON_ERROR, this);
-                    break;
-                }
-                m_tracker.UpdateEntries();
-                RefreshPanel();
-                break;
-            }
-            case ID_TimesheetDelete:
-            {
-                const auto row = tracker_grid->grid_to_entry_id.find(ev.GetRow());
-                if(row == tracker_grid->grid_to_entry_id.end())
-                    break;
-
-                if(lastTimeEntryId == row->second)
-                {
-                    wxMessageDialog(this, "Given entry can't be removed\nStop the worktime counter, then try again!", "Error", wxOK).ShowModal();
-                    return;
-                }
-
-				if(m_tracker.RemoveEntry(row->second))
+                    const auto now = boost::posix_time::second_clock::local_time();
+                    if(!m_tracker.AddEntry(now, now, ""))
+                    {
+                        wxMessageBox(m_tracker.LastError(), "Unable to add time entry", wxOK | wxICON_ERROR, this);
+                        return;
+                    }
                     m_tracker.UpdateEntries();
-                else
-                    wxMessageBox(m_tracker.LastError(), "Unable to delete time entry", wxOK | wxICON_ERROR, this);
-				RefreshPanel();
-                break;
-            }
-        }
+                    RefreshPanel();
+                }, wxART_ADD_BOOKMARK },
+            gui::MenuCommand{ "&Delete", [this, row = ev.GetRow()]
+                {
+                    const auto entry = tracker_grid->grid_to_entry_id.find(row);
+                    if(entry == tracker_grid->grid_to_entry_id.end())
+                        return;
+
+                    if(lastTimeEntryId == entry->second)
+                    {
+                        wxMessageDialog(this, "Given entry can\'t be removed\nStop the worktime counter, then try again!", "Error", wxOK).ShowModal();
+                        return;
+                    }
+
+                    if(m_tracker.RemoveEntry(entry->second))
+                        m_tracker.UpdateEntries();
+                    else
+                        wxMessageBox(m_tracker.LastError(), "Unable to delete time entry", wxOK | wxICON_ERROR, this);
+                    RefreshPanel();
+                }, wxART_DELETE },
+        };
+        gui::RunContextMenu(this, entries);
     }
 }
 

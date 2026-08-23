@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "MenuCommand.hpp"
 
 wxBEGIN_EVENT_TABLE(BackupPanel, wxPanel)
 EVT_TREELIST_ITEM_CONTEXT_MENU(ID_BackupPanel, BackupPanel::OnItemContextMenu)
@@ -7,45 +8,37 @@ wxEND_EVENT_TABLE()
 
 void BackupPanel::OnItemContextMenu(wxTreeListEvent& evt)
 {
-	wxMenu menu;
-	menu.Append(Id_Backup_AddNew, "&Add new backup")->SetBitmap(wxArtProvider::GetBitmap(wxART_NEW_DIR, wxART_OTHER, FromDIP(wxSize(14, 14))));
-	menu.Append(Id_Backup_Delete, "&Delete")->SetBitmap(wxArtProvider::GetBitmap(wxART_DELETE, wxART_OTHER, FromDIP(wxSize(14, 14))));
-
 	const wxTreeListItem item = evt.GetItem();
-	wxTreeListItem root = tree->GetItemParent(item);
+	const wxTreeListItem root = tree->GetItemParent(item);
 	if(root == NULL) return;
-	wxTreeListItem root2 = tree->GetItemParent(root);
 
-	wxTreeListItem child = tree->GetFirstChild(item);
-	menu.Enable(Id_Backup_Delete, !(child == 0));
+	const gui::MenuEntry entries[]{
+		gui::MenuCommand{ "&Add new backup", [this, item]
+			{
+				DirectoryBackup::Get()->AddEntry(BackupEntry(L"C:\\folder_non_exists",
+					std::vector<std::filesystem::path>{L"C:\\backup"},
+					std::vector<std::string>({ ".gitignore", ".txt" }), 2, false, 0, 1));
 
-	int ret = tree->GetPopupMenuSelectionFromUser(menu);
-	switch(ret)
-	{
-		case Id_Backup_AddNew:
-		{
-			const wxString& root_str = tree->GetItemText(item, 0);
-			const wxString& item_str = tree->GetItemText(item, 1);
+				UpdateMainTree();
+			}, wxART_NEW_DIR },
+		gui::MenuCommand{ "&Delete", [this, item, root]
+			{
+				wxClientData* itemdata = tree->GetItemData(root);
+				if(!itemdata)
+					itemdata = tree->GetItemData(item);
 
-			DirectoryBackup::Get()->AddEntry(BackupEntry(L"C:\\folder_non_exists",
-				std::vector<std::filesystem::path>{L"C:\\backup"},
-				std::vector<std::string>({ ".gitignore", ".txt" }), 2, false, 0, 1));
+				wxIntClientData<uint16_t>* dret = dynamic_cast<wxIntClientData<uint16_t>*>(itemdata);
+				if(!dret)
+					return;
 
-			UpdateMainTree();
-			break;
-		}
-		case Id_Backup_Delete:
-		{
-			wxClientData* itemdata = tree->GetItemData(root);
-			if(!itemdata)
-				itemdata = tree->GetItemData(item);
-			wxIntClientData<uint16_t>* dret = dynamic_cast<wxIntClientData<uint16_t>*>(itemdata);
-			uint16_t id = dret->GetValue();
-			DirectoryBackup::Get()->RemoveEntry(id);
-			UpdateMainTree();
-			break;
-		}
-	}
+				DirectoryBackup::Get()->RemoveEntry(dret->GetValue());
+				UpdateMainTree();
+			}, wxART_DELETE,
+			/* Offered always, but only choosable on an item that has children -
+			   the menu keeps its shape whichever row is right-clicked. */
+			{}, [this, item] { return tree->GetFirstChild(item).IsOk(); } },
+	};
+	gui::RunContextMenu(tree, entries);
 }
 
 void BackupPanel::OnItemActivated(wxTreeListEvent& evt)
