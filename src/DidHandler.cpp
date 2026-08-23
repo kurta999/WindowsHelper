@@ -4,6 +4,7 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "utils/InterruptibleSleep.hpp"
+#include "UdsCodes.hpp"
 
 using namespace std::chrono_literals;
 
@@ -335,7 +336,8 @@ void DidHandler::ProcessReadDidResponse(std::unique_ptr<DidEntry>& entry)
     entry->nrc = 0x0;
     entry->last_update = boost::posix_time::second_clock::local_time();
 
-    /* Response layout for a positive read: 0x62, DID high, DID low, payload... */
+    /* Response layout for a positive read: kReadPositiveResponse, DID high,
+   DID low, payload... */
     constexpr std::size_t UDS_READ_HEADER_SIZE = 3;
 
     switch(entry->type)
@@ -430,7 +432,7 @@ void DidHandler::ProcessRejectedNrc(std::unique_ptr<DidEntry>& entry)
 {
     LOG(LogLevel::Warning, "Rejected");
     std::unique_lock lock(m);
-    entry->nrc = 0x10;
+    entry->nrc = uds::kRequestOutOfRange;
     entry->last_update = boost::posix_time::second_clock::local_time();
     if(!m_PendingDidReads.empty())
         m_PendingDidReads.pop_front();
@@ -457,12 +459,12 @@ void DidHandler::HandleDidReading(std::stop_token& token)
 
             //m_PendingDids.pop_front();
 
-            bool is_ok = SendUdsFrameAndWaitForResponse({ 0x10, 0x03 });
+            bool is_ok = SendUdsFrameAndWaitForResponse({ uds::kDiagnosticSessionControl, uds::kExtendedDiagnosticSession });
             if(is_ok)
             {
                 extended_session_retry_count = 0;
                 m_IsoTpBufLen = 0;
-                uint8_t data[3] = { 0x22 };
+                uint8_t data[3] = { uds::kReadDataByIdentifier };
                 data[1] = did_it->id >> 8 & 0xFF;
                 data[2] = did_it->id & 0xFF;
                 is_ok = SendUdsFrameAndWaitForResponse(std::vector<uint8_t>(data, data + 3));
@@ -472,14 +474,14 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                         utils::InterruptibleSleep(m_CanMessageCv, m, token, 50ms);
                     }
 
-                    if(ResponseByte(0) == 0x62)
+                    if(ResponseByte(0) == uds::kReadPositiveResponse)
                     {
                         ProcessReadDidResponse(did_it);
                     }
-                    else if(ResponseByte(0) == 0x7F)
+                    else if(ResponseByte(0) == uds::kNegativeResponse)
                     {
                         LOG(LogLevel::Warning, "7F received for DID ({:X} {:X}): {:X}", ResponseByte(1), ResponseByte(2), did_it->id);
-                        if(ResponseByte(1) == 0x22 && ResponseByte(2) == 0x78)  /* Response pending */
+                        if(ResponseByte(1) == uds::kReadDataByIdentifier && ResponseByte(2) == uds::kResponsePending)
                         {
                             while(!token.stop_requested() && !m_IsAborted)
                             {
@@ -492,22 +494,22 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                                     break;
                                 }
 
-                                if(ResponseByte(0) == 0x62)
+                                if(ResponseByte(0) == uds::kReadPositiveResponse)
                                 {
                                     ProcessReadDidResponse(did_it);
                                     break;
                                 }
-                                else if(ResponseByte(1) == 0x22 && ResponseByte(2) == 0x78)
+                                else if(ResponseByte(1) == uds::kReadDataByIdentifier && ResponseByte(2) == uds::kResponsePending)
                                 {
                                     LOG(LogLevel::Warning, "Pending response NRC 78");
-                                    SetDidNrc(did_it, 0x78);
+                                    SetDidNrc(did_it, uds::kResponsePending);
                                 }
-                                else if(ResponseByte(2) == 0x10)
+                                else if(ResponseByte(2) == uds::kRequestOutOfRange)
                                 {
                                     ProcessRejectedNrc(did_it);
                                     break;
                                 }
-                                else if(ResponseByte(1) == 0x22 && (ResponseByte(2) >= 0x11 && ResponseByte(2) <= 0x93))  /* byte 1 echoes the request SID, byte 2 is the NRC */
+                                else if(ResponseByte(1) == uds::kReadDataByIdentifier && uds::IsNrc(ResponseByte(2)))
                                 {
                                     LOG(LogLevel::Warning, "Pending response general NRC: {}", ResponseByte(2));
                                     SetDidNrcAndTimestamp(did_it, ResponseByte(2));
@@ -524,11 +526,11 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                         }
                         else
                         {
-                            if(ResponseByte(2) == 0x10)  /* Rejected */
+                            if(ResponseByte(2) == uds::kRequestOutOfRange)
                             {
                                 ProcessRejectedNrc(did_it);
                             }
-                            else if(ResponseByte(1) == 0x22 && (ResponseByte(2) >= 0x11 && ResponseByte(2) <= 0x93))  /* byte 1 echoes the request SID, byte 2 is the NRC */
+                            else if(ResponseByte(1) == uds::kReadDataByIdentifier && uds::IsNrc(ResponseByte(2)))
                             {
                                 LOG(LogLevel::Warning, "Pending response general NRC: {}", ResponseByte(2));
                                 SetDidNrcAndTimestamp(did_it, ResponseByte(2));
@@ -584,11 +586,11 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
     {
         for(auto& [did, raw_value] : pending_writes)
         {
-            bool is_ok = SendUdsFrameAndWaitForResponse({ 0x10, 0x03 });
+            bool is_ok = SendUdsFrameAndWaitForResponse({ uds::kDiagnosticSessionControl, uds::kExtendedDiagnosticSession });
             if(is_ok)
             {
                 m_IsoTpBufLen = 0;
-                std::vector<uint8_t> data_to_write = {0x2E};
+                std::vector<uint8_t> data_to_write = {uds::kWriteDataByIdentifier};
                 data_to_write.push_back(did >> 8 & 0xFF);
                 data_to_write.push_back(did & 0xFF);
                 std::copy(raw_value.begin(), raw_value.end(), std::back_inserter(data_to_write));
@@ -596,14 +598,14 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
                 is_ok = SendUdsFrameAndWaitForResponse(data_to_write);
                 if(is_ok)
                 {
-                    if(ResponseByte(0) == 0x6E)
+                    if(ResponseByte(0) == uds::kWritePositiveResponse)
                     {
                         LOG(LogLevel::Warning, "Did write OK");
                     }
-                    else if(ResponseByte(0) == 0x7F)
+                    else if(ResponseByte(0) == uds::kNegativeResponse)
                     {
                         LOG(LogLevel::Warning, "7F received for write DID ({:X} {:X}): {:X}", ResponseByte(1), ResponseByte(2), did);
-                        if(ResponseByte(1) == 0x2E && ResponseByte(2) == 0x78)  /* Response pending */
+                        if(ResponseByte(1) == uds::kWriteDataByIdentifier && ResponseByte(2) == uds::kResponsePending)
                         {
                             while(!token.stop_requested() && !m_IsAborted)
                             {
@@ -616,16 +618,16 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
                                     break;
                                 }
 
-                                if(ResponseByte(0) == 0x6E)
+                                if(ResponseByte(0) == uds::kWritePositiveResponse)
                                 {
                                     LOG(LogLevel::Warning, "Did write OK");
                                     break;
                                 }
-                                else if(ResponseByte(1) == 0x2E && ResponseByte(2) == 0x78)
+                                else if(ResponseByte(1) == uds::kWriteDataByIdentifier && ResponseByte(2) == uds::kResponsePending)
                                 {
                                     LOG(LogLevel::Warning, "Pending response NRC 78");
                                 }
-                                else if(ResponseByte(2) == 0x10)
+                                else if(ResponseByte(2) == uds::kRequestOutOfRange)
                                 {
                                     LOG(LogLevel::Warning, "Did write rejected");
                                     break;
@@ -640,7 +642,7 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
                         }
                         else
                         {
-                            if(ResponseByte(2) == 0x10)  /* Rejected */
+                            if(ResponseByte(2) == uds::kRequestOutOfRange)
                             {
                                 LOG(LogLevel::Warning, "Did write rejected");
                             }
