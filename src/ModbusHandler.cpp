@@ -747,65 +747,51 @@ void ModbusEntryHandler::HandleRegisterReadingByOffset(const std::map<size_t, ui
             if(!w0)
                 continue;
 
-            bool changed = false;
-            switch(item->m_Type)
+            /* How wide a value is and whether it is floating point are two
+               columns of modbus_types::kTraits. This was a switch that grouped
+               the types by width and then asked m_Type a second time inside
+               two of its arms to pick float from integer. */
+            if(item->m_Type == MBT_STRING || item->m_Type == MBT_INVALID)
+                continue;
+
+            const ModbusTypeTraits& traits = modbus_types::Of(item->m_Type);
+
+            std::array<uint16_t, 4> words{ *w0, 0, 0, 0 };
+            bool complete = true;
+            for(uint8_t offset = 1; offset < traits.register_count && complete; ++offset)
             {
-                case MBT_UI8:
-                case MBT_I8:
-                case MBT_UI16:
-                case MBT_I16:
-                case MBT_BOOL:
-                {
-                    const uint64_t value = DecodeModbusRegister16(*w0, item->m_NetworkByteOrder);
-                    changed = item->m_Value.SetInteger(value);
-                    break;
-                }
-                case MBT_UI32:
-                case MBT_I32:
-                case MBT_FLOAT:
-                {
-                    const auto w1 = word(item->m_Offset + 1);
-                    if(!w1)
-                        break;
-                    if(item->m_Type == MBT_FLOAT)
-                    {
-                        const float value = DecodeModbusRegisterFloat(*w0, *w1, item->m_NetworkByteOrder);
-                        changed = item->m_Value.SetFloat(value);
-                    }
-                    else
-                    {
-                        const uint64_t value = DecodeModbusRegister32(*w0, *w1, item->m_NetworkByteOrder);
-                        changed = item->m_Value.SetInteger(value);
-                    }
-                    break;
-                }
-                case MBT_UI64:
-                case MBT_I64:
-                case MBT_DOUBLE:
-                {
-                    const auto w1 = word(item->m_Offset + 1);
-                    const auto w2 = word(item->m_Offset + 2);
-                    const auto w3 = word(item->m_Offset + 3);
-                    if(!w1 || !w2 || !w3)
-                        break;
-                    if(item->m_Type == MBT_DOUBLE)
-                    {
-                        const double value = DecodeModbusRegisterDouble(*w0, *w1, *w2, *w3,
-                            item->m_NetworkByteOrder);
-                        changed = item->m_Value.SetDouble(value);
-                    }
-                    else
-                    {
-                        const uint64_t value = DecodeModbusRegister64(*w0, *w1, *w2, *w3,
-                            item->m_NetworkByteOrder);
-                        changed = item->m_Value.SetInteger(value);
-                    }
-                    break;
-                }
-                case MBT_STRING:
-                case MBT_INVALID:
-                    break;
+                if(const auto next = word(item->m_Offset + offset))
+                    words[offset] = *next;
+                else
+                    complete = false;
             }
+            if(!complete)
+                continue;
+
+            bool changed = false;
+            if(traits.is_floating)
+            {
+                changed = traits.register_count == 2
+                    ? item->m_Value.SetFloat(
+                        DecodeModbusRegisterFloat(words[0], words[1], item->m_NetworkByteOrder))
+                    : item->m_Value.SetDouble(
+                        DecodeModbusRegisterDouble(words[0], words[1], words[2], words[3],
+                            item->m_NetworkByteOrder));
+            }
+            else
+            {
+                uint64_t value = 0;
+                if(traits.register_count == 1)
+                    value = DecodeModbusRegister16(words[0], item->m_NetworkByteOrder);
+                else if(traits.register_count == 2)
+                    value = DecodeModbusRegister32(words[0], words[1], item->m_NetworkByteOrder);
+                else
+                    value = DecodeModbusRegister64(words[0], words[1], words[2], words[3],
+                        item->m_NetworkByteOrder);
+
+                changed = item->m_Value.SetInteger(value);
+            }
+
             if(changed && index <= std::numeric_limits<uint8_t>::max())
                 changed_rows.push_back(static_cast<uint8_t>(index));
         }
