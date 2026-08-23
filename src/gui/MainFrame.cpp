@@ -115,24 +115,6 @@ void MyFrame::OnHotkey(wxKeyEvent& evt)
 	{
 		TerminalHotkey::Get()->Process();
 	}
-	/*
-	else if(evt.GetId() == HOTKEY_ID_NUM_LOCK)
-	{
-		if(!wxGetKeyState(WXK_NUMLOCK))
-		{
-			int flags = evt.GetRawKeyFlags();
-#ifdef _WIN32
-			INPUT input = { 0 };
-			input.type = INPUT_KEYBOARD;
-			input.ki.wVk = VK_NUMLOCK;
-			input.ki.dwFlags = 0;
-			SendInput(1, &input, sizeof(input));
-			input.ki.dwFlags = KEYEVENTF_KEYUP;
-			SendInput(1, &input, sizeof(input));
-#endif
-		}
-	}
-	*/
 }
 
 void MyFrame::OnSize(wxSizeEvent& event)

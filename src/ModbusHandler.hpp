@@ -241,10 +241,8 @@ private:
     std::chrono::steady_clock::time_point start_time;
     mutable std::mutex m;
 
-    void HandleBoolReading(std::vector<uint8_t>& reg, ModbusItemType& items, size_t num_items);
     void HandleBoolReadingByOffset(const std::map<size_t, uint8_t>& reg, ModbusItemType& items,
         IModbusValueObserver::Table table);
-    void HandleRegisterReading(std::vector<uint16_t>& reg, ModbusItemType& items, size_t num_items);
     void HandleRegisterReadingByOffset(const std::map<size_t, uint16_t>& reg, ModbusItemType& items,
         IModbusValueObserver::Table table);
     std::optional<GroupedModbusRegisterReadResult> ReadRegisterGroups(const ModbusItemType& items,

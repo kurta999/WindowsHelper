@@ -2,7 +2,6 @@
 
 #include "utils/CSingleton.hpp"
 #include <string>
-#include <thread>
 #include <memory>
 #include <variant>
 

@@ -172,15 +172,6 @@ void ModbusMasterSerialPort::SetupHeader(std::vector<uint8_t>& vec, uint8_t slav
     }
 }
 
-void ModbusMasterSerialPort::DoCleanup(std::vector<uint8_t>& recv_data)
-{
-    if (IsTcp() && recv_data.size() > 3)
-    {
-        recv_data.erase(recv_data.begin(), recv_data.begin() + 3);
-        recv_data.erase(recv_data.begin() + 2, recv_data.begin() + 5);
-    }
-}
-
 std::expected<std::vector<uint8_t>, ModbusError> ModbusMasterSerialPort::ReadCoilStatus(uint8_t slave_id, uint16_t read_offset, uint16_t read_count)
 {
     const std::scoped_lock request_lock(m_RequestMutex);

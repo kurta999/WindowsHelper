@@ -89,7 +89,6 @@ private:
     void SetupHeader(std::vector<uint8_t>& vec, uint8_t slave_id, uint16_t fcode, uint16_t len);
     void AddCrcToFrame(std::vector<uint8_t>& vec);
     ResponseStatus NotifyAndWaitForResponse(const std::vector<uint8_t>& vec);
-    void DoCleanup(std::vector<uint8_t>& recv_data);
     bool WaitForResponse();
     uint8_t ExtractFunctionCode(const std::vector<uint8_t>& data) const;
     size_t TrimmedLen(size_t raw_len) const;

@@ -78,32 +78,11 @@ using namespace std::chrono_literals;
 		pthread_setname_np(thread.native_handle(), threadName);
 	}
 
-#else
-	void SetThreadName(std::thread* thread, const char* threadName)
-	{
-		auto handle = thread->native_handle();
-		pthread_setname_np(handle, threadName);
-	}
 #endif
-
-	bool is_number(const std::string& s)
-	{
-		return !s.empty() && std::find_if(s.begin(), s.end(), [](unsigned char c) { return !std::isdigit(c); }) == s.end();
-	}
-
-    void MadeTextFromKeys(std::string& chr)
-    {
-        if(chr == "SPACE")
-            chr = " ";
-        else if(chr == "z")
-            chr = "y";
-        else if(chr == "Z")
-            chr = "Y";
-        else if(chr == "y")
-            chr = "z";
-        else if(chr == "Y")
-            chr = "Z";
-    }
+/* No fallback arm: the one that used to sit here defined a single
+   SetThreadName(std::thread*) that nothing called, and did not define the
+   jthread overload every worker in the tree actually uses, so it could not
+   have built a target anyway. A new platform needs the full set. */
 
 	std::string GetDataUnit(size_t input)
 	{
@@ -148,35 +127,6 @@ using namespace std::chrono_literals;
 		int seconds = total_seconds % 60;
 
 		return std::format("{:02}:{:02}:{:02}", hours, minutes, seconds);
-	}
-
-	size_t MBStringToWString(const std::string& src, std::wstring& dest)
-	{
-		wchar_t* wstr = new wchar_t[src.length() + 1];
-		size_t ret = std::mbstowcs(wstr, src.c_str(), src.length());
-		wstr[src.length()] = 0;
-		dest = wstr;
-		delete[] wstr;
-		return ret;
-	}
-
-	size_t WStringToMBString(const std::wstring& src, std::string& dest)
-	{
-		char* str = new char[src.length() + 1];
-		size_t ret = std::wcstombs(str, src.c_str(), src.length());
-		str[src.length()] = 0;
-		dest = str;
-		delete[] str;
-		return ret;
-	}
-
-	uint16_t crc16_modbus(void* data, size_t len)
-	{
-		using crc16_modbus_t = boost::crc_optimal<16, 0x8005, 0xFFFF, 0, true, true>;
-		crc16_modbus_t calc_result;
-		calc_result.process_bytes(reinterpret_cast<void*>(data), len);
-		uint16_t crc = calc_result.checksum();
-		return crc;
 	}
 
 #ifdef _WIN32

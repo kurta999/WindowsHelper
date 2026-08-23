@@ -698,26 +698,6 @@ void ModbusEntryHandler::ApplyEditingOnHolding(size_t id, std::vector<std::strin
     EditHolding(id, value);
 }
 
-void ModbusEntryHandler::HandleBoolReading(std::vector<uint8_t>& reg, ModbusItemType& items, size_t num_items)
-{
-    std::scoped_lock state_lock(m);
-    bool done = false;
-    for(int cnt = 0; !done && cnt < (int)reg.size(); cnt++)
-    {
-        for(uint8_t x = 0; x != 8; x++)
-        {
-            size_t coil_pos = (cnt * 8) + x;
-            if(coil_pos >= num_items) { done = true; break; }
-            if(coil_pos < items.size())
-            {
-                bool bit_val = reg[cnt] & (1 << x);
-                items[coil_pos]->m_Value.SetInteger(static_cast<uint64_t>(bit_val));
-            }
-        }
-    }
-    rx_frame_cnt++;
-}
-
 void ModbusEntryHandler::HandleBoolReadingByOffset(const std::map<size_t, uint8_t>& reg,
     ModbusItemType& items, IModbusValueObserver::Table table)
 {
@@ -742,48 +722,6 @@ void ModbusEntryHandler::HandleBoolReadingByOffset(const std::map<size_t, uint8_
         if(m_helper)
             m_helper->QueueValueChanges(table, changed_rows);
     }
-}
-
-typedef union
-{
-    float asFloat;
-    uint16_t asShorts[2];
-} FloatUnion;
-
-void ModbusEntryHandler::HandleRegisterReading(std::vector<uint16_t>& reg, ModbusItemType& items, size_t num_items)
-{
-    std::scoped_lock state_lock(m);
-    int pos = 0;
-    for(auto i = reg.begin(); i != reg.end(); i++, pos++)
-    {
-        if(pos >= (int)num_items) break;
-        if(pos >= (int)items.size()) break;
-
-        if (!(items[pos]->branches & m_used_branch)) continue;
-
-        const auto type = items[pos]->m_Type;
-        if (type == ModbusBitfieldType::MBT_UI16 || type == ModbusBitfieldType::MBT_I16)
-        {
-            items[pos]->m_Value.SetInteger(*i);
-        }
-        else if (type == ModbusBitfieldType::MBT_UI32 || type == ModbusBitfieldType::MBT_I32)
-        {
-            if (i + 1 == reg.end()) { LOG(LogLevel::Warning, "End reached!"); break; }
-            items[pos]->m_Value.SetInteger((*(i + 1) << 16 | *i) & 0xFFFFFFFF);
-            ++i;
-        }
-        else if (type == ModbusBitfieldType::MBT_FLOAT)
-        {
-            if (i + 1 == reg.end()) { LOG(LogLevel::Warning, "End reached!"); break; }
-            FloatUnion un;
-            un.asShorts[0] = *i;
-            un.asShorts[1] = *(i + 1);
-            items[pos]->m_Value.SetFloat(un.asFloat);
-            ++i;
-        }
-    }
-
-    rx_frame_cnt++;
 }
 
 void ModbusEntryHandler::HandleRegisterReadingByOffset(const std::map<size_t, uint16_t>& reg,

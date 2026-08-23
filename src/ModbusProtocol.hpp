@@ -1,7 +1,10 @@
 #pragma once
 
+#include "utils/Crc16Modbus.hpp"
+
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace modbus
@@ -73,19 +76,9 @@ inline void AppendUint16(std::vector<uint8_t>& frame, uint16_t value)
 
 inline uint16_t Crc16(std::vector<uint8_t>::const_iterator begin, std::vector<uint8_t>::const_iterator end)
 {
-    uint16_t crc = 0xFFFF;
-    for(auto it = begin; it != end; ++it)
-    {
-        crc ^= *it;
-        for(int bit = 0; bit < 8; ++bit)
-        {
-            const bool lsb = (crc & 1) != 0;
-            crc >>= 1;
-            if(lsb)
-                crc ^= 0xA001;
-        }
-    }
-    return crc;
+    const size_t len = static_cast<size_t>(end - begin);
+    /* &*begin would dereference the end iterator for an empty frame. */
+    return utils::Crc16Modbus(len ? std::span<const uint8_t>(&*begin, len) : std::span<const uint8_t>{});
 }
 
 inline void AppendCrc(std::vector<uint8_t>& frame)

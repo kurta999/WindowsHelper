@@ -1,6 +1,9 @@
 #include "MacroKeyFrame.hpp"
 
+#include "utils/Crc16Modbus.hpp"
+
 #include <algorithm>
+#include <span>
 
 namespace macro_key_frame
 {
@@ -14,22 +17,8 @@ namespace
 
 std::uint16_t Crc16Modbus(std::string_view data)
 {
-    // Modbus CRC16: polynomial 0x8005 reflected, initial value 0xFFFF, input
-    // and output reflected, no final xor. Same as utils::crc16_modbus, which
-    // this replaced at the call site.
-    std::uint16_t crc = 0xFFFF;
-    for(const char byte : data)
-    {
-        crc ^= static_cast<std::uint8_t>(byte);
-        for(int bit = 0; bit < 8; ++bit)
-        {
-            const bool lsb = (crc & 1) != 0;
-            crc >>= 1;
-            if(lsb)
-                crc ^= 0xA001;
-        }
-    }
-    return crc;
+    return utils::Crc16Modbus(
+        std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(data.data()), data.size()));
 }
 
 bool IsMeasurementFrame(std::string_view data)

@@ -13,7 +13,6 @@
 #include <ICanTransport.hpp>
 #include "SerialPortBase.hpp"
 
-/* TODO: create asbtraction for this & SerialPort because it's the same - but no time currently */
 class CallbackAsyncSerial;
 class CanSerialPort : public SerialPortBase, public ICanTransport, public CSingleton < CanSerialPort >
 {
