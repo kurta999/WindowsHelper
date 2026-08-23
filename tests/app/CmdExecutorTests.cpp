@@ -475,6 +475,100 @@ TEST_F(CmdExecutorTest, LoadingReportsEveryPageColumnAndCommandToTheMediator)
     EXPECT_EQ(helper.last_names, (CommandPageNames{ "Board" }));
 }
 
+namespace
+{
+// !\brief The same command, written in each of the two spellings <Cmd> accepts.
+constexpr const char* kElementSpelling = R"(<Commands>
+	<Pages>1</Pages>
+	<Page_1 name="Board" icon="wxART_HARDDISK">
+		<Columns>1</Columns>
+		<Col_1>
+			<Cmd>
+				<Name>Styled</Name>
+				<Execute>echo hello</Execute>
+				<Icon>wxART_TICK_MARK</Icon>
+				<Hidden>true</Hidden>
+				<Color>#FF0000</Color>
+				<BackgroundColor>#123456</BackgroundColor>
+				<Bold>true</Bold>
+				<FontFace>Consolas</FontFace>
+				<Scale>2.5</Scale>
+				<UseSizer>true</UseSizer>
+				<AddToPrevSizer>false</AddToPrevSizer>
+				<MinSize>120,40</MinSize>
+			</Cmd>
+		</Col_1>
+	</Page_1>
+</Commands>)";
+
+constexpr const char* kAttributeSpelling = R"(<Commands>
+	<Pages>1</Pages>
+	<Page_1 name="Board" icon="wxART_HARDDISK">
+		<Columns>1</Columns>
+		<Col_1>
+			<Cmd name="Styled" icon="wxART_TICK_MARK" hidden="true" color="#FF0000"
+				bg_color="#123456" bold="true" font_face="Consolas" scale="2.5"
+				use_sizer="true" add_to_prev_sizer="false" min_size="120,40">echo hello</Cmd>
+		</Col_1>
+	</Page_1>
+</Commands>)";
+}
+
+TEST_F(CmdExecutorTest, BothSpellingsOfACommandLoadToTheSameThing)
+{
+	/* A <Cmd> may carry its attributes as child elements or as XML attributes.
+	   The loader read all eleven fields twice, once per spelling, and only the
+	   element spelling was covered here - so half of it was untested. */
+	ScopedWorkingDirectory scope;
+
+	const auto load = [this](const char* xml, const char* file)
+	{
+		WriteFile(file, xml);
+		CmdExecutor loaded(runner, resolver);
+		EXPECT_TRUE(loaded.ReloadCommandsFromFile(file));
+		return loaded;
+	};
+
+	auto from_elements = load(kElementSpelling, "elements.xml");
+	auto from_attributes = load(kAttributeSpelling, "attributes.xml");
+
+	ASSERT_EQ(from_elements.GetCommands().size(), 1u);
+	ASSERT_EQ(from_attributes.GetCommands().size(), 1u);
+	ASSERT_EQ(from_elements.GetCommands()[0][0].size(), 1u);
+	ASSERT_EQ(from_attributes.GetCommands()[0][0].size(), 1u);
+
+	const auto& a = *std::get<std::shared_ptr<Command>>(from_elements.GetCommands()[0][0][0]);
+	const auto& b = *std::get<std::shared_ptr<Command>>(from_attributes.GetCommands()[0][0][0]);
+
+	EXPECT_EQ(a.GetName(), b.GetName());
+	EXPECT_EQ(a.GetCmd(), b.GetCmd());
+	EXPECT_EQ(a.GetIcon(), b.GetIcon());
+	EXPECT_EQ(a.IsConsoleHidden(), b.IsConsoleHidden());
+	EXPECT_EQ(a.GetColor(), b.GetColor());
+	EXPECT_EQ(a.GetBackgroundColor(), b.GetBackgroundColor());
+	EXPECT_EQ(a.IsBold(), b.IsBold());
+	EXPECT_EQ(a.GetFontFace(), b.GetFontFace());
+	EXPECT_FLOAT_EQ(a.GetScale(), b.GetScale());
+	EXPECT_EQ(a.IsUsingSizer(), b.IsUsingSizer());
+	EXPECT_EQ(a.GetMinSize().width, b.GetMinSize().width);
+	EXPECT_EQ(a.GetMinSize().height, b.GetMinSize().height);
+
+	/* And that both actually carry the values, rather than agreeing on
+	   defaults because neither spelling was understood. */
+	EXPECT_EQ(a.GetName(), "Styled");
+	EXPECT_EQ(a.GetCmd(), "echo hello");
+	EXPECT_EQ(a.GetIcon(), "wxART_TICK_MARK");
+	EXPECT_TRUE(a.IsConsoleHidden());
+	EXPECT_EQ(a.GetColor(), 0xFF0000u);
+	EXPECT_EQ(a.GetBackgroundColor(), 0x123456u);
+	EXPECT_TRUE(a.IsBold());
+	EXPECT_EQ(a.GetFontFace(), "Consolas");
+	EXPECT_FLOAT_EQ(a.GetScale(), 2.5f);
+	EXPECT_TRUE(a.IsUsingSizer());
+	EXPECT_EQ(a.GetMinSize().width, 120);
+	EXPECT_EQ(a.GetMinSize().height, 40);
+}
+
 TEST_F(CmdExecutorTest, ACommandFileThatIsNotThereIsReportedRatherThanInventingOne)
 {
     ScopedWorkingDirectory scope;

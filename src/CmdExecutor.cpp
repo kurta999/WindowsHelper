@@ -122,6 +122,57 @@ XmlCommandLoader::XmlCommandLoader(ICmdHelper* mediator)
     m_Mediator = mediator;
 }
 
+namespace
+{
+/* Every optional attribute a <Cmd> can carry, in both spellings the file
+   format grew: as a child element (<Name>x</Name>) and as an attribute
+   (name="x"). The loader declared eleven boost::optional locals and then read
+   all eleven twice, once per spelling, so adding a twelfth meant three edits
+   in two shapes and forgetting one of them was silent. */
+enum class CmdField : std::size_t
+{
+    Name, Icon, Hidden, Color, BackgroundColor, Bold, FontFace, Scale,
+    UseSizer, AddToPrevSizer, MinSize, Count
+};
+
+constexpr std::size_t kCmdFieldCount = static_cast<std::size_t>(CmdField::Count);
+
+struct CmdFieldSpelling
+{
+    std::string_view element;
+    std::string_view attribute;
+};
+
+constexpr std::array<CmdFieldSpelling, kCmdFieldCount> kCmdFields{{
+    { "Name",            "<xmlattr>.name" },
+    { "Icon",            "<xmlattr>.icon" },
+    { "Hidden",          "<xmlattr>.hidden" },
+    { "Color",           "<xmlattr>.color" },
+    { "BackgroundColor", "<xmlattr>.bg_color" },
+    { "Bold",            "<xmlattr>.bold" },
+    { "FontFace",        "<xmlattr>.font_face" },
+    { "Scale",           "<xmlattr>.scale" },
+    { "UseSizer",        "<xmlattr>.use_sizer" },
+    { "AddToPrevSizer",  "<xmlattr>.add_to_prev_sizer" },
+    { "MinSize",         "<xmlattr>.min_size" },
+}};
+
+using CmdFields = std::array<boost::optional<std::string>, kCmdFieldCount>;
+
+[[nodiscard]] const boost::optional<std::string>& Field(const CmdFields& fields, CmdField which)
+{
+    return fields[static_cast<std::size_t>(which)];
+}
+
+// !\brief The field's value, or `fallback` when the <Cmd> did not carry it.
+template <typename T, typename F>
+[[nodiscard]] T FieldOr(const CmdFields& fields, CmdField which, T fallback, F&& convert)
+{
+    const auto& value = Field(fields, which);
+    return value.has_value() ? convert(*value) : fallback;
+}
+}
+
 bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& storage, CommandPageNames& names, CommandPageIcons& icons)
 {
     /* Checked against the file being loaded, not against the default one: a
@@ -190,82 +241,61 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
                     if(v.first == "Cmd")
                     {
                         std::string cmd;
-                        boost::optional<std::string> name;
-                        boost::optional<std::string> icon;
-                        boost::optional<std::string> is_hidden;
-                        boost::optional<std::string> color;
-                        boost::optional<std::string> bg_color;
-                        boost::optional<std::string> is_bold;
-                        boost::optional<std::string> font_face;
-                        boost::optional<std::string> scale;
-                        boost::optional<std::string> use_sizer;
-                        boost::optional<std::string> add_to_prev_sizer;
-                        boost::optional<std::string> min_size;
+                        CmdFields fields;
 
-                        auto is_name_present = v.second.get_child_optional("Execute");
-                        if(is_name_present.has_value())
+                        /* A <Cmd> carrying an <Execute> child spells its
+                           attributes as child elements; one without spells them
+                           as XML attributes. Same eleven fields either way. */
+                        if(v.second.get_child_optional("Execute").has_value())
                         {
                             cmd = v.second.get_child("Execute").get_value<std::string>();
-
-                            utils::xml::ReadChildIfexists<std::string>(v, "Name", name);
-                            utils::xml::ReadChildIfexists<std::string>(v, "Icon", icon);
-                            utils::xml::ReadChildIfexists<std::string>(v, "Hidden", is_hidden);
-                            utils::xml::ReadChildIfexists<std::string>(v, "Color", color);
-                            utils::xml::ReadChildIfexists<std::string>(v, "BackgroundColor", bg_color);
-                            utils::xml::ReadChildIfexists<std::string>(v, "Bold", is_bold);
-                            utils::xml::ReadChildIfexists<std::string>(v, "FontFace", font_face);
-                            utils::xml::ReadChildIfexists<std::string>(v, "Scale", scale);
-                            utils::xml::ReadChildIfexists<std::string>(v, "UseSizer", use_sizer);
-                            utils::xml::ReadChildIfexists<std::string>(v, "AddToPrevSizer", add_to_prev_sizer);
-                            utils::xml::ReadChildIfexists<std::string>(v, "MinSize", min_size);
+                            for(std::size_t i = 0; i < kCmdFieldCount; ++i)
+                                utils::xml::ReadChildIfexists<std::string>(v,
+                                    std::string(kCmdFields[i].element), fields[i]);
                         }
                         else
                         {
                             cmd = v.second.get_value<std::string>();
-
-                            name = v.second.get_optional<std::string>("<xmlattr>.name");
-                            icon = v.second.get_optional<std::string>("<xmlattr>.icon");
-                            is_hidden = v.second.get_optional<std::string>("<xmlattr>.hidden");
-                            color = v.second.get_optional<std::string>("<xmlattr>.color");
-                            bg_color = v.second.get_optional<std::string>("<xmlattr>.bg_color");
-                            is_bold = v.second.get_optional<std::string>("<xmlattr>.bold");
-                            font_face = v.second.get_optional<std::string>("<xmlattr>.font_face");
-                            scale = v.second.get_optional<std::string>("<xmlattr>.scale");
-                            use_sizer = v.second.get_optional<std::string>("<xmlattr>.use_sizer");
-                            add_to_prev_sizer = v.second.get_optional<std::string>("<xmlattr>.add_to_prev_sizer");
-                            min_size = v.second.get_optional<std::string>("<xmlattr>.min_size");
+                            for(std::size_t i = 0; i < kCmdFieldCount; ++i)
+                                fields[i] = v.second.get_optional<std::string>(
+                                    std::string(kCmdFields[i].attribute));
                         }
 
                         if(cmd.empty())
                         {
-                            if(!name)
-                                name = "Unknown";
-                            LOG(LogLevel::Warning, "Empty cmd for command: {}", *name);
+                            const auto& name = Field(fields, CmdField::Name);
+                            LOG(LogLevel::Warning, "Empty cmd for command: {}",
+                                name.has_value() ? *name : "Unknown");
                         }
 
                         LogicalSize minimum_size;
-                        if(min_size.has_value())
+                        if(const auto& min_size = Field(fields, CmdField::MinSize))
                         {
                             if(sscanf(min_size->c_str(), "%d,%d", &minimum_size.width, &minimum_size.height) != 2)
                                 LOG(LogLevel::Error, "Invalid format for MinSize");
                         }
 
+                        const auto text = [](const std::string& s) { return s; };
+                        const auto flag = [](const std::string& s) { return utils::stob(s); };
+                        const auto colour = [](const std::string& s) { return utils::ColorStringToInt(s); };
+
                         std::shared_ptr<Command> command = std::make_shared<Command>(
-                            name.has_value() ? *name : "",
+                            FieldOr<std::string>(fields, CmdField::Name, "", text),
                             cmd,
-                            icon.has_value() ? *icon : "",
-                            is_hidden.has_value() ? utils::stob(*is_hidden) : false,
-                            color.has_value() ? utils::ColorStringToInt(*color) : 0,
-                            bg_color.has_value() ? utils::ColorStringToInt(*bg_color) : 0xFFFFFF,
-                            is_bold.has_value() ? utils::stob(*is_bold) : false,
-                            font_face.has_value() ? *font_face : "",
+                            FieldOr<std::string>(fields, CmdField::Icon, "", text),
+                            FieldOr<bool>(fields, CmdField::Hidden, false, flag),
+                            FieldOr<uint32_t>(fields, CmdField::Color, 0, colour),
+                            FieldOr<uint32_t>(fields, CmdField::BackgroundColor, 0xFFFFFF, colour),
+                            FieldOr<bool>(fields, CmdField::Bold, false, flag),
+                            FieldOr<std::string>(fields, CmdField::FontFace, "", text),
                             /* std::stof threw out of the XML loader on a
                                hand-edited Scale; an unreadable one now falls
                                back to the same 1.0 as an absent one. */
-                            scale.has_value() ? utils::ParseOr<float>(*scale, 1.0f) : 1.0f,
+                            FieldOr<float>(fields, CmdField::Scale, 1.0f,
+                                [](const std::string& s) { return utils::ParseOr<float>(s, 1.0f); }),
                             minimum_size,
-                            use_sizer.has_value() ? utils::stob(*use_sizer) : false,
-                            add_to_prev_sizer.has_value() ? utils::stob(*add_to_prev_sizer) : false);
+                            FieldOr<bool>(fields, CmdField::UseSizer, false, flag),
+                            FieldOr<bool>(fields, CmdField::AddToPrevSizer, false, flag));
 
                         temp_cmds.push_back(command);
 
