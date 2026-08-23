@@ -172,8 +172,8 @@ void Settings::LoadSettings(SettingsReader& reader)
 
     minimize_on_exit = utils::stob(reader.Required("App", "MinimizeOnExit"));
     minimize_on_startup = utils::stob(reader.Required("App", "MinimizeOnStartup"));
-    Logger::Get()->SetLogLevelAsString(reader.Required("App", "DefaultLogLevel"));
-    Logger::Get()->SetLogFilters(reader.Required("App", "LogFilters"));
+    if(m_Logger != nullptr)
+        m_Logger->LoadSettingsFrom(reader, "App");
     default_page = utils::stoi<decltype(default_page)>(reader.Required("App", "DefaultPage"));
     remember_window_size = utils::stoi<decltype(remember_window_size)>(reader.Required("App", "RememberWindowSize"));
     if(remember_window_size)
@@ -200,12 +200,14 @@ void Settings::LoadSettings(SettingsReader& reader)
 
 void Settings::SaveSettings(std::ostream& out) const
 {
-    SettingsWriter(out, "App")
-        .Key("MinimizeOnExit", minimize_on_exit)
-        .Key("MinimizeOnStartup", minimize_on_startup)
-        .Key("DefaultLogLevel", Logger::Get()->GetLogLevelAsString())
-        .Key("LogFilters", Logger::Get()->GetLogFilters())
-        .Key("DefaultPage", static_cast<uint16_t>(default_page))
+    SettingsWriter writer(out, "App");
+    writer.Key("MinimizeOnExit", minimize_on_exit)
+        .Key("MinimizeOnStartup", minimize_on_startup);
+
+    if(m_Logger != nullptr)
+        m_Logger->WriteSettingsTo(writer);
+
+    writer.Key("DefaultPage", static_cast<uint16_t>(default_page))
         .Key("UsedPages", settings_schema::FormatUsedPages(used_pages.pages))
         .Key("RememberWindowSize", remember_window_size)
         .Key("LastWindowSize", std::format("{}, {}", window_size.width, window_size.height))

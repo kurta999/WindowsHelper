@@ -8,6 +8,8 @@
 #include <fstream>
 #include <string>
 #include <utility>
+#include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 
 constexpr const char* LOG_FILENAME = "./logfile.txt";
 
@@ -48,12 +50,25 @@ LogLevel Logger::GetDefaultLogLevel() const
 	return m_DefaultLogLevel;
 }
 
+void Logger::LoadSettingsFrom(SettingsReader& reader, std::string_view section)
+{
+	const std::string block(section);
+	SetLogLevelAsString(reader.Required(block, "DefaultLogLevel"));
+	SetLogFilters(reader.Required(block, "LogFilters"));
+}
+
+void Logger::WriteSettingsTo(SettingsWriter& writer) const
+{
+	writer.Key("DefaultLogLevel", GetLogLevelAsString())
+		.Key("LogFilters", GetLogFilters());
+}
+
 void Logger::SetLogLevelAsString(const std::string& level)
 {
 	m_DefaultLogLevel = StringToLogLevel(level);
 }
 
-const std::string Logger::GetLogLevelAsString()
+const std::string Logger::GetLogLevelAsString() const
 {
 	const std::string ret = LogLevelToString(m_DefaultLogLevel);
 	return ret;
@@ -74,7 +89,7 @@ void Logger::SetLogFilters(const std::string& filter_list)
 	}
 }
 
-std::string Logger::GetLogFilters()
+std::string Logger::GetLogFilters() const
 {
 	std::string ret;
 	for(auto& i : m_LogFilters)
@@ -160,7 +175,7 @@ LogLevel Logger::StringToLogLevel(const std::string& level)
 	return LogLevel::Verbose;
 }
 
-std::string Logger::LogLevelToString(LogLevel level)
+std::string Logger::LogLevelToString(LogLevel level) const
 {
 	for(const auto& [value, name] : kLogLevelNames)
 	{

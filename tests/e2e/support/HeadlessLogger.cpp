@@ -35,12 +35,22 @@ LogLevel Logger::GetDefaultLogLevel() const
     return m_DefaultLogLevel;
 }
 
+/* The real logger reads and writes its two [App] keys itself; the headless
+   build has no settings file, so these are inert. */
+void Logger::LoadSettingsFrom(SettingsReader&, std::string_view)
+{
+}
+
+void Logger::WriteSettingsTo(SettingsWriter&) const
+{
+}
+
 void Logger::SetLogLevelAsString(const std::string& level)
 {
     m_DefaultLogLevel = StringToLogLevel(level);
 }
 
-const std::string Logger::GetLogLevelAsString()
+const std::string Logger::GetLogLevelAsString() const
 {
     return LogLevelToString(m_DefaultLogLevel);
 }
@@ -57,7 +67,7 @@ void Logger::SetLogFilters(const std::string& filter_list)
     }
 }
 
-std::string Logger::GetLogFilters()
+std::string Logger::GetLogFilters() const
 {
     std::string ret;
     for(const auto& filter : m_LogFilters)
@@ -93,7 +103,7 @@ LogLevel Logger::StringToLogLevel(const std::string& level)
     return LogLevel::Verbose;
 }
 
-std::string Logger::LogLevelToString(LogLevel level)
+std::string Logger::LogLevelToString(LogLevel level) const
 {
     switch(level)
     {

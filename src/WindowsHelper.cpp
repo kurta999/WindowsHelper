@@ -154,6 +154,9 @@ bool MyApp::OnInit()
     RegisterSettingsBindings();
     RegisterHotkeyHandlers();
 
+    /* The two log keys in [App] belong to the logger, which reads and
+       writes them itself. */
+    Settings::Get()->SetLogger(*Logger::Get());
     Settings::Get()->Init();
     SerialPort::Get()->Init();
     can_port->Init();

@@ -16,6 +16,8 @@
 constexpr int WINDOW_SIZE_X = 1024;
 constexpr int WINDOW_SIZE_Y = 768;
 
+class Logger;
+
 // !\brief Which panels the main frame shows.
 //
 // This was a union over a nameless bitfield struct, which duplicated
@@ -98,6 +100,11 @@ public:
     void LoadSettings(SettingsReader& reader) override;
     void SaveSettings(std::ostream& out) const override;
 
+    // !\brief The logger, whose two keys live in the [App] block this owns.
+    // Supplied by the composition root, so reading settings no longer reaches
+    // back into the logger singleton and vice versa.
+    void SetLogger(Logger& logger) noexcept { m_Logger = &logger; }
+
     // !\brief Minimize application on exit
     bool minimize_on_exit = false;
 
@@ -141,6 +148,7 @@ public:
     }
 
 private:
+    Logger* m_Logger = nullptr;
     std::vector<ISettingsBinding*> m_Bindings;
     WindowSizeProvider m_WindowSizeProvider;
 };

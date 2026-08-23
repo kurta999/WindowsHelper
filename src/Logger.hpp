@@ -148,6 +148,9 @@ template <> struct get_fmt_ret_string_type<const char*> { using type = std::stri
 template <> struct get_fmt_ret_string_type<const char> { using type = std::string; };
 template <> struct get_fmt_ret_string_type<char> { using type = std::string; };
 
+class SettingsReader;
+class SettingsWriter;
+
 class Logger : public CSingleton < Logger >
 {
     friend class CSingleton < Logger >;
@@ -171,13 +174,21 @@ public:
     void SetLogLevelAsString(const std::string& level);
 
     // !\brief Get default log level as string
-    const std::string GetLogLevelAsString();
+    const std::string GetLogLevelAsString() const;
 
     // !\brief Set log filters as string separated by | character
+    // !\brief Read and write the two keys this logger owns.
+    //
+    // They live in the [App] block, where every settings.ini has them, so
+    // Settings' binding calls these rather than spelling the logger's field
+    // names itself - which was the other half of the Settings <-> Logger pair.
+    void LoadSettingsFrom(SettingsReader& reader, std::string_view section);
+    void WriteSettingsTo(SettingsWriter& writer) const;
+
     void SetLogFilters(const std::string& filter_list);
 
     // !\brief Get log filters as string separated by | character
-    std::string GetLogFilters();
+    std::string GetLogFilters() const;
 
     // !\brief Execute search for a specific string in the log file
     // !\brief log_level Log level name in string format
@@ -322,7 +333,7 @@ public:
 private:
     LogLevel StringToLogLevel(const std::string& level);
 
-    std::string LogLevelToString(LogLevel level);
+    std::string LogLevelToString(LogLevel level) const;
 
     // !\brief Default log level
     LogLevel m_DefaultLogLevel = LogLevel::Verbose;
