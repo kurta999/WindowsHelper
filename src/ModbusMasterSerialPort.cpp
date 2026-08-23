@@ -424,7 +424,11 @@ void ModbusMasterSerialPort::Init()
     }
     else
     {
-        m_worker.reset();
+        /* The other two ports tear down through the base class. Resetting the
+           worker directly skipped DestroyWorkerThread, so the condition
+           variable was never notified and the pending-notification flag stayed
+           set from the previous session. */
+        DeInitInternal();
     }
 }
 

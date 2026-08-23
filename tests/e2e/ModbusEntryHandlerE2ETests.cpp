@@ -661,8 +661,7 @@ TEST_F(ModbusEntryHandlerTest, RecordingCapturesBothDirectionsAndWritesThemToACs
     handler->ToggleRecording(true, false);
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(handler->FrameLog().Mutex());
-        return handler->FrameLog().Frames().size() >= 4;
+        return handler->FrameLog().FrameCount() >= 4;
     }, POLL_TIMEOUT)) << "nothing was recorded while recording was on";
 
     handler->ToggleRecording(false, true);  /* pause: keeps what was captured */
@@ -722,21 +721,14 @@ TEST_F(ModbusEntryHandlerTest, StoppingRecordingClearsTheLogWhilePausingKeepsIt)
     handler->ToggleRecording(true, false);
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(handler->FrameLog().Mutex());
-        return handler->FrameLog().Frames().size() >= 4;
+        return handler->FrameLog().FrameCount() >= 4;
     }, POLL_TIMEOUT));
 
     handler->ToggleRecording(false, true);
-    {
-        std::scoped_lock lock(handler->FrameLog().Mutex());
-        EXPECT_FALSE(handler->FrameLog().Frames().empty()) << "a pause must not throw the log away";
-    }
+    EXPECT_GT(handler->FrameLog().FrameCount(), 0u) << "a pause must not throw the log away";
 
     handler->ToggleRecording(false, false);
-    {
-        std::scoped_lock lock(handler->FrameLog().Mutex());
-        EXPECT_TRUE(handler->FrameLog().Frames().empty()) << "stopping should clear the log";
-    }
+    EXPECT_EQ(handler->FrameLog().FrameCount(), 0u) << "stopping should clear the log";
     EXPECT_EQ(handler->GetTxFrameCount(), 0u);
     EXPECT_EQ(handler->GetRxFrameCount(), 0u);
     EXPECT_EQ(handler->GetErrFrameCount(), 0u);
@@ -755,14 +747,12 @@ TEST_F(ModbusEntryHandlerTest, TheRecordingIsDroppedOnceItReachesItsEntryLimit)
     // rather than growing without bound.
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(handler->FrameLog().Mutex());
-        return handler->FrameLog().Frames().size() >= 4;
+        return handler->FrameLog().FrameCount() >= 4;
     }, POLL_TIMEOUT));
 
     for(int round = 0; round < 20; ++round)
     {
-        std::scoped_lock lock(handler->FrameLog().Mutex());
-        ASSERT_LE(handler->FrameLog().Frames().size(), 7u) << "the recording grew past its limit";
+        ASSERT_LE(handler->FrameLog().FrameCount(), 7u) << "the recording grew past its limit";
         std::this_thread::sleep_for(20ms);
     }
 }

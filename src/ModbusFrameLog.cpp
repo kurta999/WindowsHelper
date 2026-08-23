@@ -23,13 +23,66 @@ void ModbusFrameLog::TrimIfFull()
 {
     std::scoped_lock lock(m_Mutex);
     if(m_Frames.size() >= m_MaxEntries.load(std::memory_order_relaxed))
+    {
         m_Frames.clear();
+        ++m_FramesGeneration;
+    }
 }
 
 void ModbusFrameLog::Clear()
 {
     std::scoped_lock lock(m_Mutex);
     m_Frames.clear();
+    ++m_FramesGeneration;
+}
+
+namespace
+{
+    // !\brief Copy out whatever a cursor has not consumed yet, then move it on.
+    template<class TEntry>
+    ModbusLogSlice<TEntry> TakeSince(const std::vector<std::unique_ptr<TEntry>>& source,
+        uint64_t generation, ModbusLogCursor& cursor)
+    {
+        ModbusLogSlice<TEntry> slice;
+        if(cursor.generation != generation)
+        {
+            /* The fill the cursor belonged to is gone, so the view is showing
+               entries that no longer exist and has to start over. */
+            slice.restarted = true;
+            cursor.index = 0;
+            cursor.generation = generation;
+        }
+
+        for(size_t i = cursor.index; i < source.size(); ++i)
+            slice.entries.push_back(*source[i]);
+
+        cursor.index = source.size();
+        return slice;
+    }
+}
+
+ModbusLogSlice<ModbusLogEntry> ModbusFrameLog::TakeFramesSince(ModbusLogCursor& cursor) const
+{
+    std::scoped_lock lock(m_Mutex);
+    return TakeSince(m_Frames, m_FramesGeneration, cursor);
+}
+
+ModbusLogSlice<EventLogEntry> ModbusFrameLog::TakeEventsSince(ModbusLogCursor& cursor) const
+{
+    std::scoped_lock lock(m_Mutex);
+    return TakeSince(m_Events, m_EventsGeneration, cursor);
+}
+
+size_t ModbusFrameLog::FrameCount() const
+{
+    std::scoped_lock lock(m_Mutex);
+    return m_Frames.size();
+}
+
+size_t ModbusFrameLog::EventCount() const
+{
+    std::scoped_lock lock(m_Mutex);
+    return m_Events.size();
 }
 
 bool ModbusFrameLog::ExportFrames(const std::filesystem::path& path,

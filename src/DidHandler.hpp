@@ -143,6 +143,19 @@ private:
     // !\param entry [in] DID entry to process
     void ProcessReadDidResponse(std::unique_ptr<DidEntry>& entry);
 
+    // !\brief Record a DID as changed, under the model lock.
+    //
+    // The worker publishes into m_UpdatedDids while the view reads it, so
+    // every append takes m - the response paths used to do this in some
+    // branches and not others.
+    void MarkDidUpdated(uint16_t did);
+
+    // !\brief Store a negative response code, under the model lock.
+    void SetDidNrc(std::unique_ptr<DidEntry>& entry, uint8_t nrc);
+
+    // !\brief Store a negative response code and stamp it, under the model lock.
+    void SetDidNrcAndTimestamp(std::unique_ptr<DidEntry>& entry, uint8_t nrc);
+
     // !\brief Process a NRC response 
     void ProcessRejectedNrc(std::unique_ptr<DidEntry>& entry);
 

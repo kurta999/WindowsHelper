@@ -465,6 +465,25 @@ void DidHandler::ProcessReadDidResponse(std::unique_ptr<DidEntry>& entry)
     LOG(LogLevel::Verbose, "Received response for DID: {:X} | \"{}\"", entry->id, entry->value_str);
 }
 
+void DidHandler::MarkDidUpdated(uint16_t did)
+{
+    std::scoped_lock lock(m);
+    m_UpdatedDids.push_back(did);
+}
+
+void DidHandler::SetDidNrc(std::unique_ptr<DidEntry>& entry, uint8_t nrc)
+{
+    std::scoped_lock lock(m);
+    entry->nrc = nrc;
+}
+
+void DidHandler::SetDidNrcAndTimestamp(std::unique_ptr<DidEntry>& entry, uint8_t nrc)
+{
+    std::scoped_lock lock(m);
+    entry->nrc = nrc;
+    entry->last_update = boost::posix_time::second_clock::local_time();
+}
+
 void DidHandler::ProcessRejectedNrc(std::unique_ptr<DidEntry>& entry)
 {
     LOG(LogLevel::Warning, "Rejected");
@@ -540,7 +559,7 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                                 else if(ResponseByte(1) == 0x22 && ResponseByte(2) == 0x78)
                                 {
                                     LOG(LogLevel::Warning, "Pending response NRC 78");
-                                    did_it->nrc = 0x78;
+                                    SetDidNrc(did_it, 0x78);
                                 }
                                 else if(ResponseByte(2) == 0x10)
                                 {
@@ -550,15 +569,14 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                                 else if(ResponseByte(1) == 0x22 && (ResponseByte(2) >= 0x11 && ResponseByte(2) <= 0x93))  /* byte 1 echoes the request SID, byte 2 is the NRC */
                                 {
                                     LOG(LogLevel::Warning, "Pending response general NRC: {}", ResponseByte(2));
-                                    did_it->nrc = ResponseByte(2);
-                                    did_it->last_update = boost::posix_time::second_clock::local_time();
+                                    SetDidNrcAndTimestamp(did_it, ResponseByte(2));
                                     break;
                                 }
                                 else
                                 {
                                     LOG(LogLevel::Warning, "Pending response else case: {}", ResponseByte(1));
                                 }
-                                m_UpdatedDids.push_back(curr_did);
+                                MarkDidUpdated(curr_did);
                             }
 
                             LOG(LogLevel::Warning, "Pending response base");
@@ -572,18 +590,17 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                             else if(ResponseByte(1) == 0x22 && (ResponseByte(2) >= 0x11 && ResponseByte(2) <= 0x93))  /* byte 1 echoes the request SID, byte 2 is the NRC */
                             {
                                 LOG(LogLevel::Warning, "Pending response general NRC: {}", ResponseByte(2));
-                                did_it->nrc = ResponseByte(2);
-                                did_it->last_update = boost::posix_time::second_clock::local_time();
+                                SetDidNrcAndTimestamp(did_it, ResponseByte(2));
                                 break;
                             }
                             else
                             {
                                 LOG(LogLevel::Warning, "Unimplemented NRC received, rejecting this DID");
                                 ProcessRejectedNrc(did_it);
-                                did_it->nrc = ResponseByte(2);
+                                SetDidNrc(did_it, ResponseByte(2));
                             }
                         }
-                        m_UpdatedDids.push_back(curr_did);
+                        MarkDidUpdated(curr_did);
                     }
                     else if(ResponseByte(0) == 0x50)
                     {

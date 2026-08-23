@@ -20,8 +20,8 @@ BackupEntry::BackupEntry(std::filesystem::path&& from_, std::vector<std::filesys
 	from(std::move(from_)), to(std::move(to_)), ignore_list(std::move(ignore_list_)), max_backups(ClampMaxBackups(max_backups_)),
 	calculate_hash(calculate_hash_), m_Compress(compress_), hash_buf_size(hash_buf_size_)
 {
-	if(!IsValid(DirectoryBackup::Get()->FileSystem()))
-		return;
+	/* No filesystem check here: a plain value should be constructible without a
+	   filesystem to consult. IsValid is called by LoadEntry and by BackupFile. */
 }
 
 IBackupFileSystem& DirectoryBackup::FileSystem() const noexcept
@@ -63,8 +63,14 @@ void DirectoryBackup::LoadEntry(const std::string& from, const std::string& to, 
 	std::vector<std::string> ignore_list;
 	boost::split(ignore_list, ignore, [](char input) { return input == '|'; }, boost::algorithm::token_compress_on);
 
-	AddEntry(BackupEntry(std::move(from_path), std::move(to_path), std::move(ignore_list),
-		max_backups, compress_, calculate_hash, buffer_size));
+	BackupEntry entry(std::move(from_path), std::move(to_path), std::move(ignore_list),
+		max_backups, compress_, calculate_hash, buffer_size);
+
+	/* Report an unusable source while the configuration is being read rather
+	   than leaving the first backup attempt to discover it. */
+	(void)entry.IsValid(FileSystem());
+
+	AddEntry(std::move(entry));
 }
 
 std::size_t DirectoryBackup::AddEntry(BackupEntry entry)

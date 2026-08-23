@@ -313,6 +313,11 @@ bool CanEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
 
 void CanEntryHandler::GenerateLogForFrame(uint32_t frame_id, bool is_rx, std::vector<std::string>& log)
 {
+    /* The receive thread appends to m_LogEntries and rx_entry_comment while
+       this walks them, and FindTxCanEntryByFrame reads the entry list without
+       locking on the assumption that its caller already has. */
+    std::scoped_lock lock(m);
+
     auto format_entry = [&](const auto& i) -> std::string
     {
         std::string hex;

@@ -19,13 +19,13 @@ int MenuEventFilter::FilterEvent(wxEvent& event)
 	if(t == wxEVT_MENU)
 	{
 		const int id = event.GetId();
-		if(id >= TrayIcon::ID::DoBackup && id <= TrayIcon::ID::DoBackup + TrayIcon::max_backups)
+		if(id >= TrayIcon::ID::DoBackup && id < TrayIcon::ID::DoBackup + TrayIcon::max_backups)
 		{
 			int backup_id = id - TrayIcon::ID::DoBackup;
 			DirectoryBackup::Get()->BackupFile(backup_id);
 			return Event_Processed;
 		}
-		else if(id >= TrayIcon::ID::DoAlarm && id <= TrayIcon::ID::DoAlarm + TrayIcon::max_backups)
+		else if(id >= TrayIcon::ID::DoAlarm && id < TrayIcon::ID::DoAlarm + TrayIcon::max_alarms)
 		{
 			int alarm_id = id - TrayIcon::ID::DoAlarm;
 

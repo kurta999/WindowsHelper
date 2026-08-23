@@ -57,6 +57,21 @@ public:
     uint8_t GetCpuMaxPowerPercent();
 
 private:
+    // \brief Tick counts the CPU load is measured against.
+    //
+    // The load is a delta between two samples, so the previous sample is state.
+    // It belonged to the sampling function as a pair of static locals, where a
+    // second sampler silently consumed this one's deltas.
+    struct CpuLoadSample
+    {
+        unsigned long long total_ticks = 0;
+        unsigned long long idle_ticks = 0;
+    };
+    CpuLoadSample m_lastCpuSample;
+
+    // \brief CPU load since the previous sample [0.0 - 1.0], -1.0 on error
+    float GetCPULoad();
+
     // \brief Timeout hysteresis [ms]
     const int timeout_hystheresis = 2000;
 

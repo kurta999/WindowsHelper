@@ -42,6 +42,28 @@ public:
     std::chrono::steady_clock::time_point last_execution;
 };
 
+// !\brief How far a view has consumed a buffer, and which fill of it.
+//
+// TrimIfFull and Clear discard the whole buffer, so an index taken before one
+// of those no longer refers to the same entries. The generation makes that
+// detectable instead of leaving the view to infer it from a shrinking size.
+struct ModbusLogCursor
+{
+    size_t index = 0;
+    uint64_t generation = 0;
+};
+
+// !\brief Entries a view has not seen yet, copied out of the buffer.
+//
+// `restarted` means the buffer was discarded since the previous call and
+// whatever the view is showing belongs to a fill that no longer exists.
+template<class TEntry>
+struct ModbusLogSlice
+{
+    std::vector<TEntry> entries;
+    bool restarted = false;
+};
+
 // !\brief The frame recording buffer and its CSV export.
 //
 // This was five loose public members of ModbusEntryHandler - two vectors, a
@@ -51,7 +73,10 @@ public:
 class ModbusFrameLog
 {
 public:
-    // !\brief Record one frame. Ignored while recording is off.
+    // !\brief Record one frame.
+    //
+    // Stores whatever it is given: the transport checks IsRecording before
+    // building the arguments, so this does not re-test the flag.
     void Append(uint8_t direction, uint8_t fcode, ModbusErrorType error, const uint8_t* data, size_t len);
 
     // !\brief Record one special-register read.
@@ -81,17 +106,24 @@ public:
     [[nodiscard]] bool ExportEvents(const std::filesystem::path& path,
         std::chrono::steady_clock::time_point start_time) const;
 
-    // The rendering code walks these incrementally, remembering where it left
-    // off, so they are exposed rather than copied out on every refresh.
-    [[nodiscard]] std::vector<std::unique_ptr<ModbusLogEntry>>& Frames() { return m_Frames; }
-    [[nodiscard]] const std::vector<std::unique_ptr<ModbusLogEntry>>& Frames() const { return m_Frames; }
-    [[nodiscard]] std::vector<std::unique_ptr<EventLogEntry>>& Events() { return m_Events; }
-    [[nodiscard]] const std::vector<std::unique_ptr<EventLogEntry>>& Events() const { return m_Events; }
+    // !\brief Entries appended since `cursor`, which is advanced to match.
+    //
+    // The polling worker fills these buffers, so a view cannot hold iterators
+    // into them: it takes the new entries as owning copies and renders them
+    // after the lock is released. Copying costs one batch per refresh, which
+    // is what arrived since the last one.
+    [[nodiscard]] ModbusLogSlice<ModbusLogEntry> TakeFramesSince(ModbusLogCursor& cursor) const;
+    [[nodiscard]] ModbusLogSlice<EventLogEntry> TakeEventsSince(ModbusLogCursor& cursor) const;
 
-    // !\brief The lock guarding the two buffers, for callers that iterate them.
-    [[nodiscard]] std::mutex& Mutex() const { return m_Mutex; }
+    [[nodiscard]] size_t FrameCount() const;
+    [[nodiscard]] size_t EventCount() const;
 
 private:
+    // !\brief Bumped when the buffer it belongs to is discarded, see
+    // ModbusLogCursor. One per buffer, so clearing the frames does not make
+    // the event view believe its own entries went away.
+    uint64_t m_FramesGeneration = 0;
+    uint64_t m_EventsGeneration = 0;
     mutable std::mutex m_Mutex;
     std::vector<std::unique_ptr<ModbusLogEntry>> m_Frames;
     std::vector<std::unique_ptr<EventLogEntry>> m_Events;

@@ -361,7 +361,6 @@ public:
     void AddMacroProfile(std::unique_ptr<MacroAppProfile> profile) { macros.push_back(std::move(profile)); }
     uint16_t GetKeyScanCode(const std::string& str);
     std::string GetKeyStringFromScanCode(int scancode);
-    const std::unordered_map<std::string, int>& GetHidScanCodeMap() { return scan_codes; }
 
     bool use_per_app_macro = true;
     bool advanced_key_binding = true;
@@ -369,6 +368,8 @@ public:
 
 private:
     bool IsKeyReserved(const std::string& key_code) const;
+
+    // !\brief Run whatever pressed_keys names. Caller must hold executor_mtx.
     void ExecuteKeypresses(bool directly_execute_alarm = false);
     void ExecuteForegroundKeypress();
 

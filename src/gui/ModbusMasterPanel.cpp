@@ -64,7 +64,6 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler) :
     m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
             m_handler.ToggleRecording(false, false);
-            inserted_until = 0;
         });
     h_sizer->Add(m_RecordingStop);
 
@@ -180,7 +179,6 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent, ModbusE
     m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
             m_handler.ToggleRecording(false, false);
-            inserted_until = 0;
         });
     h_sizer->Add(m_RecordingStop);
 
@@ -260,36 +258,12 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent, ModbusE
 
 void ModbusSpecialRegisterPanel::On10MsTimer()
 {
-    if(!m_handler.FrameLog().Events().empty())
-    {
-        if(m_grid->GetNumberRows() > m_handler.FrameLog().Events().size())
-        {
-            ClearRecordingsFromGrid();
-        }
+    ModbusLogSlice<EventLogEntry> slice = m_handler.FrameLog().TakeEventsSince(m_LogCursor);
+    if(slice.restarted)
+        ClearRecordingsFromGrid();
 
-        if(!is_something_inserted)
-            inserted_until = 0;
-
-        auto it = m_handler.FrameLog().Events().begin();
-        std::advance(it, inserted_until);
-        if(it == m_handler.FrameLog().Events().end())
-        {
-            //DBG("shit happend");
-            return;
-        }
-
-        if(it != m_handler.FrameLog().Events().end())
-        {
-            for(; it != m_handler.FrameLog().Events().end(); ++it)
-            {
-                AppendLog((*it)->last_execution, (*it)->data);
-                inserted_until++;
-            }
-            //inserted_until = std::distance(can_m_handler.m_LogEntries.begin(), it);
-            is_something_inserted = true;
-        }
-    }
-
+    for(const EventLogEntry& entry : slice.entries)
+        AppendLog(entry.last_execution, entry.data);
 }
 
 void ModbusSpecialRegisterPanel::OnKeyDown(wxKeyEvent& evt)
@@ -354,13 +328,11 @@ void ModbusSpecialRegisterPanel::AppendLog(std::chrono::steady_clock::time_point
 
 void ModbusSpecialRegisterPanel::ClearRecordingsFromGrid()
 {
+    /* See ModbusLogPanel::ClearRecordingsFromGrid. */
     int num_rows = m_grid->GetNumberRows();
     if(num_rows)
         m_grid->DeleteRows(0, num_rows);
     cnt = 0;
-
-    is_something_inserted = false;
-    inserted_until = 0;
 }
 
 void ModbusSpecialRegisterPanel::OnSize(wxSizeEvent& event)
@@ -502,13 +474,13 @@ void ModbusLogPanel::QueueValueChanges(IModbusValueObserver::Table table, const 
 
 void ModbusLogPanel::ClearRecordingsFromGrid()
 {
+    /* Empties the view only. Discarding the recording bumps the log's
+       generation, and the next drain repopulates from the start of the new
+       one, so the cursor does not need resetting here as well. */
     int num_rows = m_grid->GetNumberRows();
     if(num_rows)
         m_grid->DeleteRows(0, num_rows);
     cnt = 0;
-
-    is_something_inserted = false;
-    inserted_until = 0;
 }
 
 void ModbusLogPanel::On10MsTimer()
@@ -536,36 +508,12 @@ void ModbusLogPanel::On10MsTimer()
     last_rx_cnt = m_handler.GetRxFrameCount();
     last_err_cnt = m_handler.GetErrFrameCount();
 
-    if(!m_handler.FrameLog().Frames().empty())
-    {
-        if (m_grid->GetNumberRows() > m_handler.FrameLog().Frames().size())
-        {
-            ClearRecordingsFromGrid();
-        }
+    ModbusLogSlice<ModbusLogEntry> slice = m_handler.FrameLog().TakeFramesSince(m_LogCursor);
+    if(slice.restarted)
+        ClearRecordingsFromGrid();
 
-        if(!is_something_inserted)
-            inserted_until = 0;
-
-        auto it = m_handler.FrameLog().Frames().begin();
-        std::advance(it, inserted_until);
-        if(it == m_handler.FrameLog().Frames().end())
-        {
-            //DBG("shit happend");
-            return;
-        }
-
-
-        if(it != m_handler.FrameLog().Frames().end())
-        {
-            for(; it != m_handler.FrameLog().Frames().end(); ++it)
-            {
-                AppendLog((*it)->last_execution, (*it)->direction, (*it)->fcode, static_cast<uint8_t>((*it)->error_type), (*it)->data);
-                inserted_until++;
-            }
-            //inserted_until = std::distance(can_m_handler.m_LogEntries.begin(), it);
-            is_something_inserted = true;
-        }
-    }
+    for(ModbusLogEntry& entry : slice.entries)
+        AppendLog(entry.last_execution, entry.direction, entry.fcode, static_cast<uint8_t>(entry.error_type), entry.data);
 }
 
 void ModbusLogPanel::OnSize(wxSizeEvent& event)

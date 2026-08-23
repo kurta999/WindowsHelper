@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <format>
 #include <fstream>
 #include <filesystem>
@@ -204,11 +205,10 @@ public:
     void LogInternal(LogLevel lvl, const std::source_location& location, std::basic_string_view<T> msg, Args &&...args)
     {
         using string_type = get_fmt_ret_string_type<T>::type;
-        typename get_fmt_ret_string_type<T>::type formatted_msg = (sizeof...(args) != 0) ? std::vformat(msg, std::make_format_args<typename get_fmt_mkarg_type<T>::type>(args...)) : msg.data();
-        const auto now = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
-        const auto now_truncated_to_ms = std::chrono::floor<std::chrono::milliseconds>(now);
-        typename get_fmt_ret_string_type<T>::type str = std::vformat(HelperTraits<string_type>::gui_str, std::make_format_args<typename get_fmt_mkarg_type<T>::type>(now_truncated_to_ms, HelperTraits<string_type>::serverities[lvl], formatted_msg));
 
+        /* Both rejection tests read only the caller's arguments, so they run
+           before any formatting: a suppressed line must not pay for vformat
+           twice plus a time-zone lookup. */
         if(lvl < m_DefaultLogLevel)
             return;
 
@@ -221,19 +221,28 @@ public:
             }
         }
 
+        typename get_fmt_ret_string_type<T>::type formatted_msg = (sizeof...(args) != 0) ? std::vformat(msg, std::make_format_args<typename get_fmt_mkarg_type<T>::type>(args...)) : msg.data();
+        const auto now = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
+        const auto now_truncated_to_ms = std::chrono::floor<std::chrono::milliseconds>(now);
+        typename get_fmt_ret_string_type<T>::type str = std::vformat(HelperTraits<string_type>::gui_str, std::make_format_args<typename get_fmt_mkarg_type<T>::type>(now_truncated_to_ms, HelperTraits<string_type>::serverities[lvl], formatted_msg));
+
         std::unique_lock lock(m_mutex);
 
         const char* file_name_only = nullptr;
         const char* filename = location.file_name();  /* get filename from file path - __FILE__ macro gives abosulte path for filename */
+        /* source_location::file_name() is always narrow, so the separators are
+           compared as char whatever character type the message uses. The scan
+           starts at the last character, not at the terminating NUL. */
         for(std::size_t i = strlen_helper(location.file_name()); i > 0; i--)
         {
-            if(filename[i] == HelperTraits<string_type>::slash || filename[i] == HelperTraits<string_type>::backslash)
+            const char c = filename[i - 1];
+            if(c == '/' || c == '\\')
             {
-                file_name_only = &filename[i + 1];
+                file_name_only = &filename[i];
                 break;
             }
         }
-        
+
         if(lvl >= LogLevel::Verbose && lvl <= LogLevel::Critical)
         {
             /* if we're using wide strings */
@@ -258,6 +267,13 @@ public:
         /* The whole path is the fallback: the search above finds no separator for
            a bare file name, and it leaves file_name_only null. */
         const char* short_name = file_name_only ? file_name_only : filename;
+
+        /* Drained by AppendPreinitedEntries once a log view registers itself. A
+           run without one - tests, CI, any headless service - never drains, so
+           the queue keeps the most recent entries and drops the oldest instead
+           of growing for the lifetime of the process. */
+        if(preinit_entries.size() >= kMaxPendingEntries)
+            preinit_entries.pop_front();
         preinit_entries.push_back({ std::string(short_name), NarrowLogText(str) });
     }
 
@@ -314,8 +330,11 @@ private:
     // !\brief File handle for log 
     std::ofstream fLog;
 
-    // !\brief Preinited log messages
-    std::vector<LogEntry> preinit_entries;
+    // !\brief Upper bound on undrained entries, see LogInternal.
+    static constexpr std::size_t kMaxPendingEntries = 1000;
+
+    // !\brief Log messages waiting to be published to the log view
+    std::deque<LogEntry> preinit_entries;
 
     // !\brief Pointer to LogPanel
     ILogHelper* m_helper = nullptr;

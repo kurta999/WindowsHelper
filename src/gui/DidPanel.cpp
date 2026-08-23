@@ -125,7 +125,9 @@ DidPanel::DidPanel(wxFrame* parent, CanEntryHandler& can_handler, DidHandler& di
                 if(!did)
                     continue;
 
-                std::unique_lock lock{ m_didHandler.m };  /* TODO: solve this deadlock if it's called while already being processed */
+                /* AddDidToReadQueue takes the handler's mutex itself. Taking it
+                   here as well deadlocked on the first selected row, because
+                   that mutex is not recursive. */
                 m_didHandler.AddDidToReadQueue(*did);
             }
             m_didHandler.NotifyDidUpdate();
@@ -201,6 +203,10 @@ void DidPanel::UpdateDidList()
         did_grid->m_grid->DeleteRows(0, did_grid->m_grid->GetNumberRows());
     did_grid->cnt = 0;
 
+    /* Rebuilt on user action, not per tick, so the worker is held off for the
+       rebuild rather than the list being read while it writes. */
+    std::scoped_lock lock{ m_didHandler.m };
+
     m_didHandler.m_UpdatedDids.clear();
     for(auto& i : m_didHandler.m_DidList)
     {
@@ -226,6 +232,9 @@ void DidPanel::On100msTimer()
 
     if(!is_dids_initialized)
     {
+        /* Runs once, so the worker is held off for the initial fill rather
+           than the entries being read while it writes them. */
+        std::scoped_lock lock{ m_didHandler.m };
         for(auto& i : m_didHandler.m_DidList)
         {
             did_grid->AddRow(i.second);
@@ -233,52 +242,75 @@ void DidPanel::On100msTimer()
         is_dids_initialized = true;
     }
 
-    if(!m_didHandler.m_UpdatedDids.empty())
+    /* The UDS worker fills m_UpdatedDids and the entries it points at, so what
+       is rendered is copied out under the handler's lock first. Rendering used
+       to read the live entries with the lock commented out, and holding it
+       across this many wxGrid calls would stall the worker instead. */
+    struct DidUpdate
     {
-        //std::unique_lock lock{ m_didHandler.m };
-        for(auto& did : m_didHandler.m_UpdatedDids)
+        uint16_t row;
+        uint16_t nrc;
+        std::string value_str;
+        boost::posix_time::ptime last_update;
+    };
+    std::vector<DidUpdate> updates;
+    {
+        std::scoped_lock lock{ m_didHandler.m };
+        updates.reserve(m_didHandler.m_UpdatedDids.size());
+        for(uint16_t did : m_didHandler.m_UpdatedDids)
         {
-            auto& did_it = m_didHandler.m_DidList[did];
-            uint16_t did_row = did_grid->did_to_row[did];
+            /* find rather than operator[]: the latter inserts a null entry for
+               a DID that is not in the list, and a row 0 for one that has no
+               grid row yet. */
+            const auto entry = m_didHandler.m_DidList.find(did);
+            const auto row = did_grid->did_to_row.find(did);
+            if(entry == m_didHandler.m_DidList.end() || !entry->second || row == did_grid->did_to_row.end())
+                continue;
 
-            if(did_it->nrc != 0)
-            {
-                switch(did_it->nrc)
-                {
-                    case 0x78:
-                    {
-                        did_grid->m_grid->SetCellValue(wxGridCellCoords(did_row, DidGridCol::Did_Value), "Pending... NRC 78");
-                        did_grid->m_grid->SetCellBackgroundColour(did_row, DidGridCol::Did_Value, *wxBLUE);
-                        break;
-                    }
-                    default:
-                    {
-                        did_grid->m_grid->SetCellValue(wxGridCellCoords(did_row, DidGridCol::Did_Value), wxString::Format("NRC %X", did_it->nrc));
-                        did_grid->m_grid->SetCellBackgroundColour(did_row, DidGridCol::Did_Value, *wxRED);
-
-                        wxFont cell_font = did_grid->m_grid->GetCellFont(did_row, Did_Name);
-                        cell_font.SetWeight(wxFONTWEIGHT_NORMAL);
-                        did_grid->m_grid->SetCellFont(did_row, Did_Name, cell_font);
-                        break;
-                    }
-                }
-            }
-            else
-            {
-                did_grid->m_grid->SetCellValue(wxGridCellCoords(did_row, DidGridCol::Did_Value), did_it->value_str);
-                wxFont cell_font = did_grid->m_grid->GetCellFont(did_row, Did_Name);
-                cell_font.SetWeight(wxFONTWEIGHT_BOLD);
-                did_grid->m_grid->SetCellFont(did_row, Did_Name, cell_font);
-                did_grid->m_grid->SetCellBackgroundColour(did_row, DidGridCol::Did_Value, (did_row & 1) ? 0xE6E6E6 : 0xFFFFFF);
-            }
-
-            if(!did_it->last_update.is_not_a_date_time())
-            {
-                wxString last_update_str = boost::posix_time::to_iso_extended_string(did_it->last_update);
-                did_grid->m_grid->SetCellValue(wxGridCellCoords(did_row, DidGridCol::Did_Timestamp), last_update_str);
-            }
+            updates.push_back({ row->second, entry->second->nrc, entry->second->value_str, entry->second->last_update });
         }
         m_didHandler.m_UpdatedDids.clear();
+    }
+
+    for(const DidUpdate& update : updates)
+    {
+        const uint16_t did_row = update.row;
+        if(update.nrc != 0)
+        {
+            switch(update.nrc)
+            {
+                case 0x78:
+                {
+                    did_grid->m_grid->SetCellValue(wxGridCellCoords(did_row, DidGridCol::Did_Value), "Pending... NRC 78");
+                    did_grid->m_grid->SetCellBackgroundColour(did_row, DidGridCol::Did_Value, *wxBLUE);
+                    break;
+                }
+                default:
+                {
+                    did_grid->m_grid->SetCellValue(wxGridCellCoords(did_row, DidGridCol::Did_Value), wxString::Format("NRC %X", update.nrc));
+                    did_grid->m_grid->SetCellBackgroundColour(did_row, DidGridCol::Did_Value, *wxRED);
+
+                    wxFont cell_font = did_grid->m_grid->GetCellFont(did_row, Did_Name);
+                    cell_font.SetWeight(wxFONTWEIGHT_NORMAL);
+                    did_grid->m_grid->SetCellFont(did_row, Did_Name, cell_font);
+                    break;
+                }
+            }
+        }
+        else
+        {
+            did_grid->m_grid->SetCellValue(wxGridCellCoords(did_row, DidGridCol::Did_Value), update.value_str);
+            wxFont cell_font = did_grid->m_grid->GetCellFont(did_row, Did_Name);
+            cell_font.SetWeight(wxFONTWEIGHT_BOLD);
+            did_grid->m_grid->SetCellFont(did_row, Did_Name, cell_font);
+            did_grid->m_grid->SetCellBackgroundColour(did_row, DidGridCol::Did_Value, (did_row & 1) ? 0xE6E6E6 : 0xFFFFFF);
+        }
+
+        if(!update.last_update.is_not_a_date_time())
+        {
+            wxString last_update_str = boost::posix_time::to_iso_extended_string(update.last_update);
+            did_grid->m_grid->SetCellValue(wxGridCellCoords(did_row, DidGridCol::Did_Timestamp), last_update_str);
+        }
     }
 }
 

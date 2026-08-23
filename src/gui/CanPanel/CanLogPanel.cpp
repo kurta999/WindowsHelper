@@ -316,11 +316,17 @@ CanLogForFrameDialog::CanLogForFrameDialog(wxWindow* parent)
     m_Log = new wxListBox(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, 0, 0, wxLB_SINGLE | wxLB_HSCROLL | wxLB_NEEDED_SB);
     m_Log->Bind(wxEVT_LEFT_DCLICK, [this](wxMouseEvent& event)
         {
-            wxClipboard* clip = new wxClipboard();
-            clip->Clear();
-            clip->SetData(new wxTextDataObject(m_Log->GetString(m_Log->GetSelection())));
-            clip->Flush();
-            clip->Close();
+            const int selection = m_Log->GetSelection();
+            if(selection == wxNOT_FOUND)
+                return;
+
+            /* See LogPanel: this used to leak a wxClipboard per double-click. */
+            if(wxTheClipboard->Open())
+            {
+                wxTheClipboard->SetData(new wxTextDataObject(m_Log->GetString(selection)));
+                wxTheClipboard->Flush();
+                wxTheClipboard->Close();
+            }
         });
     sizerTop->Add(m_Log, wxSizerFlags(1).Left().Expand());
 

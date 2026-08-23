@@ -206,8 +206,11 @@ private:
 
 	bool m_AutoScroll = false;
 	size_t cnt = 0;
-	bool is_something_inserted = false;
-	std::size_t inserted_until = 0;
+
+	/* How far this grid has consumed the recording. The worker thread owns the
+	   buffer, so the panel takes the new entries by value instead of walking
+	   it. */
+	ModbusLogCursor m_LogCursor;
 	std::array<PendingModbusRowUpdates, 4> m_pendingValueChanges;
 
 	/* The handler is handed in rather than fetched from wxGetApp() on every
@@ -245,8 +248,9 @@ private:
 
 	bool m_AutoScroll = true;
 	size_t cnt = 0;
-	bool is_something_inserted = false;
-	std::size_t inserted_until = 0;
+
+	/* See ModbusLogPanel::m_LogCursor. */
+	ModbusLogCursor m_LogCursor;
 
 	/* The handler is handed in rather than fetched from wxGetApp() on every
 	   use. docs/code-style.md: "A class gets its collaborators through its

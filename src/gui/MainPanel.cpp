@@ -444,7 +444,7 @@ void MainPanel::UpdateStatuses()
 	std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
 	if(modbus_handler->GetSerial().IsEnabled())
 	{
-		if(CanSerialPort::Get()->IsOk())
+		if(modbus_handler->GetSerial().IsOk())
 		{
 			m_ModbusStatus->SetLabelText("Modbus: OK");
 			m_ModbusStatus->SetForegroundColour(*wxGREEN);

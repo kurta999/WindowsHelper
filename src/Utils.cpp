@@ -226,43 +226,49 @@ using namespace std::chrono_literals;
 #ifdef _WIN32
 	IFolderView2* GetFolderView2()
 	{
-		IFolderView2* pfv = NULL;
-		static bool inited = false;
+		/* COM is initialized per thread, so the flag that remembers it has to be
+		   per thread as well - a process-wide static let every thread after the
+		   first skip its own CoInitialize. */
+		static thread_local bool inited = false;
 		if(!inited)
 		{
-			if(SUCCEEDED(CoInitialize(0)))
-				inited = true;
+			if(FAILED(CoInitialize(0)))
+				return nullptr;
+			inited = true;
 		}
-		HWND hwndFind = GetForegroundWindow();
-		IShellWindows* psw;
-		if(SUCCEEDED(CoCreateInstance(CLSID_ShellWindows, NULL, CLSCTX_LOCAL_SERVER, IID_IShellWindows, (void**)&psw)) && inited)
+
+		/* Every one of these starts null. They used to be declared uninitialized
+		   and handed to SAFE_RELEASE on the paths where the call that fills them
+		   had failed, so the release read a garbage pointer. */
+		IFolderView2* pfv = nullptr;
+		IShellWindows* psw = nullptr;
+		const HWND hwndFind = GetForegroundWindow();
+
+		if(SUCCEEDED(CoCreateInstance(CLSID_ShellWindows, NULL, CLSCTX_LOCAL_SERVER, IID_IShellWindows, (void**)&psw)))
 		{
 			VARIANT v;
 			V_VT(&v) = VT_I4;
-			IDispatch* pdisp;
+			IDispatch* pdisp = nullptr;
 			BOOL fFound = FALSE;
 			for(V_I4(&v) = 0; !fFound && psw->Item(v, &pdisp) == S_OK; V_I4(&v)++)
 			{
-				IWebBrowserApp* pwba;
+				IWebBrowserApp* pwba = nullptr;
 				if(SUCCEEDED(pdisp->QueryInterface(IID_IWebBrowserApp, (void**)&pwba)))
 				{
 					HWND hwndWBA;
 					if(SUCCEEDED(pwba->get_HWND((LONG_PTR*)&hwndWBA)) && hwndWBA == hwndFind)
 					{
 						fFound = TRUE;
-						IServiceProvider* psp;
+						IServiceProvider* psp = nullptr;
 						if(SUCCEEDED(pwba->QueryInterface(IID_IServiceProvider, (void**)&psp)))
 						{
-							IShellBrowser* psb;
+							IShellBrowser* psb = nullptr;
 							if(SUCCEEDED(psp->QueryService(SID_STopLevelBrowser, IID_IShellBrowser, (void**)&psb)))
 							{
-								IShellView* psv;
+								IShellView* psv = nullptr;
 								if(SUCCEEDED(psb->QueryActiveShellView(&psv)))
 								{
-									if(SUCCEEDED(psv->QueryInterface(IID_IFolderView2, (void**)&pfv)))
-									{
-
-									}
+									(void)psv->QueryInterface(IID_IFolderView2, (void**)&pfv);
 								}
 								SAFE_RELEASE(psv);
 							}
@@ -270,11 +276,14 @@ using namespace std::chrono_literals;
 						}
 						SAFE_RELEASE(psp);
 					}
+					/* Released once. The second release here dropped a reference
+					   this function never took. */
 					SAFE_RELEASE(pwba);
 				}
-				SAFE_RELEASE(pwba);
+				/* Released per iteration: releasing after the loop leaked every
+				   window the search walked past. */
+				SAFE_RELEASE(pdisp);
 			}
-			SAFE_RELEASE(pdisp);
 		}
 		SAFE_RELEASE(psw);
 		return pfv;

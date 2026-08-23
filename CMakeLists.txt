@@ -798,6 +798,7 @@ if(BUILD_TESTING)
         tests/e2e/IsoTpUdsE2ETests.cpp
         tests/e2e/ModbusE2ETests.cpp
         tests/e2e/ModbusEntryHandlerE2ETests.cpp
+        tests/e2e/ModbusFrameLogTests.cpp
         tests/e2e/SensorPipelineE2ETests.cpp
         tests/e2e/TcpBackendE2ETests.cpp
         tests/e2e/support/CanBusSimulator.cpp

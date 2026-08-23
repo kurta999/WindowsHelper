@@ -59,7 +59,9 @@ public:
     std::expected<std::vector<uint16_t>, ModbusError> ReadInputRegisters(uint8_t slave_id, uint16_t read_offset, uint16_t read_count);
     ModbusCustomCommandResult SendCustomCommand(const std::vector<uint8_t>& frame);
 
-    uint16_t m_ResponseTimeout = 5000;
+    /* Read by the polling worker while the settings load and the GUI spin
+       control write it. */
+    std::atomic<uint16_t> m_ResponseTimeout = 5000;
 
     size_t GetTimeoutPackets() { return timeout_packets; }
     void ResetTimeoutPackets() { timeout_packets = 0; }

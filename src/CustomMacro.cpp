@@ -566,6 +566,7 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
 }
 void CustomMacro::SimulateKeypress(const std::string& key, bool directly_execute_alarm)
 {
+    std::scoped_lock lock(executor_mtx);
     pressed_keys = key;
     ExecuteKeypresses(directly_execute_alarm);
     pressed_keys.clear();
@@ -598,6 +599,14 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
         log_buffer();
         return;
     }
+
+    /* pressed_keys is accumulated here and consumed by ExecuteKeypresses, which
+       used to be the only place that locked. The keypad's serial thread and the
+       Corsair HID thread both arrive here, so the two halves have to be one
+       critical section rather than an unlocked build-up followed by a locked
+       read. Taken after the measurement and length checks, which touch nothing
+       shared. */
+    std::scoped_lock lock(executor_mtx);
 
     if(macro_key_frame::IsResetFrame(data)) /* in case of sudden STM32 reset */
     {
@@ -674,7 +683,8 @@ std::string CustomMacro::GetKeyStringFromScanCode(int scancode)
 
 void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
 {
-    std::scoped_lock lock(executor_mtx);
+    /* The caller holds executor_mtx: pressed_keys is built up by the caller and
+       read here, so the lock has to span both. */
 
     /* Features get first refusal on the key. This used to be an if-chain naming
        six services; the chain is now a registry the composition root fills. */

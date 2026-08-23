@@ -24,9 +24,16 @@ constexpr uint32_t DEFAULT_TXTCTRL_BACKGROUND = 0x00F0F0F0;
 // parsing to wxWidgets for the sake of a constant.
 constexpr uint32_t DEFAULT_TXTCTRL_FOREGROUND = 0x00000000;
 
+/* Braced: unbraced, the trailing else of an if/else bound to this macro's if
+   rather than the caller's, and the release ran on the wrong branch. */
 #define SAFE_RELEASE(name) \
-	if(name) \
-		name->Release();
+	do { \
+		if(name) \
+		{ \
+			(name)->Release(); \
+			(name) = nullptr; \
+		} \
+	} while(0)
 
 /* input for red: 0x00FF0000, excepted input for wxColor 0x0000FF */
 #define RGB_TO_WXCOLOR(color) \
