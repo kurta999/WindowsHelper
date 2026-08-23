@@ -79,6 +79,11 @@ private:
     void OnSize(wxSizeEvent& evt);
     void OnAuiRightClick(wxAuiNotebookEvent& evt);
 
+    /* The two page commands with a dialog behind them. The other four
+       are a single call each and stay in the menu table. */
+    void RenamePage(int page_id);
+    void ChangePageIcon(int page_id);
+
 	void OnPreReload(uint8_t page) override;
 	void OnPreReloadColumns(uint8_t pages, uint8_t cols) override;
 	void OnCommandLoaded(uint8_t page, uint8_t col, CommandTypes cmd) override;
@@ -122,6 +127,14 @@ private:
     void AddSeparatorElement(uint8_t col, Separator s);
 
     void UpdateCommandButon(Command* c, wxButton* btn, bool force_font_reset = false);
+
+    /* The edit dialog and its twelve setters, which is the only menu
+       command here long enough not to read as one action. */
+    void EditCommand(Command* c, wxButton* btn);
+
+    /* The column `btn` sits in, or 0xFF when it is in none - the value
+       the two copies of this search already used as their sentinel. */
+    [[nodiscard]] uint8_t ColumnOfButton(wxButton* btn);
     void DeleteCommandButton(Command* c, wxButton* btn);
 
     void Execute(Command* c);
