@@ -128,14 +128,14 @@ public:
 
     void Init() override;
     void SetMediator(ICmdHelper* mediator) override;
-    void AddCommand(uint8_t page, uint8_t col, Command cmd) override;
+    void AddCommand(uint8_t page_number, uint8_t col_number, Command cmd) override;
     void RotateCommand(uint8_t page, uint8_t col, Command& cmd, uint8_t direction) override;
-    void AddSeparator(uint8_t page, uint8_t col, Separator sep) override;
-    void AddCol(uint8_t page, uint8_t dest_index) override;
-    void DeleteCol(uint8_t page, uint8_t dest_index) override;
-    void AddPage(uint8_t page, uint8_t dest_index) override;
-    void CopyPage(uint8_t page, uint8_t dest_index) override;
-    void DeletePage(uint8_t page) override;
+    void AddSeparator(uint8_t page_number, uint8_t col_number, Separator sep) override;
+    void AddCol(uint8_t page_index, uint8_t dest_index) override;
+    void DeleteCol(uint8_t page_index, uint8_t dest_index) override;
+    void AddPage(uint8_t page_index, uint8_t dest_index) override;
+    void CopyPage(uint8_t page_index, uint8_t dest_index) override;
+    void DeletePage(uint8_t page_index) override;
     bool ReloadCommandsFromFile(const char* path = COMMAND_FILE_PATH) override;
     bool Save(const char* path = COMMAND_FILE_PATH) override;
     bool SaveToTempAndReload() override;
@@ -149,7 +149,7 @@ public:
 
     static void WriteDefaultCommandsFile();
 private:
-    bool AddItem(uint8_t page, uint8_t col, CommandTypes item);
+    bool AddItem(uint8_t page_number, uint8_t col_number, CommandTypes item);
 
     uint8_t m_Cols = 2;
     CommandStorage m_Commands;

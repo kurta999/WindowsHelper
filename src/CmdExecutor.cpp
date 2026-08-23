@@ -404,16 +404,17 @@ void CmdExecutor::SetMediator(ICmdHelper* mediator)
     m_CmdMediator = mediator;
 }
 
-void CmdExecutor::AddCommand(uint8_t page, uint8_t col, Command cmd)
+void CmdExecutor::AddCommand(uint8_t page_number, uint8_t col_number, Command cmd)
 {
-    if(AddItem(page, col, std::make_shared<Command>(std::move(cmd))))
+    if(AddItem(page_number, col_number, std::make_shared<Command>(std::move(cmd))))
     {
         if(m_CmdMediator)
-            m_CmdMediator->OnCommandLoaded(page, col, m_Commands[page - 1][col - 1].back());
+            m_CmdMediator->OnCommandLoaded(page_number, col_number,
+                m_Commands[page_number - 1][col_number - 1].back());
     }
 }
 
-void CmdExecutor::RotateCommand([[maybe_unused]] uint8_t page, [[maybe_unused]] uint8_t col,
+void CmdExecutor::RotateCommand([[maybe_unused]] uint8_t page_number, [[maybe_unused]] uint8_t col_number,
     [[maybe_unused]] Command& cmd, [[maybe_unused]] uint8_t direction)
 {
     /* Not implemented: reordering a command inside its column has no storage
@@ -421,10 +422,11 @@ void CmdExecutor::RotateCommand([[maybe_unused]] uint8_t page, [[maybe_unused]] 
        as an explicit no-op rather than being silently absent. */
 }
 
-void CmdExecutor::AddSeparator(uint8_t page, uint8_t col, Separator sep)
+void CmdExecutor::AddSeparator(uint8_t page_number, uint8_t col_number, Separator sep)
 {
-    if(AddItem(page, col, sep) && m_CmdMediator)
-        m_CmdMediator->OnCommandLoaded(page, col, m_Commands[page - 1][col - 1].back());
+    if(AddItem(page_number, col_number, sep) && m_CmdMediator)
+        m_CmdMediator->OnCommandLoaded(page_number, col_number,
+            m_Commands[page_number - 1][col_number - 1].back());
 }
 
 void CmdExecutor::Execute(Command& command)
@@ -432,29 +434,63 @@ void CmdExecutor::Execute(Command& command)
     command.Execute(m_CommandRunner, m_CommandTextResolver);
 }
 
-bool CmdExecutor::AddItem(uint8_t page, uint8_t col, CommandTypes item)
+bool CmdExecutor::AddItem(uint8_t page_number, uint8_t col_number, CommandTypes item)
 {
-    if(page > 0 && page <= m_Commands.size() && col > 0 && col <= m_Commands[page - 1].size())
+    if(page_number > 0 && page_number <= m_Commands.size() &&
+        col_number > 0 && col_number <= m_Commands[page_number - 1].size())
     {
-        m_Commands[page - 1][col - 1].push_back(std::move(item));
+        m_Commands[page_number - 1][col_number - 1].push_back(std::move(item));
         return true;
     }
     return false;
 }
 
-void CmdExecutor::AddCol(uint8_t page, uint8_t dest_index)
+namespace
 {
+/* The five methods below indexed their vectors without checking, so a page
+   index past the end was undefined behaviour rather than a refusal. AddItem
+   above has always checked; these now match it. */
+[[nodiscard]] bool IsPage(const CommandStorage& storage, uint8_t page_index)
+{
+    if(page_index < storage.size())
+        return true;
+    LOG(LogLevel::Warning, "No page at index {}; there are {}", page_index, storage.size());
+    return false;
+}
+
+[[nodiscard]] bool IsInsertPosition(std::size_t size, uint8_t dest_index)
+{
+    /* One past the end is a legal place to insert. */
+    if(dest_index <= size)
+        return true;
+    LOG(LogLevel::Warning, "Cannot insert at {}; the range holds {}", dest_index, size);
+    return false;
+}
+}
+
+void CmdExecutor::AddCol(uint8_t page_index, uint8_t dest_index)
+{
+    if(!IsPage(m_Commands, page_index) ||
+        !IsInsertPosition(m_Commands[page_index].size(), dest_index))
+        return;
+
     std::vector<CommandTypes> temp_cmds_per_page;
-    m_Commands[page].insert(m_Commands[page].begin() + dest_index, temp_cmds_per_page);
+    m_Commands[page_index].insert(m_Commands[page_index].begin() + dest_index, temp_cmds_per_page);
 }
 
-void CmdExecutor::DeleteCol(uint8_t page, uint8_t dest_index)
+void CmdExecutor::DeleteCol(uint8_t page_index, uint8_t dest_index)
 {
-    m_Commands[page].erase(m_Commands[page].begin() + dest_index);
+    if(!IsPage(m_Commands, page_index) || dest_index >= m_Commands[page_index].size())
+        return;
+
+    m_Commands[page_index].erase(m_Commands[page_index].begin() + dest_index);
 }
 
-void CmdExecutor::AddPage([[maybe_unused]] uint8_t page, uint8_t dest_index)  /* a new page starts empty, so the source page is not read */
+void CmdExecutor::AddPage([[maybe_unused]] uint8_t page_index, uint8_t dest_index)  /* a new page starts empty, so the source page is not read */
 {
+    if(!IsInsertPosition(m_Commands.size(), dest_index))
+        return;
+
     std::vector<std::vector<CommandTypes>> temp_cmds_per_page;
 
     std::vector<CommandTypes> cmd_types;
@@ -466,11 +502,14 @@ void CmdExecutor::AddPage([[maybe_unused]] uint8_t page, uint8_t dest_index)  /*
     m_CommandPageIcons.insert(m_CommandPageIcons.begin() + dest_index, "wxART_HARDDISK");
 }
 
-void CmdExecutor::CopyPage(uint8_t page, uint8_t dest_index)
+void CmdExecutor::CopyPage(uint8_t page_index, uint8_t dest_index)
 {
+    if(!IsPage(m_Commands, page_index) || !IsInsertPosition(m_Commands.size(), dest_index))
+        return;
+
     std::vector<std::vector<CommandTypes>> temp_cmds_per_page;
 
-    for(auto& cmd : m_Commands[page])
+    for(auto& cmd : m_Commands[page_index])
     {
         std::vector<CommandTypes> cmd_types;
         for(auto& col_cmd : cmd)
@@ -493,15 +532,18 @@ void CmdExecutor::CopyPage(uint8_t page, uint8_t dest_index)
         temp_cmds_per_page.push_back(std::move(cmd_types));
     }
     m_Commands.insert(m_Commands.begin() + dest_index, std::move(temp_cmds_per_page));
-    m_CommandPageNames.insert(m_CommandPageNames.begin() + dest_index, m_CommandPageNames[page]);
-    m_CommandPageIcons.insert(m_CommandPageIcons.begin() + dest_index, m_CommandPageIcons[page]);
+    m_CommandPageNames.insert(m_CommandPageNames.begin() + dest_index, m_CommandPageNames[page_index]);
+    m_CommandPageIcons.insert(m_CommandPageIcons.begin() + dest_index, m_CommandPageIcons[page_index]);
 }
 
-void CmdExecutor::DeletePage(uint8_t page)
+void CmdExecutor::DeletePage(uint8_t page_index)
 {
-    m_Commands.erase(m_Commands.begin() + page);
-    m_CommandPageNames.erase(m_CommandPageNames.begin() + page);
-    m_CommandPageIcons.erase(m_CommandPageIcons.begin() + page);
+    if(!IsPage(m_Commands, page_index))
+        return;
+
+    m_Commands.erase(m_Commands.begin() + page_index);
+    m_CommandPageNames.erase(m_CommandPageNames.begin() + page_index);
+    m_CommandPageIcons.erase(m_CommandPageIcons.begin() + page_index);
 }
 
 bool CmdExecutor::ReloadCommandsFromFile(const char* path)

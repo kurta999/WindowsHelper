@@ -388,6 +388,45 @@ TEST_F(CmdExecutorTest, DeletingAPageRemovesItsNameAndIconToo)
 
 /* --- The command file --- */
 
+TEST_F(CmdExecutorTest, PageAndColumnEditsOutsideTheLoadedRangeAreRefused)
+{
+	/* AddItem has always bounds-checked its 1-based page and column. The five
+	   0-based page and column methods indexed straight into the vectors, so a
+	   stale notebook selection was undefined behaviour rather than a refusal. */
+	const auto pages_before = executor->GetCommands().size();
+	const auto names_before = executor->GetPageNames().size();
+	ASSERT_GT(pages_before, 0u);
+
+	constexpr std::uint8_t past_the_end = 250;
+
+	executor->DeletePage(past_the_end);
+	executor->CopyPage(past_the_end, 0);
+	executor->CopyPage(0, past_the_end);
+	executor->AddPage(0, past_the_end);
+	executor->AddCol(past_the_end, 0);
+	executor->AddCol(0, past_the_end);
+	executor->DeleteCol(past_the_end, 0);
+	executor->DeleteCol(0, past_the_end);
+
+	EXPECT_EQ(executor->GetCommands().size(), pages_before);
+	EXPECT_EQ(executor->GetPageNames().size(), names_before);
+	EXPECT_EQ(executor->GetPageIcons().size(), names_before)
+		<< "the three page vectors have to stay the same length";
+}
+
+TEST_F(CmdExecutorTest, InsertingOnePastTheEndIsStillAllowed)
+{
+	/* The guard refuses dest_index > size, not dest_index == size: appending
+	   is a legitimate insert position and AddPage is called with it. */
+	const auto pages_before = executor->GetCommands().size();
+
+	executor->AddPage(0, static_cast<std::uint8_t>(pages_before));
+
+	EXPECT_EQ(executor->GetCommands().size(), pages_before + 1);
+	EXPECT_EQ(executor->GetPageNames().size(), pages_before + 1);
+	EXPECT_EQ(executor->GetPageIcons().size(), pages_before + 1);
+}
+
 TEST_F(CmdExecutorTest, ACommandFileSurvivesASaveAndLoadRoundTrip)
 {
     ScopedWorkingDirectory scope;
