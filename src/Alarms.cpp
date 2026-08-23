@@ -256,26 +256,44 @@ void AlarmEntryHandler::HandleKeypress(const std::string& key, bool force_timer_
 
 void AlarmEntryHandler::Tick()
 {
-    /* Held for the whole pass: the countdown runs on the worker thread while
-       the GUI arms, cancels and reloads alarms on its own. An event sink must
-       therefore not call back into the handler. */
-    std::scoped_lock lock{ m };
-
-    for(auto& a : entries)
+    /* What fired is collected under the lock and announced after it, the way
+       ArmFromPrompt already treats its prompt. Announcing while holding the
+       lock meant a sink could not call back into the handler, and the macro
+       sink does exactly that: OnAlarmMacroRequested runs the macro, whose
+       engine takes its own lock and can arm alarms through HandleKeypress.
+       Held both ways round, those two locks could close on each other. */
+    struct FiredAlarm
     {
-        if(!a->is_armed)
-            continue;
+        std::string trigger_key;
+        std::string name;
+    };
+    std::vector<FiredAlarm> fired;
 
-        a->duration--;
-        if(a->duration.count() > 0)
-            continue;
+    {
+        std::scoped_lock lock{ m };
 
-        if(a->trigger == AlarmTrigger::Macro && m_EventSink)
+        for(auto& a : entries)
         {
-            m_EventSink->OnAlarmMacroRequested(a->trigger_key);
-            m_EventSink->OnAlarmTriggered(a->name);
+            if(!a->is_armed)
+                continue;
+
+            a->duration--;
+            if(a->duration.count() > 0)
+                continue;
+
+            if(a->trigger == AlarmTrigger::Macro)
+                fired.emplace_back(a->trigger_key, a->name);  /* copied: entries may be reloaded */
+            a->is_armed = false;
         }
-        a->is_armed = false;
+    }
+
+    if(!m_EventSink)
+        return;
+
+    for(const FiredAlarm& alarm : fired)
+    {
+        m_EventSink->OnAlarmMacroRequested(alarm.trigger_key);
+        m_EventSink->OnAlarmTriggered(alarm.name);
     }
 }
 

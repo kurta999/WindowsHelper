@@ -445,6 +445,46 @@ TEST_F(AlarmTest, AMacroAlarmFiresItsKeyWhileAGuiAlarmJustDisarms)
         << "a GUI alarm must not raise a triggered notification";
 }
 
+TEST_F(AlarmTest, ASinkMayCallBackIntoTheHandlerWhileItIsBeingNotified)
+{
+    // The macro sink does exactly this in the application: OnAlarmMacroRequested
+    // runs the macro, and the macro engine arms alarms through HandleKeypress.
+    // Notifying under the handler's own lock made that a deadlock, and made the
+    // macro engine's lock and this one closable against each other.
+    class ReentrantSink final : public IAlarmEventSink
+    {
+    public:
+        AlarmEntryHandler* handler = nullptr;
+        bool cancelled_from_callback = false;
+
+        void OnAlarmLoaded(const AlarmEntry&) override {}
+        void OnAlarmArmed(const std::string&, std::chrono::seconds) override {}
+        void OnAlarmTriggered(const std::string&) override {}
+
+        void OnAlarmMacroRequested(const std::string&) override
+        {
+            /* Any handler call that takes the lock will do; cancelling is the
+               cheapest one that does not need a prompt. */
+            handler->CancelAlarm(handler->entries.front().get());
+            cancelled_from_callback = true;
+        }
+    };
+
+    loader.Add("Tea", AlarmTrigger::Macro, "CTRL+F1");
+    ReentrantSink reentrant;
+    AlarmEntryHandler reentrant_handler(loader, &prompt, &reentrant);
+    ASSERT_TRUE(reentrant_handler.Load());
+    reentrant.handler = &reentrant_handler;
+
+    prompt.answer = "0h0m1s";
+    reentrant_handler.SetupAlarm(reentrant_handler.entries.front().get());
+
+    reentrant_handler.Tick();  /* hangs if the notification runs under the lock */
+
+    EXPECT_TRUE(reentrant.cancelled_from_callback);
+    EXPECT_FALSE(reentrant_handler.entries.front()->is_armed);
+}
+
 TEST_F(AlarmTest, AnAlarmThatWasNeverArmedIsLeftAlone)
 {
     loader.Add("Tea", AlarmTrigger::Macro, "CTRL+F1");

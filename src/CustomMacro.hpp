@@ -370,7 +370,9 @@ private:
     bool IsKeyReserved(const std::string& key_code) const;
 
     // !\brief Run whatever pressed_keys names. Caller must hold executor_mtx.
-    void ExecuteKeypresses(bool directly_execute_alarm = false);
+    // !\return The key whose alarm the caller should arm after releasing
+    //          executor_mtx, or empty when the press was fully handled here.
+    [[nodiscard]] std::string ExecuteKeypresses(bool directly_execute_alarm = false);
     void ExecuteForegroundKeypress();
 
     HotkeyRegistry* m_Hotkeys = nullptr;

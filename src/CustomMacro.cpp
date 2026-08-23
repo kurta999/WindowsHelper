@@ -566,10 +566,16 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
 }
 void CustomMacro::SimulateKeypress(const std::string& key, bool directly_execute_alarm)
 {
-    std::scoped_lock lock(executor_mtx);
-    pressed_keys = key;
-    ExecuteKeypresses(directly_execute_alarm);
-    pressed_keys.clear();
+    std::string alarm_key;
+    {
+        std::scoped_lock lock(executor_mtx);
+        pressed_keys = key;
+        alarm_key = ExecuteKeypresses(directly_execute_alarm);
+        pressed_keys.clear();
+    }
+
+    if(!alarm_key.empty() && m_AlarmHandler)
+        m_AlarmHandler(alarm_key);
 }
 
 void CustomMacro::ProcessReceivedData(std::string_view data)
@@ -605,68 +611,74 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
        Corsair HID thread both arrive here, so the two halves have to be one
        critical section rather than an unlocked build-up followed by a locked
        read. Taken after the measurement and length checks, which touch nothing
-       shared. */
-    std::scoped_lock lock(executor_mtx);
-
-    if(macro_key_frame::IsResetFrame(data)) /* in case of sudden STM32 reset */
+       shared, and released before any alarm is armed. */
+    const std::string alarm_key = [&]() -> std::string
     {
-        LOG(LogLevel::Verbose, "Reset received");
-        pressed_keys.clear();
-    }
+        std::scoped_lock lock(executor_mtx);
 
-    if(parsed.error == macro_key_frame::ParseError::Crc)
-    {
-        LOG(LogLevel::Verbose, "CRC mismatch, received {:X} != {:X}",
-            parsed.received_crc, parsed.computed_crc);
-        log_buffer();
-        return;
-    }
-
-    const auto& k = parsed.frame;
-    if(macro_key_frame::IsAllReleased(k))
-    {
-        pressed_keys.clear();
-        return;
-    }
-
-    if(!pressed_keys.empty() && pressed_keys[pressed_keys.length() - 1] != '+')
-        pressed_keys += '+';
-
-    if(advanced_key_binding)
-    {
-        /* stop when only modifier keys are pressed */
-        if(std::ranges::all_of(k.keys, [](std::uint8_t key) { return key == 0; }))
-            return;
-    }
-
-    if(k.lshift)
-        pressed_keys += "LSHIFT";
-    else if(k.lalt)
-        pressed_keys += "LALT";
-    else if(k.lgui)
-        pressed_keys += "LGUI";
-    else if(k.lctrl)
-        pressed_keys += "LCTRL";
-    if(k.rshift)
-        pressed_keys += "RSHIFT";
-    else if(k.ralt)
-        pressed_keys += "RALT";
-    else if(k.rgui)
-        pressed_keys += "RGUI";
-    else if(k.rctrl)
-        pressed_keys += "RCTRL";
-
-    for(int i = 0; i != 1; i++) // TODO: k.keys.size()
-    {   /* only 1 addon key supported for now — still allows 700+ macros per application */
-        auto key_str = hid_scan_codes.find(k.keys[i]);
-        if(key_str != hid_scan_codes.end())
+        if(macro_key_frame::IsResetFrame(data)) /* in case of sudden STM32 reset */
         {
-            if(!pressed_keys.empty() && pressed_keys[pressed_keys.length() - 1] != '+')
-                pressed_keys += '+';
-            pressed_keys += key_str->second;
+            LOG(LogLevel::Verbose, "Reset received");
+            pressed_keys.clear();
         }
-    }
-    ExecuteKeypresses();
+
+        if(parsed.error == macro_key_frame::ParseError::Crc)
+        {
+            LOG(LogLevel::Verbose, "CRC mismatch, received {:X} != {:X}",
+                parsed.received_crc, parsed.computed_crc);
+            log_buffer();
+            return {};
+        }
+
+        const auto& k = parsed.frame;
+        if(macro_key_frame::IsAllReleased(k))
+        {
+            pressed_keys.clear();
+            return {};
+        }
+
+        if(!pressed_keys.empty() && pressed_keys[pressed_keys.length() - 1] != '+')
+            pressed_keys += '+';
+
+        if(advanced_key_binding)
+        {
+            /* stop when only modifier keys are pressed */
+            if(std::ranges::all_of(k.keys, [](std::uint8_t key) { return key == 0; }))
+                return {};
+        }
+
+        if(k.lshift)
+            pressed_keys += "LSHIFT";
+        else if(k.lalt)
+            pressed_keys += "LALT";
+        else if(k.lgui)
+            pressed_keys += "LGUI";
+        else if(k.lctrl)
+            pressed_keys += "LCTRL";
+        if(k.rshift)
+            pressed_keys += "RSHIFT";
+        else if(k.ralt)
+            pressed_keys += "RALT";
+        else if(k.rgui)
+            pressed_keys += "RGUI";
+        else if(k.rctrl)
+            pressed_keys += "RCTRL";
+
+        for(int i = 0; i != 1; i++) // TODO: k.keys.size()
+        {   /* only 1 addon key supported for now — still allows 700+ macros per application */
+            auto key_str = hid_scan_codes.find(k.keys[i]);
+            if(key_str != hid_scan_codes.end())
+            {
+                if(!pressed_keys.empty() && pressed_keys[pressed_keys.length() - 1] != '+')
+                    pressed_keys += '+';
+                pressed_keys += key_str->second;
+            }
+        }
+        return ExecuteKeypresses();
+    }();
+
+    if(!alarm_key.empty() && m_AlarmHandler)
+        m_AlarmHandler(alarm_key);
 }
 
 uint16_t CustomMacro::GetKeyScanCode(const std::string& str)
@@ -681,7 +693,7 @@ std::string CustomMacro::GetKeyStringFromScanCode(int scancode)
     return it != scan_codes.end() ? it->first : "INVALID";
 }
 
-void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
+std::string CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
 {
     /* The caller holds executor_mtx: pressed_keys is built up by the caller and
        read here, so the lock has to span both. */
@@ -689,15 +701,21 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
     /* Features get first refusal on the key. This used to be an if-chain naming
        six services; the chain is now a registry the composition root fills. */
     if(m_Hotkeys && m_Hotkeys->Dispatch(pressed_keys))
-        return;
+        return {};
 
     if(pressed_keys == bring_to_foreground_key)
     {
         ExecuteForegroundKeypress();
-        return;
+        return {};
     }
 
-    auto ExecuteGlobalMacro = [this, &directly_execute_alarm]()
+    /* Handed back for the caller to run once executor_mtx is released. Arming
+       an alarm asks the user for a duration, which blocks on a modal dialog,
+       and it reaches the alarm handler's own lock - neither belongs under this
+       one. */
+    std::string alarm_key;
+
+    auto ExecuteGlobalMacro = [this, &directly_execute_alarm, &alarm_key]()
     {
         if(macros.empty())
             return;
@@ -707,8 +725,7 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
         {
             if(macros[0]->flags[pressed_keys] == MacroFlags::Alarm && !directly_execute_alarm)
             {
-                if(m_AlarmHandler)
-                    m_AlarmHandler(pressed_keys);
+                alarm_key = pressed_keys;
                 return;
             }
             for(const auto& i : it->second)
@@ -755,6 +772,8 @@ void CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
     {
         ExecuteGlobalMacro();
     }
+
+    return alarm_key;
 }
 
 void CustomMacro::ExecuteForegroundKeypress()
