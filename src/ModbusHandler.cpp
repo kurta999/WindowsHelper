@@ -851,55 +851,40 @@ bool ModbusEntryHandler::WaitIfPaused(std::stop_token token)
     return !token.stop_requested();
 }
 
+void ModbusEntryHandler::PollBitTable(ModbusItemType& items, bool input_status,
+    IModbusValueObserver::Table table)
+{
+    if(items.empty())
+        return;
+
+    const auto result = ReadBitGroups(items, input_status);
+    if(!result)
+        return;
+
+    CountPolledFrames(*result);
+    HandleBoolReadingByOffset(result->values, items, table);
+}
+
+void ModbusEntryHandler::PollRegisterTable(ModbusItemType& items, RegisterTable source,
+    IModbusValueObserver::Table table)
+{
+    if(items.empty())
+        return;
+
+    const auto result = ReadRegisterGroups(items, source);
+    if(!result)
+        return;
+
+    CountPolledFrames(*result);
+    HandleRegisterReadingByOffset(result->values, items, table);
+}
+
 void ModbusEntryHandler::HandlePolling()
 {
-    if(!m_layout.coils.empty())
-    {
-        const auto result = ReadBitGroups(m_layout.coils, false);
-        if(result)
-        {
-            tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
-            rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
-            err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleBoolReadingByOffset(result->values, m_layout.coils, IModbusValueObserver::Table::Coils);
-        }
-    }
-
-    if(!m_layout.inputStatus.empty())
-    {
-        const auto result = ReadBitGroups(m_layout.inputStatus, true);
-        if(result)
-        {
-            tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
-            rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
-            err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleBoolReadingByOffset(result->values, m_layout.inputStatus, IModbusValueObserver::Table::InputStatus);
-        }
-    }
-
-    if(!m_layout.holding.empty())
-    {
-        const auto result = ReadRegisterGroups(m_layout.holding, RegisterTable::Holding);
-        if(result)
-        {
-            tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
-            rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
-            err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleRegisterReadingByOffset(result->values, m_layout.holding, IModbusValueObserver::Table::Holding);
-        }
-    }
-
-    if(!m_layout.input.empty())
-    {
-        const auto result = ReadRegisterGroups(m_layout.input, RegisterTable::Input);
-        if(result)
-        {
-            tx_frame_cnt.fetch_add(result->read_count, std::memory_order_relaxed);
-            rx_frame_cnt.fetch_add(result->read_count - result->failed_read_count, std::memory_order_relaxed);
-            err_frame_cnt.fetch_add(result->failed_read_count, std::memory_order_relaxed);
-            HandleRegisterReadingByOffset(result->values, m_layout.input, IModbusValueObserver::Table::Input);
-        }
-    }
+    PollBitTable(m_layout.coils, false, IModbusValueObserver::Table::Coils);
+    PollBitTable(m_layout.inputStatus, true, IModbusValueObserver::Table::InputStatus);
+    PollRegisterTable(m_layout.holding, RegisterTable::Holding, IModbusValueObserver::Table::Holding);
+    PollRegisterTable(m_layout.input, RegisterTable::Input, IModbusValueObserver::Table::Input);
 }
 
 std::optional<uint16_t> ModbusEntryHandler::ResolveAddress(const ModbusItem& item, uint16_t table_offset) const

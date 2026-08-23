@@ -248,6 +248,22 @@ private:
     std::optional<GroupedModbusRegisterReadResult> ReadRegisterGroups(const ModbusItemType& items,
         RegisterTable table);
     std::optional<GroupedModbusBitReadResult> ReadBitGroups(const ModbusItemType& items, bool input_status);
+
+    /* !\brief Reads one table and hands the values on.
+       The four tables were polled by four blocks that differed only in which
+       table, which read and which decode - the three frame counters were
+       stepped identically in each. */
+    void PollBitTable(ModbusItemType& items, bool input_status, IModbusValueObserver::Table table);
+    void PollRegisterTable(ModbusItemType& items, RegisterTable source, IModbusValueObserver::Table table);
+
+    /* !\brief What one grouped read did to the frame counts. */
+    template <typename ReadResult>
+    void CountPolledFrames(const ReadResult& result)
+    {
+        tx_frame_cnt.fetch_add(result.read_count, std::memory_order_relaxed);
+        rx_frame_cnt.fetch_add(result.read_count - result.failed_read_count, std::memory_order_relaxed);
+        err_frame_cnt.fetch_add(result.failed_read_count, std::memory_order_relaxed);
+    }
     bool WaitIfPaused(std::stop_token token);
     void StopWorker();
     void HandlePolling();
