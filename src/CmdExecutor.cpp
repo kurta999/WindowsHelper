@@ -1,5 +1,6 @@
 #include "pch_core.hpp"
 #include "CmdExecutor.hpp"
+#include "CommandParams.hpp"
 #include "utils/XmlDocument.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
@@ -45,101 +46,73 @@ void CmdExecutor::ExecuteByName(const std::string& page_name, const std::string&
     }
 }
 
+/* The three walks below share command_params::Next. Each keeps its own idea of
+   where to resume, because that is what differs between them: substituting a
+   value moves past what it wrote, collecting a default moves past the closing
+   marker, and writing a default back stays inside the placeholder it edited. */
+
 std::string Command::HandleParameters()
 {
-    constexpr size_t param_len = std::char_traits<char>::length("[({PARAM:");
+    std::string new_cmd{ m_cmd };
     size_t param_count = 0;
     size_t pos = 1;
 
-    std::string new_cmd{ m_cmd };
     while(pos < m_cmd.length() - 1)
     {
-        size_t first_end = new_cmd.find("})]", pos + 3);
-        size_t first_pos = new_cmd.substr(0, first_end).find("[({PARAM:", pos - 1);
-
-        if(first_pos != std::string::npos && first_end != std::string::npos)
-        {
-            std::string ret = utils::extract_string(new_cmd, first_pos, first_end, param_len);
-            DBG("ret: %s", ret.c_str());
-
-            size_t to_erase = (first_end + 3) - first_pos;
-            size_t replace_len = m_params.size() <= param_count ? ret.length() : m_params[param_count].length();
-
-            new_cmd.erase(first_pos, to_erase);
-            new_cmd.insert(first_pos, m_params.size() <= param_count ? ret : m_params[param_count]);
-
-            pos = first_pos + replace_len;
-            ++param_count;
-        }
-        else
-        {
+        const auto found = command_params::Next(new_cmd, pos);
+        if(!found)
             break;
-        }
+
+        const std::string fallback = new_cmd.substr(found->value_begin, found->value_length());
+        const std::string& value = m_params.size() <= param_count ? fallback : m_params[param_count];
+
+        new_cmd.erase(found->begin, found->end() - found->begin);
+        new_cmd.insert(found->begin, value);
+
+        pos = found->begin + value.length();
+        ++param_count;
     }
     return new_cmd;
 }
 
 void Command::LoadParametersFromString()
 {
-    constexpr size_t param_len = std::char_traits<char>::length("[({PARAM:");
-    size_t param_count = 0;
     size_t pos = 1;
 
-    std::string new_cmd{ m_cmd };
     while(pos < m_cmd.length() - 1)
     {
-        size_t first_end = new_cmd.find("})]", pos + 3);
-        size_t first_pos = new_cmd.substr(0, first_end).find("[({PARAM:", pos - 1);
-
-        if(first_pos != std::string::npos && first_end != std::string::npos)
-        {
-            std::string ret = utils::extract_string(new_cmd, first_pos, first_end, param_len);
-            m_params.push_back(ret);
-
-            pos = first_end;
-            ++param_count;
-        }
-        else
-        {
+        const auto found = command_params::Next(m_cmd, pos);
+        if(!found)
             break;
-        }
+
+        m_params.push_back(m_cmd.substr(found->value_begin, found->value_length()));
+        pos = found->value_end;
     }
 }
 
 void Command::SaveParametersToString()
 {
-    constexpr size_t param_len = std::char_traits<char>::length("[({PARAM:");
+    std::string new_cmd{ m_cmd };
     size_t param_count = 0;
     size_t pos = 1;
 
-    std::string new_cmd{ m_cmd };
     while(pos < m_cmd.length() - 1)
     {
-        size_t first_end = new_cmd.find("})]", pos + 3);
-        size_t first_pos = new_cmd.substr(0, first_end).find("[({PARAM:", pos - 1);
-
-        if(first_pos != std::string::npos && first_end != std::string::npos)
-        {
-            std::string ret = new_cmd.substr(first_pos + param_len, (first_end - (first_pos + param_len)));
-            DBG("ret: %s", ret.c_str());
-
-            size_t to_erase = ret.length();
-
-            if(m_params.size() <= param_count)
-            {
-                break;
-            }
-
-            new_cmd.erase(first_pos + param_len, to_erase);
-            new_cmd.insert(first_pos + param_len, m_params[param_count]);
-
-            pos = first_pos + param_len + to_erase;
-            ++param_count;
-        }
-        else
-        {
+        const auto found = command_params::Next(new_cmd, pos);
+        if(!found)
             break;
-        }
+
+        /* A command whose text has more placeholders than the entry has values
+           keeps the rest of its defaults. */
+        if(m_params.size() <= param_count)
+            break;
+
+        const size_t old_length = found->value_length();
+        new_cmd.erase(found->value_begin, old_length);
+        new_cmd.insert(found->value_begin, m_params[param_count]);
+
+        pos = found->value_begin + old_length;
+        ++param_count;
     }
     m_cmd = new_cmd;
 }

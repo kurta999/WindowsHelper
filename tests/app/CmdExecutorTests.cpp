@@ -264,6 +264,30 @@ TEST_F(CmdExecutorTest, SavingParametersWritesThemBackIntoTheStoredCommandText)
     EXPECT_EQ(reloaded.m_params[0], "10.0.0.1");
 }
 
+TEST_F(CmdExecutorTest, SavingWritesEveryParameterBackNotJustTheFirst)
+{
+    Command command = MakeCommand("Ping", "ping [({PARAM:127.0.0.1})] -n [({PARAM:3})]");
+    ASSERT_EQ(command.m_params.size(), 2u);
+    command.m_params[0] = "192.168.0.1";
+    command.m_params[1] = "10";
+
+    command.SaveParametersToString();
+
+    EXPECT_EQ(command.GetCmd(), "ping [({PARAM:192.168.0.1})] -n [({PARAM:10})]");
+}
+
+TEST_F(CmdExecutorTest, SubstitutionHandlesValuesLongerAndShorterThanTheirDefaults)
+{
+    Command command = MakeCommand("Ping", "ping [({PARAM:127.0.0.1})] -n [({PARAM:3})]");
+    command.m_params[0] = "a";
+    command.m_params[1] = "1000000";
+
+    executor->Execute(command);
+
+    ASSERT_EQ(runner.started.size(), 1u);
+    EXPECT_EQ(runner.started[0].command, "ping a -n 1000000");
+}
+
 TEST_F(CmdExecutorTest, ACopiedCommandGetsItsOwnParameters)
 {
     Command original = MakeCommand("Ping", "ping [({PARAM:127.0.0.1})]");

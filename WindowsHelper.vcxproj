@@ -453,6 +453,7 @@
     <ClInclude Include="src\CanSerialPort.hpp" />
     <ClInclude Include="src\CanDeviceStm32.hpp" />
     <ClInclude Include="src\CmdExecutor.hpp" />
+    <ClInclude Include="src\CommandParams.hpp" />
     <ClInclude Include="src\CorsairHid.hpp" />
     <ClInclude Include="src\CryptoPrice.hpp" />
     <ClInclude Include="src\commitid.h" />
