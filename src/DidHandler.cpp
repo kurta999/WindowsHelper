@@ -152,66 +152,42 @@ XmlDidCacheLoader::~XmlDidCacheLoader()
 
 bool XmlDidLoader::Load(const std::filesystem::path& path, DidMap& m)
 {
-    auto document = utils::xml::Load(path);
-    if(!document)
-        return false;
-
-    boost::property_tree::ptree& pt = *document;
-    try
+    return utils::xml::LoadEntries(path, "DidListXml", [&m](const boost::property_tree::ptree::value_type& v)
     {
-        for(const boost::property_tree::ptree::value_type& v : pt.get_child("DidListXml")) /* loop over each entry */
+        /* TryParse range-checks at the target width: a static_cast<uint16_t>
+           after std::stoi truncated a DID above 0xFFFF instead of rejecting it. */
+        const std::optional<uint16_t> parsed_did = utils::xml::ReadHexChild<uint16_t>(v, "DID");
+        if(!parsed_did)
+            return;
+        const uint16_t did = *parsed_did;
+
+        const auto it = std::find_if(m.cbegin(), m.cend(), [&did](const auto& item) { return item.second->id == did; });
+        if(it != m.cend())
         {
-            std::string did_str = v.second.get_child("DID").get_value<std::string>();
-
-            /* static_cast<uint16_t> after std::stoi truncated a DID above
-               0xFFFF instead of rejecting it; TryParse range-checks at the
-               target width. */
-            const std::optional<uint16_t> parsed_did = utils::TryParse<uint16_t>(
-                did_str, utils::ParseMode::Whole, 16);
-            if(!parsed_did)
-            {
-                LOG(LogLevel::Error, "Invalid DID format, expected hexadecimal 0-FFFF (DID: {})", did_str);
-                continue;
-            }
-            const uint16_t did = *parsed_did;
-
-            const auto it = std::find_if(m.cbegin(), m.cend(), [&did](const auto& item) { return item.second->id == did; });
-            if(it != m.cend())
-            {
-                LOG(LogLevel::Warning, "DID {} has been already added to the list, skipping this one", did_str);
-                continue;
-            }
-
-            std::string type_str = v.second.get_child("Type").get_value<std::string>();
-            DidEntryType did_value_type = GetTypeFromString(type_str);
-            if(did_value_type == DidEntryType::DET_INVALID)
-            {
-                /* Formatted from the parsed value, not the text: "{:X}" on a string
-                   throws a format_error, and that used to escape the loop and take the
-                   whole DID list down with it. */
-                LOG(LogLevel::Warning, "Invalid type used for DID: {:X}, type: {}", did, type_str);
-                continue;
-            }
-
-            /* A missing or malformed Length has always meant 0; the bare
-               catch(...) that expressed that is now the fallback argument. */
-            const std::string str_len = v.second.get_child("Length").get_value<std::string>();
-            const size_t len = utils::ParseOr<size_t>(str_len, 0);
-
-            std::unique_ptr<DidEntry> entry = std::make_unique<DidEntry>(did, did_value_type, v.second.get_child("Name").get_value<std::string>(),
-                v.second.get_child("Min").get_value<std::string>(), v.second.get_child("Max").get_value<std::string>(), len);
-            m[did] = std::move(entry);
+            LOG(LogLevel::Warning, "DID {:X} has been already added to the list, skipping this one", did);
+            return;
         }
-    }
-    catch(const std::exception& e)
-    {
-        /* utils::xml::Load already reported anything that was not well-formed,
-           so what reaches here is a document that parsed but does not contain
-           what this loader expects - a missing element or an unreadable value. */
-        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
-        return false;
-    }
-    return true;
+
+        std::string type_str = v.second.get_child("Type").get_value<std::string>();
+        DidEntryType did_value_type = GetTypeFromString(type_str);
+        if(did_value_type == DidEntryType::DET_INVALID)
+        {
+            /* Formatted from the parsed value, not the text: "{:X}" on a string
+               throws a format_error, and that used to escape the loop and take the
+               whole DID list down with it. */
+            LOG(LogLevel::Warning, "Invalid type used for DID: {:X}, type: {}", did, type_str);
+            return;
+        }
+
+        /* A missing or malformed Length has always meant 0; the bare
+           catch(...) that expressed that is now the fallback argument. */
+        const std::string str_len = v.second.get_child("Length").get_value<std::string>();
+        const size_t len = utils::ParseOr<size_t>(str_len, 0);
+
+        std::unique_ptr<DidEntry> entry = std::make_unique<DidEntry>(did, did_value_type, v.second.get_child("Name").get_value<std::string>(),
+            v.second.get_child("Min").get_value<std::string>(), v.second.get_child("Max").get_value<std::string>(), len);
+        m[did] = std::move(entry);
+    });
 }
 
 bool XmlDidLoader::Save(const std::filesystem::path& path, const DidMap& m) const
@@ -243,58 +219,31 @@ bool XmlDidCacheLoader::Load(const std::filesystem::path& path, DidMap& m)
         return false;
     }
 
-    auto document = utils::xml::Load(path);
-    if(!document)
-        return false;
-
-    boost::property_tree::ptree& pt = *document;
-    try
+    return utils::xml::LoadEntries(path, "DidCacheXml", [&m](const boost::property_tree::ptree::value_type& v)
     {
-        for(const boost::property_tree::ptree::value_type& v : pt.get_child("DidCacheXml")) /* loop over each entry */
+        const std::optional<uint16_t> parsed_did = utils::xml::ReadHexChild<uint16_t>(v, "DID");
+        if(!parsed_did)
+            return;
+        const uint16_t did = *parsed_did;
+
+        auto did_it = m.find(did);
+        if(did_it == m.end())
         {
-            std::string did_str = v.second.get_child("DID").get_value<std::string>();
-            const std::optional<uint16_t> parsed_did = utils::TryParse<uint16_t>(
-                did_str, utils::ParseMode::Whole, 16);
-            if(!parsed_did)
-            {
-                LOG(LogLevel::Error, "Invalid DID format, expected hexadecimal 0-FFFF (DID: {})", did_str);
-                continue;
-            }
-            const uint16_t did = *parsed_did;
-
-            auto did_it = m.find(did);
-            if(did_it == m.end())
-            {
-                LOG(LogLevel::Warning, "DID {} from cache isn't found on map, skipping...", did_str);
-                continue;
-            }
-
-            did_it->second->value_str = v.second.get_child("Value").get_value<std::string>();
-
-            const std::string nrc_str = v.second.get_child("NRC").get_value<std::string>();
-            const std::optional<uint16_t> parsed_nrc = utils::TryParse<uint16_t>(
-                nrc_str, utils::ParseMode::Whole, 16);
-            if(!parsed_nrc)
-            {
-                LOG(LogLevel::Error, "Invalid NRC format, expected hexadecimal 0-FFFF (NRC: {})", nrc_str);
-                continue;
-            }
-            did_it->second->nrc = *parsed_nrc;
-
-            std::string last_update_str = v.second.get_child("Timestamp").get_value<std::string>();
-            if(!last_update_str.empty())
-                did_it->second->last_update = boost::posix_time::from_iso_extended_string(last_update_str);
+            LOG(LogLevel::Warning, "DID {:X} from cache isn't found on map, skipping...", did);
+            return;
         }
-    }
-    catch(const std::exception& e)
-    {
-        /* utils::xml::Load already reported anything that was not well-formed,
-           so what reaches here is a document that parsed but does not contain
-           what this loader expects - a missing element or an unreadable value. */
-        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
-        return false;
-    }
-    return true;
+
+        did_it->second->value_str = v.second.get_child("Value").get_value<std::string>();
+
+        const std::optional<uint16_t> parsed_nrc = utils::xml::ReadHexChild<uint16_t>(v, "NRC");
+        if(!parsed_nrc)
+            return;
+        did_it->second->nrc = *parsed_nrc;
+
+        std::string last_update_str = v.second.get_child("Timestamp").get_value<std::string>();
+        if(!last_update_str.empty())
+            did_it->second->last_update = boost::posix_time::from_iso_extended_string(last_update_str);
+    });
 }
 
 bool XmlDidCacheLoader::Save(const std::filesystem::path& path, const DidMap& m) const

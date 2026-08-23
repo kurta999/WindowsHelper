@@ -86,59 +86,41 @@ std::chrono::seconds ParseAlarmDuration(const std::string& input)
 
 bool XmlAlarmEntryLoader::Load(const std::filesystem::path& path, std::vector<std::unique_ptr<AlarmEntry>>& e)
 {
-    auto document = utils::xml::Load(path);
-    if(!document)
-        return false;
-
-    boost::property_tree::ptree& pt = *document;
-    try
+    return utils::xml::LoadEntries(path, "AlarmsXml", [&e](const boost::property_tree::ptree::value_type& v)
     {
-        for (const boost::property_tree::ptree::value_type& v : pt.get_child("AlarmsXml")) /* loop over each Alarm */
+        std::string name = v.second.get_child("Name").get_value<std::string>();
+
+        auto name_cnt = std::ranges::count(e, name, &AlarmEntry::name);
+        if (name_cnt != 0)
         {
-            std::string name = v.second.get_child("Name").get_value<std::string>();
-
-            auto name_cnt = std::ranges::count(e, name, &AlarmEntry::name);
-            if (name_cnt != 0)
-            {
-                LOG(LogLevel::Warning, "Alarm with name {} has been already added to the list, skipping this one", name);
-                continue;
-            }
-
-            std::string trigger_str = v.second.get_child("Trigger").get_value<std::string>();
-            std::string key = v.second.get_child("Key").get_value<std::string>();
-            std::string execute = v.second.get_child("Execute").get_value<std::string>();
-            bool show_dialog = v.second.get_child("ShowDialog").get_value<bool>();
-
-            AlarmTrigger trigger = AlarmStringToTrigger(trigger_str);
-            e.push_back(std::make_unique<AlarmEntry>(name, trigger, key, execute, show_dialog));
+            LOG(LogLevel::Warning, "Alarm with name {} has been already added to the list, skipping this one", name);
+            return;
         }
-    }
-    catch(const std::exception& e)
-    {
-        /* utils::xml::Load already reported anything that was not well-formed,
-           so what reaches here is a document that parsed but does not contain
-           what this loader expects - a missing element or an unreadable value. */
-        LOG(LogLevel::Error, "Malformed {}: {}", path.generic_string(), e.what());
-        return false;
-    }
-    return true;
+
+        std::string trigger_str = v.second.get_child("Trigger").get_value<std::string>();
+        std::string key = v.second.get_child("Key").get_value<std::string>();
+        std::string execute = v.second.get_child("Execute").get_value<std::string>();
+        bool show_dialog = v.second.get_child("ShowDialog").get_value<bool>();
+
+        AlarmTrigger trigger = AlarmStringToTrigger(trigger_str);
+        e.push_back(std::make_unique<AlarmEntry>(name, trigger, key, execute, show_dialog));
+    });
 }
 
 bool XmlAlarmEntryLoader::Save(const std::filesystem::path& path, std::vector<std::unique_ptr<AlarmEntry>>& e) const
 {
-    boost::property_tree::ptree pt;
-    auto& root_node = pt.add_child("AlarmsXml", boost::property_tree::ptree{});
-    for (auto& i : e)
+    return utils::xml::SaveEntries(path, "AlarmsXml", [&e](boost::property_tree::ptree& root_node)
     {
-        auto& alarm_node = root_node.add_child("Alarm", boost::property_tree::ptree{});
-        alarm_node.add("Name", i->name);
-        alarm_node.add("Trigger", AlarmTriggerToString(i->trigger));
-        alarm_node.add("Key", i->trigger_key);
-        alarm_node.add("Execute", i->execute);
-        alarm_node.add("ShowDialog", i->show_dialog);
-    }
-
-    return utils::xml::Save(path, pt);
+        for(auto& i : e)
+        {
+            auto& alarm_node = root_node.add_child("Alarm", boost::property_tree::ptree{});
+            alarm_node.add("Name", i->name);
+            alarm_node.add("Trigger", AlarmTriggerToString(i->trigger));
+            alarm_node.add("Key", i->trigger_key);
+            alarm_node.add("Execute", i->execute);
+            alarm_node.add("ShowDialog", i->show_dialog);
+        }
+    });
 }
 
 AlarmEntryHandler::AlarmEntryHandler(IAlarmEntryLoader& loader, IAlarmPrompt* prompt,

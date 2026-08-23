@@ -1,7 +1,12 @@
 #pragma once
 
+#include "utils/NumberParsing.hpp"
+
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <string>
+#include <string_view>
 
 #include <boost/property_tree/ptree.hpp>
 
@@ -29,6 +34,45 @@ using Tree = boost::property_tree::ptree;
 //         per depth, so the configuration files stay readable in a diff.
 // !\return false, having logged, when the file could not be written.
 [[nodiscard]] bool Save(const std::filesystem::path& path, const Tree& tree);
+
+// !\brief Walk the entries under `root`, calling `per_entry` for each.
+//
+// Every loader in this tree opened and closed the same way: Load, bail on
+// nothing, iterate get_child(root) inside a try, and catch std::exception to
+// log "Malformed {}: {}". Eight copies, right down to a three-line comment
+// pasted into all eight catch blocks. What differs between loaders is only
+// what they do with an entry.
+//
+// `per_entry` may throw - a missing element or an unreadable value does - and
+// that ends the load the same way it always did, reported once, here.
+// !\return false when the file could not be read, or an entry threw.
+[[nodiscard]] bool LoadEntries(const std::filesystem::path& path, std::string_view root,
+    const std::function<void(const Tree::value_type&)>& per_entry);
+
+// !\brief Build a document with a single `root` element and write it.
+// !\param fill Adds the entries; receives the root element, not the document.
+[[nodiscard]] bool SaveEntries(const std::filesystem::path& path, std::string_view root,
+    const std::function<void(Tree&)>& fill);
+
+// !\brief Log that a hexadecimal element could not be read. Not for direct use;
+// ReadHexChild calls it. Out of line so this header does not pull in Logger.
+void ReportInvalidHex(std::string_view element, std::string_view raw, int digits);
+
+// !\brief Read a child element written as hexadecimal.
+//
+// Five loaders spelled this out as get_child -> TryParse(base 16) -> log and
+// skip, three of them carrying the same explanatory comment about std::stoi
+// accepting "12G" as 0x12.
+// !\return Nothing, having logged, when the element is not valid hexadecimal.
+template <typename T>
+[[nodiscard]] std::optional<T> ReadHexChild(const Tree::value_type& v, const std::string& element)
+{
+    const std::string raw = v.second.get_child(element).get_value<std::string>();
+    const std::optional<T> parsed = utils::TryParse<T>(raw, utils::ParseMode::Whole, 16);
+    if(!parsed)
+        ReportInvalidHex(element, raw, static_cast<int>(sizeof(T) * 2));
+    return parsed;
+}
 
 // !\brief Read one optional child element into `out`, leaving it alone when the
 // element is absent.
