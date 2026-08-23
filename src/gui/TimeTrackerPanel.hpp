@@ -9,6 +9,7 @@
 
 #include "../TimeTracker.hpp"
 
+class WorkingDays;
 class TimeTracker;
 
 enum TimeTrackerCol : int
@@ -45,7 +46,7 @@ public:
 class TimeTrackerPanel : public wxPanel
 {
 public:
-	TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker);
+	TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, WorkingDays& working_days);
     TimeTrackerGrid* tracker_grid;
 
     wxStaticBoxSizer* static_box_grid = nullptr;
@@ -101,6 +102,7 @@ private:
 	   docs/code-style.md: "A class gets its collaborators through its
 	   constructor. It does not fetch them." */
 	TimeTracker& m_tracker;
+	WorkingDays& m_WorkingDays;
 
 	wxDECLARE_EVENT_TABLE();
 };

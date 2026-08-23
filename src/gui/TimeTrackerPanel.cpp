@@ -293,8 +293,8 @@ void TimeTrackerPanel::ToggleWorktime()
         std::chrono::seconds{duration.total_seconds()}});
 }
 
-TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker) :
-    wxPanel(parent, wxID_ANY), m_tracker(tracker)
+TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, WorkingDays& working_days) :
+    wxPanel(parent, wxID_ANY), m_tracker(tracker), m_WorkingDays(working_days)
 {
     wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
@@ -777,18 +777,18 @@ void TimeTrackerPanel::HandleInit()
 
 void TimeTrackerPanel::UpdateWorkingDays()
 {
-    WorkingDays::Get()->Update();
-    m_WorkingDaysSk->SetLabelText(wxString::Format("SK: %d [%d] - (%d)", WorkingDays::Get()->m_WorkingDaysSlovakia, WorkingDays::Get()->m_WorkingDaysSlovakia * 8,
-        WorkingDays::Get()->m_HolidaysSlovakia));
-    m_WorkingDaysSk->SetToolTip(wxString::Format("Holidays:\n%s", WorkingDays::Get()->m_HolidaysStrSlovakia));
+    m_WorkingDays.Update();
+    m_WorkingDaysSk->SetLabelText(wxString::Format("SK: %d [%d] - (%d)", m_WorkingDays.m_WorkingDaysSlovakia, m_WorkingDays.m_WorkingDaysSlovakia * 8,
+        m_WorkingDays.m_HolidaysSlovakia));
+    m_WorkingDaysSk->SetToolTip(wxString::Format("Holidays:\n%s", m_WorkingDays.m_HolidaysStrSlovakia));
 
-    m_WorkingDaysHu->SetLabelText(wxString::Format("HU: %d [%d] - (%d)", WorkingDays::Get()->m_WorkingDaysHungary, WorkingDays::Get()->m_WorkingDaysHungary * 8,
-        WorkingDays::Get()->m_HolidaysHungary));
-    m_WorkingDaysHu->SetToolTip(wxString::Format("Holidays:\n%s", WorkingDays::Get()->m_HolidaysStrHungary));
+    m_WorkingDaysHu->SetLabelText(wxString::Format("HU: %d [%d] - (%d)", m_WorkingDays.m_WorkingDaysHungary, m_WorkingDays.m_WorkingDaysHungary * 8,
+        m_WorkingDays.m_HolidaysHungary));
+    m_WorkingDaysHu->SetToolTip(wxString::Format("Holidays:\n%s", m_WorkingDays.m_HolidaysStrHungary));
 
-    m_WorkingDaysAt->SetLabelText(wxString::Format("AT: %d [%d] - (%d)", WorkingDays::Get()->m_WorkingDaysAustria, WorkingDays::Get()->m_WorkingDaysAustria * 8,
-        WorkingDays::Get()->m_HolidaysAustria));
-    m_WorkingDaysAt->SetToolTip(wxString::Format("Holidays:\n%s", WorkingDays::Get()->m_HolidaysStrAustria));
+    m_WorkingDaysAt->SetLabelText(wxString::Format("AT: %d [%d] - (%d)", m_WorkingDays.m_WorkingDaysAustria, m_WorkingDays.m_WorkingDaysAustria * 8,
+        m_WorkingDays.m_HolidaysAustria));
+    m_WorkingDaysAt->SetToolTip(wxString::Format("Holidays:\n%s", m_WorkingDays.m_HolidaysStrAustria));
 
     UpdateCurrentWeekNumber();
 }

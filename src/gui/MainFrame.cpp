@@ -458,16 +458,21 @@ MyFrame::MyFrame(const wxString& title)
 	RegisterLeadingFrameTicks();
 
 	UsedPages used_pages = Settings::Get()->used_pages;
+
+	/* One lookup for the whole list. Nine of them stood here, and the moment a
+	   page needed two services the line asked twice. */
+	MyApp& app = wxGetApp();
 	main_panel          = CreatePage<MainPanel>(used_pages.main(), "Main Page", wxART_GO_HOME, this);
 	escape_panel        = CreatePage<EscaperPanel>(used_pages.escaper(), "C StrEscape", wxART_LIST_VIEW, this);
 	debug_panel         = CreatePage<DebugPanel>(used_pages.debug(), "Debug Page", wxART_HELP, this);
 	file_panel          = CreatePage<FilePanel>(used_pages.file_browser(), "File Browser", wxART_FILE_OPEN, this);
-	cmd_panel           = CreatePage<CmdExecutorPanelBase>(used_pages.cmd_executor(), "CMD Executor", wxART_FILE_OPEN, this, *wxGetApp().cmd_executor);
-	can_panel           = CreatePage<CanPanel>(used_pages.can(), "CAN Sender", wxART_REMOVABLE, this, *wxGetApp().can_entry);
-	did_panel           = CreatePage<DidPanel>(used_pages.did(), "DID", wxART_FIND, this, *wxGetApp().can_entry, *wxGetApp().did_handler);
-	modbus_master_panel = CreatePage<ModbusMasterPanel>(used_pages.modbus_master(), "ModbusMaster", wxART_PRINT, this, *wxGetApp().modbus_handler);
-	alarm_panel         = CreatePage<AlarmPanel>(used_pages.alarm_panel(), "AlarmPanel", wxART_TICK_MARK, this, *wxGetApp().alarm_entry);
-	timesheet_panel     = CreatePage<TimeTrackerPanel>(used_pages.time_tracker(), "Timesheet", wxART_PLUS, this, *wxGetApp().time_tracker);
+	cmd_panel           = CreatePage<CmdExecutorPanelBase>(used_pages.cmd_executor(), "CMD Executor", wxART_FILE_OPEN, this, *app.cmd_executor);
+	can_panel           = CreatePage<CanPanel>(used_pages.can(), "CAN Sender", wxART_REMOVABLE, this, *app.can_entry);
+	did_panel           = CreatePage<DidPanel>(used_pages.did(), "DID", wxART_FIND, this, *app.can_entry, *app.did_handler);
+	modbus_master_panel = CreatePage<ModbusMasterPanel>(used_pages.modbus_master(), "ModbusMaster", wxART_PRINT, this, *app.modbus_handler);
+	alarm_panel         = CreatePage<AlarmPanel>(used_pages.alarm_panel(), "AlarmPanel", wxART_TICK_MARK, this, *app.alarm_entry);
+	timesheet_panel     = CreatePage<TimeTrackerPanel>(used_pages.time_tracker(), "Timesheet", wxART_PLUS, this,
+		*app.time_tracker, *app.working_days);
 	log_panel           = CreatePage<LogPanel>(used_pages.log(), "Log", wxART_TIP, this);
 
 	if(main_panel)

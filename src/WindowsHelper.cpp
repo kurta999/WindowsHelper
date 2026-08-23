@@ -134,6 +134,7 @@ bool MyApp::OnInit()
         [](const std::string& error) { LOG(LogLevel::Error, "{}", error); });
     script_launcher = std::make_unique<ScriptLauncher>(
         command_runner, file_system, script_command_resolver);
+    working_days = std::make_unique<WorkingDays>();
 
     DirectoryBackup::Get()->SetEventSink(this);
 
@@ -150,7 +151,7 @@ bool MyApp::OnInit()
     SerialTcpBackend::Get()->Init();
     CorsairHid::Get()->Init();
     BsecHandler::Get()->Init();
-    WorkingDays::Get()->Update();
+    working_days->Update();
 
     can_entry->Init();
     cmd_executor->Init();
@@ -187,6 +188,7 @@ int MyApp::OnExit()
     cmd_executor.reset();
     script_launcher.reset();
     time_tracker.reset();
+    working_days.reset();
 
     // Stop producers before their consumers. These are legacy service-locator
     // instances; new services are owned directly above and injected.
@@ -208,7 +210,6 @@ int MyApp::OnExit()
     AntiLock::CSingleton::Destroy();
     TerminalHotkey::CSingleton::Destroy();
     PathSeparator::CSingleton::Destroy();
-    WorkingDays::CSingleton::Destroy();
 
     // Restores CPU power and may log failures, so Logger must remain last.
     IdlePowerSaver::CSingleton::Destroy();

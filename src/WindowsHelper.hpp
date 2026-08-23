@@ -35,6 +35,8 @@
 // It lives here rather than on TimeTracker because the action is "toggle the
 // worktime on the time tracker panel", which is a window operation; the tracker
 // itself stays free of the GUI.
+class WorkingDays;
+
 class TimeTrackerHotkey : public IHotkeyHandler
 {
 public:
@@ -85,6 +87,7 @@ public:
     std::unique_ptr<AlarmEntryHandler> alarm_entry;
     std::unique_ptr<TimeTracker> time_tracker;
     std::unique_ptr<ScriptLauncher> script_launcher;
+    std::unique_ptr<WorkingDays> working_days;
 
 private:
     // !\brief Register every subsystem's settings block with Settings.

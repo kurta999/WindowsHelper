@@ -1,13 +1,16 @@
 #pragma once
 
-#include "utils/CSingleton.hpp"
-
 #include <boost/date_time/gregorian/gregorian.hpp>
 
-class WorkingDays : public CSingleton < WorkingDays >
-{
-    friend class CSingleton < WorkingDays >;
+#include <string>
 
+// !\brief How many working days and public holidays this month has, per country.
+//
+// A value holder with one method that fills it in. It was a singleton, which
+// meant the one panel that shows the numbers reached for it eleven times
+// rather than being handed it once.
+class WorkingDays
+{
 public:
     WorkingDays() = default;
     ~WorkingDays() = default;
