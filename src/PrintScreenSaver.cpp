@@ -3,6 +3,7 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 #include "Logger.hpp"
 
@@ -251,9 +252,9 @@ void PrintScreenSaver::LoadSettings(SettingsReader& reader)
 
 void PrintScreenSaver::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[Screenshot]\n";
-    out << "ScreenshotKey = " << screenshot_key << "\n";
-    out << "ScreenshotDateFormat = " << timestamp_format << "\n";
-    out << "ScreenshotPath = " << screenshot_path.generic_string() << "\n";
-    out << "\n";
+    SettingsWriter(out, "Screenshot")
+        .Key("ScreenshotKey", screenshot_key)
+        .Key("ScreenshotDateFormat", timestamp_format)
+        .Key("ScreenshotPath", screenshot_path.generic_string())
+        .Blank();
 }

@@ -9,6 +9,7 @@
 #include "ModbusRegisterValueCodec.hpp"
 #include "ModbusValueIo.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 
 #include <bitfield/bitfield.h>
@@ -1086,20 +1087,24 @@ void ModbusEntryHandler::LoadSettings(SettingsReader& reader)
 
 void ModbusEntryHandler::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[ModbusMaster]\n";
-    out << "Enable = " << IsEnabled() << "\n";
-    out << "ConnectionType = " << (m_Serial->IsTcp() ? "TCP" : "RTU") << "\n";
-    out << "TcpIp = " << m_Serial->GetTcpIp() << "\n";
-    out << "TcpPort = " << m_Serial->GetTcpPort() << "\n";
-    out << "COM = " << m_Serial->GetComPort() << " # Com port for Modbus Master UART where data is received/sent from/to Modbus\n";
-    out << "PollingRate = " << GetPollingRate() << "\n";
-    out << "ResponseTimeout = " << m_Serial->m_ResponseTimeout << "\n";
-    out << "DefaultModbusConfig = " << GetDefaultConfigName() << "\n";
-    out << "AutoSend = " << IsAutoSend() << "\n";
-    out << "AutoRecord = " << IsAutoRecord() << "\n";
-    out << "MaxRecordedEntries = " << GetMaxRecordedEntries() << "\n";
-    out << "Branch = " << GetDefaultBranch() << "\n";
+    SettingsWriter writer(out, "ModbusMaster");
+    writer.Key("Enable", IsEnabled())
+        .Key("ConnectionType", m_Serial->IsTcp() ? "TCP" : "RTU")
+        .Key("TcpIp", m_Serial->GetTcpIp())
+        .Key("TcpPort", m_Serial->GetTcpPort())
+        .Key("COM", m_Serial->GetComPort(), "Com port for Modbus Master UART where data is received/sent from/to Modbus")
+        .Key("PollingRate", GetPollingRate())
+        .Key("ResponseTimeout", m_Serial->m_ResponseTimeout)
+        .Key("DefaultModbusConfig", GetDefaultConfigName())
+        .Key("AutoSend", IsAutoSend())
+        .Key("AutoRecord", IsAutoRecord())
+        .Key("MaxRecordedEntries", GetMaxRecordedEntries())
+        .Key("Branch", GetDefaultBranch());
+
+    /* The only optional key in the file: an empty device is left out rather
+       than written blank, because the loader treats absent and empty alike. */
     if(!GetSelectedDevice().empty())
-        out << "Device = " << GetSelectedDevice() << "\n";
-    out << "\n";
+        writer.Key("Device", GetSelectedDevice());
+
+    writer.Blank();
 }

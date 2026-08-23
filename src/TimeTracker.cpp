@@ -7,6 +7,7 @@
 #include <boost/date_time/gregorian/gregorian.hpp>
 #include <boost/date_time/posix_time/posix_time.hpp>
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <charconv>
 #include <ostream>
 #include <stdexcept>
@@ -380,7 +381,8 @@ void TimeTracker::LoadSettings(SettingsReader& reader)
 
 void TimeTracker::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[TimeTracker]\n";
-    out << "HourlyRate = " << GetHourlyRate() << "\n";
-    out << "WorktimeCounterKey = " << GetToggleKey() << "\n";
+    /* No trailing blank line - see the note in DatabaseLogic::SaveSettings. */
+    SettingsWriter(out, "TimeTracker")
+        .Key("HourlyRate", GetHourlyRate())
+        .Key("WorktimeCounterKey", GetToggleKey());
 }

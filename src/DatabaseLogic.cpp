@@ -3,6 +3,7 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 
 constexpr const char* db_name = "meas_data.db";
@@ -55,7 +56,9 @@ void DatabaseLogic::LoadSettings(SettingsReader& reader)
 
 void DatabaseLogic::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[Graph]\n";
-    out << "Graph1HoursBack = " << GetGraphHours(0) << " # One day\n";
-    out << "Graph2HoursBack = " << GetGraphHours(1) << " # One week\n";
+    /* No trailing blank line: this block and [TimeTracker] are the two that
+       never had one, and the ini parser does not mind either way. */
+    SettingsWriter(out, "Graph")
+        .Key("Graph1HoursBack", GetGraphHours(0), "One day")
+        .Key("Graph2HoursBack", GetGraphHours(1), "One week");
 }

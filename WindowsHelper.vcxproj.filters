@@ -731,6 +731,7 @@
     <ClCompile Include="src\SettingsSchema.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClInclude Include="src\gui\Prompts.hpp"><Filter>Header Files\gui</Filter></ClInclude>
     <ClCompile Include="src\gui\Prompts.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClInclude Include="src\SettingsWriter.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\utils\EnumNameTable.hpp"><Filter>Header Files\utils</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>

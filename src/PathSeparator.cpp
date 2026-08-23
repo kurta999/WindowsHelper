@@ -2,6 +2,7 @@
 #include "PathSeparator.hpp"
 #include "Logger.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <boost/algorithm/string/replace.hpp>
 #include <ostream>
 
@@ -77,7 +78,7 @@ void PathSeparator::LoadSettings(SettingsReader& reader)
 
 void PathSeparator::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[PathSeparator]\n";
-    out << "ReplacePathSeparatorKey = " << replace_key << "\n";
-    out << "\n";
+    SettingsWriter(out, "PathSeparator")
+        .Key("ReplacePathSeparatorKey", replace_key)
+        .Blank();
 }

@@ -3,6 +3,7 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 #include "IdlePowerSaver.hpp"
 
@@ -336,13 +337,13 @@ void AntiLock::LoadSettings(SettingsReader& reader)
 
 void AntiLock::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[AntiLock]\n";
-    out << "Enable = " << is_enabled << "\n";
-    out << "Timeout = " << timeout << " # Seconds\n";
-    out << "Mode = " << SaveModes() << '\n';
-    out << "ToggleKey = " << toggle_key << "\n";
-    out << "StartScreenSaver = " << is_screensaver << "\n";
-    out << "Exclusions = " << SaveExclusions() << '\n';
-    out << "BindToWifi = " << binded_wifi << '\n';
-    out << "\n";
+    SettingsWriter(out, "AntiLock")
+        .Key("Enable", is_enabled)
+        .Key("Timeout", timeout, "Seconds")
+        .Key("Mode", SaveModes())
+        .Key("ToggleKey", toggle_key)
+        .Key("StartScreenSaver", is_screensaver)
+        .Key("Exclusions", SaveExclusions())
+        .Key("BindToWifi", binded_wifi)
+        .Blank();
 }

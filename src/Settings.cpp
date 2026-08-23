@@ -2,6 +2,7 @@
 
 #include "Settings.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include "BackupSettings.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
@@ -199,19 +200,19 @@ void Settings::LoadSettings(SettingsReader& reader)
 
 void Settings::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[App]\n";
-    out << "MinimizeOnExit = " << minimize_on_exit << "\n";
-    out << "MinimizeOnStartup = " << minimize_on_startup << "\n";
-    out << "DefaultLogLevel = " << Logger::Get()->GetLogLevelAsString() << "\n";
-    out << "LogFilters = " << Logger::Get()->GetLogFilters() << "\n";
-    out << "DefaultPage = " << static_cast<uint16_t>(default_page) << "\n";
-    out << "UsedPages = " << settings_schema::FormatUsedPages(used_pages.pages) << "\n";
-    out << "RememberWindowSize = " << remember_window_size << "\n";
-    out << "LastWindowSize = " << std::format("{}, {}", window_size.width, window_size.height) << "\n";
-    out << "AlwaysOnNumLock = " << always_on_numlock << "\n";
-    out << "SharedDriveLetter = " << shared_drive_letter << "\n";
-    out << "CryptoPriceUpdate = " << crypto_price_update << " # Unit: Seconds, 0 = disabled\n";
-    out << "\n";
+    SettingsWriter(out, "App")
+        .Key("MinimizeOnExit", minimize_on_exit)
+        .Key("MinimizeOnStartup", minimize_on_startup)
+        .Key("DefaultLogLevel", Logger::Get()->GetLogLevelAsString())
+        .Key("LogFilters", Logger::Get()->GetLogFilters())
+        .Key("DefaultPage", static_cast<uint16_t>(default_page))
+        .Key("UsedPages", settings_schema::FormatUsedPages(used_pages.pages))
+        .Key("RememberWindowSize", remember_window_size)
+        .Key("LastWindowSize", std::format("{}, {}", window_size.width, window_size.height))
+        .Key("AlwaysOnNumLock", always_on_numlock)
+        .Key("SharedDriveLetter", shared_drive_letter)
+        .Key("CryptoPriceUpdate", crypto_price_update, "Unit: Seconds, 0 = disabled")
+        .Blank();
 }
 
 void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini writer but it doesn't support comments... sticking to plain file functions */

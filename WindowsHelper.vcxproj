@@ -521,6 +521,7 @@
     <ClInclude Include="src\ModbusTypeTraits.hpp" />
     <ClInclude Include="src\ModbusWriteQueue.hpp" />
     <ClInclude Include="src\SettingsReader.hpp" />
+    <ClInclude Include="src\SettingsWriter.hpp" />
     <ClInclude Include="src\pch_core.hpp" />
     <ClInclude Include="src\interface\IBackupFileSystem.hpp" />
     <ClInclude Include="src\interface\IClipboard.hpp" />

@@ -3,6 +3,7 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 
 void TerminalHotkey::SetKey(const std::string& key_str)
@@ -121,9 +122,9 @@ void TerminalHotkey::LoadSettings(SettingsReader& reader)
 
 void TerminalHotkey::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[TerminalHotkey]\n";
-    out << "Enable = " << is_enabled << "\n";
-    out << "Key = " << GetKey() << "\n";
-    out << "Type = " << static_cast<uint32_t>(type) << " # 0 = WINDOWS_TERMINAL, 1 = cmd.exe, 2 = POWER_SHELL, 3 = BASH_TERMINAL" << "\n";
-    out << "\n";
+    SettingsWriter(out, "TerminalHotkey")
+        .Key("Enable", is_enabled)
+        .Key("Key", GetKey())
+        .Key("Type", static_cast<uint32_t>(type), "0 = WINDOWS_TERMINAL, 1 = cmd.exe, 2 = POWER_SHELL, 3 = BASH_TERMINAL")
+        .Blank();
 }

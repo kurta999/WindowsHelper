@@ -4,6 +4,7 @@
 #include "Utils.hpp"
 #include "SerialPort.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 
 constexpr int LOCA_RECV_BUFFER = 1024;
@@ -87,9 +88,9 @@ void SerialTcpBackend::LoadSettings(SettingsReader& reader)
 
 void SerialTcpBackend::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[COM_TcpBackend]\n";
-    out << "Enable = " << is_enabled << " # Listening port from second instance where the TCP Forwarder forwards data received from COM port\n";
-    out << "ListeningIp = " << bind_ip << "\n";
-    out << "ListeningPort = " << tcp_port << "\n";
-    out << "\n";
+    SettingsWriter(out, "COM_TcpBackend")
+        .Key("Enable", is_enabled, "Listening port from second instance where the TCP Forwarder forwards data received from COM port")
+        .Key("ListeningIp", bind_ip)
+        .Key("ListeningPort", tcp_port)
+        .Blank();
 }

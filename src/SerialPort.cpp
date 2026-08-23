@@ -3,6 +3,7 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 #include "CustomMacro.hpp"
 
@@ -110,11 +111,11 @@ void SerialPort::LoadSettings(SettingsReader& reader)
 
 void SerialPort::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[COM_Backend]\n";
-    out << "Enable = " << IsEnabled() << "\n";
-    out << "COM = " << GetComPort() << " # Com port for UART where the data is received from STM32\n";
-    out << "ForwardViaTcp = " << IsForwardToTcp() << " # Is data have to be forwarded to remote TCP server\n";
-    out << "RemoteTcpIp = " << GetRemoteTcpIp() << "\n";
-    out << "RemoteTcpPort = " << GetRemoteTcpPort() << "\n";
-    out << "\n";
+    SettingsWriter(out, "COM_Backend")
+        .Key("Enable", IsEnabled())
+        .Key("COM", GetComPort(), "Com port for UART where the data is received from STM32")
+        .Key("ForwardViaTcp", IsForwardToTcp(), "Is data have to be forwarded to remote TCP server")
+        .Key("RemoteTcpIp", GetRemoteTcpIp())
+        .Key("RemoteTcpPort", GetRemoteTcpPort())
+        .Blank();
 }

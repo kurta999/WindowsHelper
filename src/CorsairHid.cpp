@@ -4,6 +4,7 @@
 #include "Utils.hpp"
 #include "utils/InterruptibleSleep.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 #include "CustomMacro.hpp"
 
@@ -239,8 +240,8 @@ void CorsairHid::LoadSettings(SettingsReader& reader)
 
 void CorsairHid::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[CorsairHid]\n";
-    out << "Enable = " << IsEnabled() << "\n";
-    out << "DebouncingInterval = " << GetDebouncingInterval() << "\n";
-    out << "\n";
+    SettingsWriter(out, "CorsairHid")
+        .Key("Enable", IsEnabled())
+        .Key("DebouncingInterval", GetDebouncingInterval())
+        .Blank();
 }

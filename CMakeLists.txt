@@ -373,6 +373,7 @@ if(BUILD_TESTING)
         tests/HotkeyRegistryTests.cpp
         tests/HexBytesTests.cpp
         tests/EnumNameTableTests.cpp
+        tests/SettingsWriterTests.cpp
         tests/ModbusEvolutionTests.cpp
         tests/ModbusItemRenderTests.cpp
         tests/ModbusValueIoTests.cpp

@@ -3,6 +3,7 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 
 constexpr uint8_t MIN_CPU_PERCENT_POWER_SAVE = 0;
@@ -223,11 +224,11 @@ void IdlePowerSaver::LoadSettings(SettingsReader& reader)
 
 void IdlePowerSaver::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[IdlePowerSaver]\n";
-    out << "Enable = " << is_enabled << "\n";
-    out << "Timeout = " << timeout << "\n";
-    out << "ReducedPowerPercent = " << static_cast<int>(reduced_power_percent) << "\n";
-    out << "MinLoadThreshold = " << static_cast<int>(min_load_threshold) << "\n";
-    out << "MaxLoadThreshold = " << static_cast<int>(max_load_threshold) << "\n";
-    out << "\n";
+    SettingsWriter(out, "IdlePowerSaver")
+        .Key("Enable", is_enabled)
+        .Key("Timeout", timeout)
+        .Key("ReducedPowerPercent", static_cast<int>(reduced_power_percent))
+        .Key("MinLoadThreshold", static_cast<int>(min_load_threshold))
+        .Key("MaxLoadThreshold", static_cast<int>(max_load_threshold))
+        .Blank();
 }

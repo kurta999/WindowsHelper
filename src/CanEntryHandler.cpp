@@ -3,6 +3,7 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 #include "CanSerialPort.hpp"
 #include <bitfield/bitfield.h>
@@ -494,17 +495,17 @@ void CanSenderSettings::LoadSettings(SettingsReader& reader)
 
 void CanSenderSettings::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[CANSender]\n";
-    out << "Enable = " << m_Port.IsEnabled() << "\n";
-    out << "COM = " << m_Port.GetComPort() << " # Com port for CAN UART where data is received/sent from/to STM32\n";
-    out << "DeviceType = " << static_cast<int>(m_Port.GetDeviceType()) << " # 0 = STM32, 1 = LAWICEL\n";
-    out << "AutoSend = " << m_Entries.IsAutoSend() << "\n";
-    out << "AutoRecord = " << m_Entries.IsAutoRecord() << "\n";
-    out << "DefaultRecordingLogLevel = " << static_cast<int>(m_Entries.GetRecordingLogLevel()) << "\n";
-    out << "DefaultFavouriteLevel = " << static_cast<int>(m_Entries.GetFavouriteLevel()) << "\n";
-    out << "DefaultEcuId = " << std::format("{:X}", m_Entries.GetDefaultEcuId()) << "\n";
-    out << "DefaultTxList = " << m_Entries.default_tx_list.generic_string() << "\n";
-    out << "DefaultRxList = " << m_Entries.default_rx_list.generic_string() << "\n";
-    out << "DefaultMapping = " << m_Entries.default_mapping.generic_string() << "\n";
-    out << "\n";
+    SettingsWriter(out, "CANSender")
+        .Key("Enable", m_Port.IsEnabled())
+        .Key("COM", m_Port.GetComPort(), "Com port for CAN UART where data is received/sent from/to STM32")
+        .Key("DeviceType", static_cast<int>(m_Port.GetDeviceType()), "0 = STM32, 1 = LAWICEL")
+        .Key("AutoSend", m_Entries.IsAutoSend())
+        .Key("AutoRecord", m_Entries.IsAutoRecord())
+        .Key("DefaultRecordingLogLevel", static_cast<int>(m_Entries.GetRecordingLogLevel()))
+        .Key("DefaultFavouriteLevel", static_cast<int>(m_Entries.GetFavouriteLevel()))
+        .Key("DefaultEcuId", std::format("{:X}", m_Entries.GetDefaultEcuId()))
+        .Key("DefaultTxList", m_Entries.default_tx_list.generic_string())
+        .Key("DefaultRxList", m_Entries.default_rx_list.generic_string())
+        .Key("DefaultMapping", m_Entries.default_mapping.generic_string())
+        .Blank();
 }

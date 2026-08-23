@@ -8,6 +8,7 @@
 #include "Server.hpp"
 #include "SensorDataParser.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 #include "utils/XmlDocument.hpp"
 
@@ -332,16 +333,16 @@ void Sensors::LoadSettings(SettingsReader& reader)
 
 void Sensors::SaveSettings(std::ostream& out, bool) const
 {
-    out << "[Sensors]\n";
-    out << "Enable = " << Server::Get()->IsEnabled() << " # Toggle TCP server" << "\n";
-    out << "TCP_Port = " << Server::Get()->GetPort() << " # TCP Port for receiving measurements from sensors\n";
-    out << "# Interface to bind to. Keep 127.0.0.1 unless sensors live on other machines:\n";
-    out << "# the backend accepts commands that open Explorer windows and has no authentication.\n";
-    out << "ListeningIp = " << Server::Get()->GetBindAddress() << "\n";
-    out << "GraphGenerationInterval = " << GetGraphGenerationInterval() << " # Minutes\n";
-    out << "GraphResolution = " << GetGraphResolution() << " # Number of different measurement points in generated graph\n";
-    out << "IntegrationTime = " << GetIntegrationTime() << " # Seconds\n";
-    out << "MeasurementForward = " << Server::Get()->GetForwardIpAddress() << "\n";
-    out << "MeasurementForward2 = " << Server::Get()->GetForwardIpAddress2() << "\n";
-    out << "\n";
+    SettingsWriter(out, "Sensors")
+        .Key("Enable", Server::Get()->IsEnabled(), "Toggle TCP server")
+        .Key("TCP_Port", Server::Get()->GetPort(), "TCP Port for receiving measurements from sensors")
+        .Comment("Interface to bind to. Keep 127.0.0.1 unless sensors live on other machines:")
+        .Comment("the backend accepts commands that open Explorer windows and has no authentication.")
+        .Key("ListeningIp", Server::Get()->GetBindAddress())
+        .Key("GraphGenerationInterval", GetGraphGenerationInterval(), "Minutes")
+        .Key("GraphResolution", GetGraphResolution(), "Number of different measurement points in generated graph")
+        .Key("IntegrationTime", GetIntegrationTime(), "Seconds")
+        .Key("MeasurementForward", Server::Get()->GetForwardIpAddress())
+        .Key("MeasurementForward2", Server::Get()->GetForwardIpAddress2())
+        .Blank();
 }

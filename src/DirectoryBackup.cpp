@@ -5,6 +5,7 @@
 #include "platform/StandardBackupFileSystem.hpp"
 #include "Utils.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 #include "BackupSettings.hpp"
 
@@ -443,19 +444,22 @@ void DirectoryBackup::LoadSettings(SettingsReader& reader)
 
 void DirectoryBackup::SaveSettings(std::ostream& out, bool write_defaults) const
 {
-    out << "[BackupSettings]\n";
-    out << "BackupFileFormat = " << GetBackupTimeFormat() << "\n";
+    constexpr std::string_view buffer_size_note =
+        "Buffer size for file operations - determines how much data is read once, Unit: Megabytes";
+
+    SettingsWriter writer(out, "BackupSettings");
+    writer.Key("BackupFileFormat", GetBackupTimeFormat());
 
     if(write_defaults)
     {
-        out << "\n[Backup_1]\n";
-        out << "From = C:\\Users\\Ati\\Desktop\\folder_from_backup\n";
-        out << "To = C:\\Users\\Ati\\Desktop\\folder_where_to_backup|F:\\Backup\\folder_where_to_backup\n";
-        out << "Ignore = git/COMMIT_EDITMSG|.git|.vs|Debug|Release|Screenshots|x64|Graphs/Line Chart|Graphs/Temperature.html|Graphs/Humidity.html|Graphs/CO2.html|Graphs/Lux.html|Graphs/VOC.html|Graphs/CCT.html|Graphs/PM10.html|Graphs/PM25.html\n";
-        out << "MaxBackups = 5\n";
-        out << "Compress = 0\n";
-        out << "CalculateHash = 1\n";
-        out << "BufferSize = 2\n";
+        writer.Blank().Section("Backup_1")
+            .Key("From", R"(C:\Users\Ati\Desktop\folder_from_backup)")
+            .Key("To", R"(C:\Users\Ati\Desktop\folder_where_to_backup|F:\Backup\folder_where_to_backup)")
+            .Key("Ignore", "git/COMMIT_EDITMSG|.git|.vs|Debug|Release|Screenshots|x64|Graphs/Line Chart|Graphs/Temperature.html|Graphs/Humidity.html|Graphs/CO2.html|Graphs/Lux.html|Graphs/VOC.html|Graphs/CCT.html|Graphs/PM10.html|Graphs/PM25.html")
+            .Key("MaxBackups", 5)
+            .Key("Compress", 0)
+            .Key("CalculateHash", 1)
+            .Key("BufferSize", 2);
     }
     else
     {
@@ -463,15 +467,15 @@ void DirectoryBackup::SaveSettings(std::ostream& out, bool write_defaults) const
         for(const auto& entry : GetEntries())
         {
             const auto raw = backup_settings::Format(entry);
-            out << std::format("\n[Backup_{}]\n", cnt++);
-            out << "From = " << raw.from << '\n';
-            out << "To = " << raw.to << '\n';
-            out << "Ignore = " << raw.ignore << '\n';
-            out << "MaxBackups = " << raw.max_backups << '\n';
-            out << "Compress = " << raw.compress << '\n';
-            out << "CalculateHash = " << raw.calculate_hash << '\n';
-            out << "BufferSize = " << raw.buffer_size << " # Buffer size for file operations - determines how much data is read once, Unit: Megabytes" << '\n';
+            writer.Blank().Section(std::format("Backup_{}", cnt++))
+                .Key("From", raw.from)
+                .Key("To", raw.to)
+                .Key("Ignore", raw.ignore)
+                .Key("MaxBackups", raw.max_backups)
+                .Key("Compress", raw.compress)
+                .Key("CalculateHash", raw.calculate_hash)
+                .Key("BufferSize", raw.buffer_size, buffer_size_note);
         }
     }
-    out << "\n";
+    writer.Blank();
 }

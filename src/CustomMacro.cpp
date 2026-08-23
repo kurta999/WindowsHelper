@@ -6,6 +6,7 @@
 #include "Utils.hpp"
 #include "MacroKeyFrame.hpp"
 #include "SettingsReader.hpp"
+#include "SettingsWriter.hpp"
 #include <ostream>
 #include "ScriptLauncher.hpp"
 #include "interface/ICmdExecutor.hpp"
@@ -1003,69 +1004,70 @@ void MacroSettings::LoadSettings(SettingsReader& reader)
 
 void MacroSettings::SaveSettings(std::ostream& out, bool write_defaults) const
 {
-    out << "# Possible macro keywords: \n";
-    out << "# BIND_NAME[binding name] = Set the name if macro. Should be used as first\n";
-    out << "# KEY_TYPE[text] = Press & release given keys in sequence to type a text\n";
-    out << "# KEY_SEQ[CTRL+C] = Press all given keys after each other and release it when each was pressed - ideal for key shortcats\n";
-    out << "# DELAY[time in ms] = Waits for given milliseconds\n";
-    out << "# DELAY[min ms - max ms] = Waits randomly between min ms and max ms\n";
-    out << "# MOUSE_MOVE[x,y] = Move mouse to given coordinates\n";
-    out << "# MOUSE_INTERPOLATE[x,y] = Move mouse with interpolation to given coordinates\n";
-    out << "# MOUSE_PRESS[key] = Press given mouse key\n";
-    out << "# MOUSE_RELEASE[key] = Release given mouse key\n";
-    out << "# MOUSE_CLICK[key] = Click (press and release) with mouse\n";
-    out << "# BASH[key] = Execute specified command(s) with command line and keeps terminal shown\n";
-    out << "# CMD[key] = Execute specified command(s) with command line without terminal\n";
-    out << "# CMD_XML[PageName+CommandName] = Execute predefined command from Cmds.xml\n";
-    out << "# CMD_FG[app_name.exe,Window title name] = Bring specified app with given title to the foreground\n";
-    out << "# CMD_IMG[path_to_image,offset x,offset y] = Scan for given image on screen and clicks on it if found\n";
-    out << "\n";
-    out << "[Macro_Config]\n";
-    out << "# Use per-application macros. AppName is searched in active window title, so window name must contain AppName\n";
-    out << "UsePerApplicationMacros = " << m_Macros.use_per_app_macro << "\n";
-    out << "\n";
-    out << "# If enabled, you can bind multiple key combinations with special keys like RSHIFT + 1, but can't bind SHIFT, CTRL and other special keys alone\n";
-    out << "UseAdvancedKeyBinding = " << m_Macros.advanced_key_binding << "\n";
-    out << "\n";
-    out << "# If set to valid key, pressing this key will bring this application to foreground or minimize it to the tray\n";
-    out << "BringToForegroundKey = " << m_Macros.bring_to_foreground_key << "\n";
-    out << "# Key to launch (.py, .js) scripts from file explorer\n";
-    out << "ScriptLauncherKey = " << m_Launcher.launcher_key << "\n";
-    out << "\n";
+    SettingsWriter writer(out);
+
+    /* Phase 4 links this list to the kMacroKeywords table it restates by hand;
+       until then it is sixteen comment lines like any other. */
+    writer.Comment("Possible macro keywords: ")
+        .Comment("BIND_NAME[binding name] = Set the name if macro. Should be used as first")
+        .Comment("KEY_TYPE[text] = Press & release given keys in sequence to type a text")
+        .Comment("KEY_SEQ[CTRL+C] = Press all given keys after each other and release it when each was pressed - ideal for key shortcats")
+        .Comment("DELAY[time in ms] = Waits for given milliseconds")
+        .Comment("DELAY[min ms - max ms] = Waits randomly between min ms and max ms")
+        .Comment("MOUSE_MOVE[x,y] = Move mouse to given coordinates")
+        .Comment("MOUSE_INTERPOLATE[x,y] = Move mouse with interpolation to given coordinates")
+        .Comment("MOUSE_PRESS[key] = Press given mouse key")
+        .Comment("MOUSE_RELEASE[key] = Release given mouse key")
+        .Comment("MOUSE_CLICK[key] = Click (press and release) with mouse")
+        .Comment("BASH[key] = Execute specified command(s) with command line and keeps terminal shown")
+        .Comment("CMD[key] = Execute specified command(s) with command line without terminal")
+        .Comment("CMD_XML[PageName+CommandName] = Execute predefined command from Cmds.xml")
+        .Comment("CMD_FG[app_name.exe,Window title name] = Bring specified app with given title to the foreground")
+        .Comment("CMD_IMG[path_to_image,offset x,offset y] = Scan for given image on screen and clicks on it if found")
+        .Blank();
+
+    writer.Section("Macro_Config")
+        .Comment("Use per-application macros. AppName is searched in active window title, so window name must contain AppName")
+        .Key("UsePerApplicationMacros", m_Macros.use_per_app_macro)
+        .Blank()
+        .Comment("If enabled, you can bind multiple key combinations with special keys like RSHIFT + 1, but can't bind SHIFT, CTRL and other special keys alone")
+        .Key("UseAdvancedKeyBinding", m_Macros.advanced_key_binding)
+        .Blank()
+        .Comment("If set to valid key, pressing this key will bring this application to foreground or minimize it to the tray")
+        .Key("BringToForegroundKey", m_Macros.bring_to_foreground_key)
+        .Comment("Key to launch (.py, .js) scripts from file explorer")
+        .Key("ScriptLauncherKey", m_Launcher.launcher_key)
+        .Blank();
 
     if(write_defaults)
     {
-        out << "[Keys_Global]\n";
-        out << "NUM_0 = BIND_NAME[global macro 1] KEY_SEQ[A+B+C]\n";
-        out << "NUM_1 = BIND_NAME[global macro 2] KEY_TYPE[global macro 1]\n";
-        out << "\n";
-        out << "[Keys_Macro1]\n";
-        out << "AppName = Notepad\n";
-        out << "NUM_1 = BIND_NAME[close notepad++] KEY_TYPE[test string from WindowsHelper.exe] DELAY[100] KEY_TYPE[Closing window...] DELAY[100-3000] KEY_SEQ[LALT+F4] DELAY[100] KEY_SEQ[RIGHT] KEY_SEQ[ENTER]\n";
+        writer.Section("Keys_Global");
+        writer.Out() << "NUM_0 = BIND_NAME[global macro 1] KEY_SEQ[A+B+C]\n";
+        writer.Out() << "NUM_1 = BIND_NAME[global macro 2] KEY_TYPE[global macro 1]\n";
+        writer.Blank().Section("Keys_Macro1").Key("AppName", "Notepad");
+        writer.Out() << "NUM_1 = BIND_NAME[close notepad++] KEY_TYPE[test string from WindowsHelper.exe] DELAY[100] KEY_TYPE[Closing window...] DELAY[100-3000] KEY_SEQ[LALT+F4] DELAY[100] KEY_SEQ[RIGHT] KEY_SEQ[ENTER]\n";
     }
     else
     {
+        /* A macro line is not a "Key = value": the value is assembled from the
+           actions themselves, so these go to the stream directly. */
         int cnt = 0;
-        std::string key;
         for(auto& profile : m_Macros.GetMacros())
         {
             if(!cnt)
-                out << "[Keys_Global]\n";
+                writer.Section("Keys_Global");
             else
-            {
-                out << std::format("\n[Keys_Macro{}]\n", cnt);
-                out << std::format("AppName = {}\n", profile->app_name);
-            }
+                writer.Blank().Section(std::format("Keys_Macro{}", cnt)).Key("AppName", profile->app_name);
+
             cnt++;
             for(auto& entry : profile->key_vec)
             {
-                key = std::format("{} = BIND_NAME[{}]", entry.first, profile->bind_name[entry.first]);
+                std::string key = std::format("{} = BIND_NAME[{}]", entry.first, profile->bind_name[entry.first]);
                 for(auto& action : entry.second)
                     key += action->GenerateText(TextFormat::Ini);
-                out << key << '\n';
-                key.clear();
+                writer.Out() << key << "\n";
             }
         }
     }
-    out << "\n";
+    writer.Blank();
 }
