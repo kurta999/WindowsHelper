@@ -138,11 +138,13 @@ sequenceDiagram
   trailing NUL or reinterprets byte storage as an integer.
 - New behavior belongs in a headless target first; the GUI remains an adapter.
 
-The remaining `CSingleton`/`wxGetApp()` calls are a legacy compatibility seam
-at the GUI and hardware edge, not the pattern for new business logic. How many
-of them exist is pinned in `tools/check_headless_boundary.py`, which fails the
-build when the count rises and tells you the new number when it falls, so the
-seam can only narrow. See [code-style.md](code-style.md#service-lookup).
+[ADR-0005](adr/0005-retire-csingleton.md) records how a singleton is retired and
+what the eleven that remain are waiting on. The `CSingleton`/`wxGetApp()` calls
+left are a legacy compatibility seam at the GUI and hardware edge, not the
+pattern for new business logic. How many of them exist is pinned in
+`tools/check_headless_boundary.py`, which fails the build when the count rises
+and tells you the new number when it falls, so the seam can only narrow. See
+[code-style.md](code-style.md#service-lookup).
 `wxGetApp()` no longer appears outside `src/gui`, `WindowsHelper.cpp` and
 `ExceptionHandler.cpp`, and the boundary check keeps it that way. Their
 lifecycle is centralized in `MyApp::OnExit()`; `TryGet()` must be used during

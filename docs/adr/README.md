@@ -10,6 +10,7 @@ was made and its costs; implementation detail remains in code and tests.
 | [0002](0002-typed-worker-to-gui-publication.md) | Accepted | Publish typed owning values from workers and marshal GUI updates |
 | [0003](0003-length-bounded-byte-oriented-parsing.md) | Accepted | Parse wire data exclusively through explicit lengths |
 | [0004](0004-dual-cmake-and-msbuild-support.md) | Accepted | Keep CMake and the native Visual Studio project supported together |
+| [0005](0005-retire-csingleton.md) | Accepted | Own services in the composition root and inject them, rather than looking them up |
 
 Use the next zero-padded number for a new decision. Superseded records remain
 in this directory and link to their replacement.
