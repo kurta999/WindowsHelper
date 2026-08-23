@@ -16,6 +16,7 @@ CanEntryHandler::CanEntryHandler(ICanEntryLoader& loader, ICanRxEntryLoader& rx_
     m_CanTransport(transport), m_Clock(clock), m_EventSink(event_sink)
 {
     m_StartTime = m_Clock.Now();
+    m_Log.SetStart(m_StartTime);
     isotp_init_link(&m_IsoTpLink, m_DefaultEcuId, m_IsoTpSendBuf, sizeof(m_IsoTpSendBuf), m_IsoTpRecvBuf, sizeof(m_IsoTpRecvBuf));
     isotp_set_callbacks(&m_IsoTpLink, this, &CanEntryHandler::IsoTpSendCan, &CanEntryHandler::IsoTpGetMilliseconds);
     m_CanTransport.SetListener(this);
@@ -104,18 +105,18 @@ void CanEntryHandler::OnFrameSent(uint32_t frame_id, uint8_t data_len, uint8_t* 
         i->count++;
         if(m_EventSink)
             m_EventSink->OnCanFrameTransmitted(frame_id, i->count);
-        if(m_IsRecording && i->log_level >= m_RecordingLogLevel)
+        if(m_Log.IsRecording() && i->log_level >= m_RecordingLogLevel)
         {
             if(i->period == 0 && !i->single_shot)
                 i->last_execution = m_Clock.Now();
-            m_LogEntries.push_back(std::make_unique<CanLogEntry>(CAN_LOG_DIR_TX, frame_id, data, data_len, i->last_execution));
+            m_Log.Append(std::make_unique<CanLogEntry>(CAN_LOG_DIR_TX, frame_id, data, data_len, i->last_execution));
         }
     }
 
-    if(it == entries.end() && m_IsRecording)
+    if(it == entries.end() && m_Log.IsRecording())
     {
         const auto time_now = m_Clock.Now();
-        m_LogEntries.push_back(std::make_unique<CanLogEntry>(CAN_LOG_DIR_TX, frame_id, data, data_len, time_now));
+        m_Log.Append(std::make_unique<CanLogEntry>(CAN_LOG_DIR_TX, frame_id, data, data_len, time_now));
     }
 
     NotifyFrameOnBus(frame_id, data, data_len);
@@ -144,8 +145,8 @@ void CanEntryHandler::OnFrameReceived(uint32_t frame_id, uint8_t data_len, uint8
     m_rxData[frame_id]->log_level = (log_it != m_RxLogLevels.end()) ? log_it->second : 1;
     m_RxFrameCount++;
 
-    if(m_IsRecording && m_rxData[frame_id]->log_level >= m_RecordingLogLevel)
-        m_LogEntries.push_back(std::make_unique<CanLogEntry>(CAN_LOG_DIR_RX, frame_id, data, data_len, m_rxData[frame_id]->last_execution));
+    if(m_Log.IsRecording() && m_rxData[frame_id]->log_level >= m_RecordingLogLevel)
+        m_Log.Append(std::make_unique<CanLogEntry>(CAN_LOG_DIR_RX, frame_id, data, data_len, m_rxData[frame_id]->last_execution));
 
     if(frame_id == m_IsoTpResponseId)
     {
@@ -173,12 +174,12 @@ void CanEntryHandler::ToggleAutoSend(bool toggle)
 void CanEntryHandler::ToggleRecording(bool toggle, bool is_pause)
 {
     std::scoped_lock lock{ m };
-    m_IsRecording = toggle;
+    m_Log.SetRecording(toggle);
 
     if(!is_pause && !toggle)
     {
         m_TxFrameCount = m_RxFrameCount = 0;
-        m_LogEntries.clear();
+        m_Log.Clear();
     }
 }
 
@@ -186,7 +187,7 @@ void CanEntryHandler::ClearRecording()
 {
     std::scoped_lock lock{ m };
     m_TxFrameCount = m_RxFrameCount = 0;
-    m_LogEntries.clear();
+    m_Log.Clear();
 }
 
 void CanEntryHandler::SendDataFrame(uint32_t frame_id, std::span<const uint8_t> data)
@@ -212,7 +213,7 @@ bool CanEntryHandler::LoadTxList(std::filesystem::path& path)
         if(m_AutoSend)
             std::ranges::for_each(entries, [](auto& i) { i->single_shot = false; i->send = true; });
 
-        m_IsRecording = m_AutoRecording;
+        m_Log.SetRecording(m_AutoRecording);
     }
     return ret;
 }
@@ -275,32 +276,9 @@ std::string CanEntryHandler::CommentForFrame(const CanLogEntry& entry)
     return it != rx_entry_comment.end() ? it->second : std::string{};
 }
 
-std::string CanEntryHandler::FormatLogLine(const CanLogEntry& entry, LogLineStyle style)
+std::string CanEntryHandler::FormatLogLine(const CanLogEntry& entry, CanFrameLog::LineStyle style)
 {
-    std::string hex;
-    utils::ConvertHexBufferToString(entry.data, hex);
-
-    const uint64_t elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-        entry.last_execution - m_StartTime).count();
-    const double seconds = static_cast<double>(elapsed) / 1000.0;
-    const char* direction = entry.direction == 0 ? "TX" : "RX";
-    const auto frame_id = static_cast<uint32_t>(entry.frame_id);
-    const std::string comment = CommentForFrame(entry);
-
-    if(style == LogLineStyle::Csv)
-    {
-        std::string line = std::format("{:.3f},{},{:X},{},{}",
-            seconds, direction, frame_id, entry.data.size(), hex);
-        if(!comment.empty())
-            line += "," + comment;
-        return line;
-    }
-
-    std::string line = std::format("{:<6.03f}{:<6}{:<6X}{:<6}{:<6}",
-        seconds, direction, frame_id, entry.data.size(), hex);
-    if(!comment.empty())
-        line += std::format("   {:^6}", comment);
-    return line;
+    return m_Log.FormatLine(entry, CommentForFrame(entry), style);
 }
 
 bool CanEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
@@ -313,12 +291,12 @@ bool CanEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
     std::vector<std::string> lines;
     {
         std::scoped_lock lock{ m };
-        if(m_LogEntries.empty())
+        if(m_Log.Empty())
             return false;
 
-        lines.reserve(m_LogEntries.size());
-        for(const auto& entry : m_LogEntries)
-            lines.push_back(FormatLogLine(*entry, LogLineStyle::Csv));
+        lines.reserve(m_Log.Entries().size());
+        for(const auto& entry : m_Log.Entries())
+            lines.push_back(FormatLogLine(*entry, CanFrameLog::LineStyle::Csv));
     }
 
     std::ofstream out(path, std::ofstream::binary);
@@ -328,7 +306,7 @@ bool CanEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
         return false;
     }
 
-    out << "Time,Direction,FrameID,DataSize,Data,Comment\n";
+    out << CanFrameLog::kCsvHeader << "\n";
     for(const std::string& line : lines)
         out << line << "\n";
     out.flush();
@@ -341,14 +319,14 @@ bool CanEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
 
 void CanEntryHandler::GenerateLogForFrame(uint32_t frame_id, bool is_rx, std::vector<std::string>& log)
 {
-    /* The receive thread appends to m_LogEntries and rx_entry_comment while
+    /* The receive thread appends to the log and to rx_entry_comment while
        this walks them, and FindTxCanEntryByFrame reads the entry list without
        locking on the assumption that its caller already has. */
     std::scoped_lock lock(m);
 
-    auto format_entry = [this](const auto& i) { return FormatLogLine(*i, LogLineStyle::Columns); };
+    auto format_entry = [this](const auto& i) { return FormatLogLine(*i, CanFrameLog::LineStyle::Columns); };
 
-    auto filtered = m_LogEntries
+    auto filtered = m_Log.Entries()
         | std::views::filter([frame_id](const auto& i) { return i->frame_id == frame_id; })
         | std::views::transform(format_entry);
     std::ranges::copy(filtered, std::back_inserter(log));

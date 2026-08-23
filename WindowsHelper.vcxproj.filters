@@ -503,6 +503,9 @@
     <ClCompile Include="src\CanEntryHandler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\CanFrameLog.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\StringToCEscaper.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -644,6 +647,7 @@
     <ClInclude Include="src\automation\ScriptLaunchService.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\CanCodecs.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\CanModels.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\CanFrameLog.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\CanXmlLoaders.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\DirectoryBackupCore.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\GraphGenerator.hpp"><Filter>Header Files</Filter></ClInclude>

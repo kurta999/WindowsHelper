@@ -164,13 +164,13 @@ void CanLogPanel::On10MsTimer()
     std::vector<PendingLogRow> rows;
     m_handler.WithModel([&](CanEntryHandler::Model& model)
     {
-        if(inserted_until >= model.log_entries.size())
+        if(inserted_until >= model.log.Entries().size())
             return;
 
-        rows.reserve(model.log_entries.size() - inserted_until);
-        for(size_t i = inserted_until; i < model.log_entries.size(); ++i)
+        rows.reserve(model.log.Entries().size() - inserted_until);
+        for(size_t i = inserted_until; i < model.log.Entries().size(); ++i)
         {
-            const auto& entry = model.log_entries[i];
+            const auto& entry = model.log.Entries()[i];
             if(!entry)
                 continue;
 
@@ -199,7 +199,7 @@ void CanLogPanel::On10MsTimer()
             }
             rows.push_back(std::move(row));
         }
-        inserted_until = model.log_entries.size();
+        inserted_until = model.log.Entries().size();
     });
 
     if(rows.empty())

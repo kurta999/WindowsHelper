@@ -4,6 +4,7 @@
 #include <thread>
 
 #include "CanModels.hpp"
+#include "CanFrameLog.hpp"
 #include "ICanEntry.hpp"
 #include "ICanEventSink.hpp"
 #include "ICanSubscriber.hpp"
@@ -97,7 +98,7 @@ public:
         std::unordered_map<uint32_t, std::unique_ptr<CanRxData>>& rx_data;
         std::unordered_map<uint32_t, std::string>& rx_comments;
         std::unordered_map<uint32_t, uint8_t>& rx_log_levels;
-        std::vector<std::unique_ptr<CanLogEntry>>& log_entries;
+        CanFrameLog& log;
     };
 
     // !\brief Run `fn` over the shared state with the model lock held.
@@ -108,7 +109,7 @@ public:
     template <typename F> decltype(auto) WithModel(F&& fn)
     {
         std::scoped_lock lock(m);
-        Model model{ entries, m_rxData, rx_entry_comment, m_RxLogLevels, m_LogEntries };
+        Model model{ entries, m_rxData, rx_entry_comment, m_RxLogLevels, m_Log };
         return std::forward<F>(fn)(model);
     }
 
@@ -121,21 +122,15 @@ private:
     std::unordered_map<uint32_t, std::unique_ptr<CanRxData>> m_rxData;
     std::unordered_map<uint32_t, std::string>         rx_entry_comment;
     std::unordered_map<uint32_t, uint8_t>             m_RxLogLevels;
-    std::vector<std::unique_ptr<CanLogEntry>>         m_LogEntries;
-
-    /* !\brief How a recorded frame is written out.
-       The CSV export and the per-frame log view rendered the same five fields
-       from the same entry - elapsed seconds, direction, frame id, length,
-       payload - one with commas and one with column padding, and each looked
-       the comment up for itself. */
-    enum class LogLineStyle : std::uint8_t { Csv, Columns };
+    CanFrameLog                                      m_Log;
 
     /* !\brief The comment a frame carries, or empty. Caller holds `m`: this
-       reads the entry list and the receive-side comment map. */
+       reads the entry list and the receive-side comment map, which is the one
+       part of a log line CanFrameLog cannot render for itself. */
     [[nodiscard]] std::string CommentForFrame(const CanLogEntry& entry);
 
     /* !\brief One recorded frame as a line. Caller holds `m`. */
-    [[nodiscard]] std::string FormatLogLine(const CanLogEntry& entry, LogLineStyle style);
+    [[nodiscard]] std::string FormatLogLine(const CanLogEntry& entry, CanFrameLog::LineStyle style);
 
     std::mutex m;
 
@@ -154,7 +149,6 @@ private:
 
     bool m_AutoSend      = false;
     bool m_AutoRecording = false;
-    bool m_IsRecording   = false;
 
     uint64_t m_TxFrameCount = 0;
     uint64_t m_RxFrameCount = 0;

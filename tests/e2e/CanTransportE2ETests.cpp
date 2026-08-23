@@ -495,14 +495,14 @@ TEST(CanEntryHandlerE2ETest, RecordingCapturesBothDirectionsOfTheTraffic)
     ASSERT_TRUE(WaitUntil([&]()
     {
         return fixture.handler->WithModel([](CanEntryHandler::Model& model)
-            { return model.log_entries.size() >= 2; });
+            { return model.log.Entries().size() >= 2; });
     })) << "the recording did not capture both directions";
 
     bool saw_tx = false;
     bool saw_rx = false;
     fixture.handler->WithModel([&](CanEntryHandler::Model& model)
     {
-        for(const auto& entry : model.log_entries)
+        for(const auto& entry : model.log.Entries())
         {
             saw_tx = saw_tx || (entry->direction == CAN_LOG_DIR_TX && entry->frame_id == 0x111u);
             saw_rx = saw_rx || (entry->direction == CAN_LOG_DIR_RX && entry->frame_id == 0x222u);
@@ -529,7 +529,7 @@ TEST(CanEntryHandlerE2ETest, ARecordingIsWrittenAsCsvWithARowPerFrame)
     ASSERT_TRUE(WaitUntil([&]()
     {
         return fixture.handler->WithModel([](CanEntryHandler::Model& model)
-            { return model.log_entries.size() >= 2; });
+            { return model.log.Entries().size() >= 2; });
     })) << "the recording did not capture both directions";
 
     const e2e::ScopedTempDirectory temp("windowshelper-can-e2e-");
