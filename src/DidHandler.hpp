@@ -1,5 +1,7 @@
 #pragma once
 
+#include "utils/EnumNameTable.hpp"
+
 #include <isotp/isotp.h>
 
 #include "IDidLoader.hpp"
@@ -56,15 +58,17 @@ public:
     static const std::string_view GetStringFromType(DidEntryType type);
 
 private:
-    static inline std::map<DidEntryType, std::string> m_DidEntryTypeMap
-    {
-        {DET_UI8, "uint8_t"},
-        {DET_UI16, "uint16_t"},
-        {DET_UI32, "uint32_t"},
-        {DET_UI64, "uint64_t"},
-        {DET_STRING, "string"},
-        {DET_BYTEARRAY, "bytearray"},
-        {DET_INVALID, "invalid"}
+    static constexpr utils::EnumNameTable m_DidEntryTypeMap{
+        DET_INVALID,
+        std::array<utils::EnumName<DidEntryType>, 7>{{
+            { DET_INVALID,   "invalid" },
+            { DET_UI8,       "uint8_t" },
+            { DET_UI16,      "uint16_t" },
+            { DET_UI32,      "uint32_t" },
+            { DET_UI64,      "uint64_t" },
+            { DET_STRING,    "string" },
+            { DET_BYTEARRAY, "bytearray" },
+        }}
     };
 };
 

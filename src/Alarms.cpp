@@ -4,38 +4,34 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "utils/InterruptibleSleep.hpp"
+#include "utils/EnumNameTable.hpp"
 
 using namespace std::chrono_literals;
 
+/* The reading half was an if/else chain and the writing half a switch, so the
+   capital in "Invalid" - which no reader ever matched - could sit here
+   unnoticed. It is kept: it is what is already in every Alarms.xml, and it
+   reads back as Invalid either way. */
+namespace
+{
+inline constexpr utils::EnumNameTable kAlarmTriggerNames{
+    AlarmTrigger::Invalid,
+    std::array<utils::EnumName<AlarmTrigger>, 3>{{
+        { AlarmTrigger::Invalid, "Invalid" },
+        { AlarmTrigger::Macro, "macro" },
+        { AlarmTrigger::Gui, "gui" },
+    }}
+};
+}
+
 AlarmTrigger AlarmStringToTrigger(const std::string& in)
 {
-    AlarmTrigger ret = AlarmTrigger::Invalid;
-    if (in == "macro")
-        ret = AlarmTrigger::Macro;
-    else if (in == "gui")
-        ret = AlarmTrigger::Gui;
-    return ret;
+    return kAlarmTriggerNames.FromName(in);
 }
 
 std::string AlarmTriggerToString(AlarmTrigger trigger)
 {
-    std::string ret = "Invalid";
-    switch (trigger)
-    {
-        case AlarmTrigger::Macro:
-        {
-            ret = "macro";
-            break;
-        }
-        case AlarmTrigger::Gui:
-        {
-            ret = "gui";
-            break;
-        }
-        case AlarmTrigger::Invalid:
-            break;
-    }
-    return ret;
+    return std::string(kAlarmTriggerNames.NameOf(trigger));
 }
 
 std::chrono::seconds ParseAlarmDuration(const std::string& input)

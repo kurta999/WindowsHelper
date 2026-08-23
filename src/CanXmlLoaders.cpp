@@ -236,14 +236,12 @@ bool XmlCanMappingLoader::Save(const std::filesystem::path& path, CanMapping& ma
 
 CanBitfieldType XmlCanMappingLoader::GetTypeFromString(std::string_view input)
 {
-    auto ret = std::ranges::find_if(m_CanBitfieldTypeMap, [input](const auto& item) { return item.second == input; });
-    return ret != m_CanBitfieldTypeMap.cend() ? ret->first : CBT_INVALID;
+    return m_CanBitfieldTypeMap.FromName(input);
 }
 
 std::string_view XmlCanMappingLoader::GetStringFromType(CanBitfieldType type)
 {
-    auto it = m_CanBitfieldTypeMap.find(type);
-    return it != m_CanBitfieldTypeMap.end() ? it->second : m_CanBitfieldTypeMap[CBT_INVALID];
+    return m_CanBitfieldTypeMap.NameOf(type);
 }
 
 std::pair<int64_t, int64_t> XmlCanMappingLoader::GetMinMaxForType(CanBitfieldType type)

@@ -372,6 +372,7 @@ if(BUILD_TESTING)
         tests/DirectoryBackupTests.cpp
         tests/HotkeyRegistryTests.cpp
         tests/HexBytesTests.cpp
+        tests/EnumNameTableTests.cpp
         tests/ModbusEvolutionTests.cpp
         tests/ModbusItemRenderTests.cpp
         tests/ModbusValueIoTests.cpp

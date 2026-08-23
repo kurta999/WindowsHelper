@@ -18,6 +18,7 @@
 #include "ModbusTypeTraits.hpp"
 #include "Utils.hpp"
 #include "utils/ColorCode.hpp"
+#include "utils/EnumNameTable.hpp"
 
 namespace modbus_json
 {
@@ -114,57 +115,51 @@ inline std::string ModbusBitfieldTypeToString(ModbusBitfieldType type)
     return std::string(modbus_types::NameOf(type));
 }
 
+/* Both of these were a std::map for reading and a switch for writing, and both
+   had a value that appeared in only one of the halves: "default" was readable
+   and NotUsed was writable. One table each now, so a name and its enumerator
+   cannot come apart. */
+inline constexpr utils::EnumNameTable kRegisterByteOrderNames{
+    ModbusRegisterByteOrder::Default,
+    std::array<utils::EnumName<ModbusRegisterByteOrder>, 5>{{
+        { ModbusRegisterByteOrder::Default, "default" },
+        { ModbusRegisterByteOrder::BigEndian, "big_endian" },
+        { ModbusRegisterByteOrder::LittleEndian, "little_endian" },
+        { ModbusRegisterByteOrder::BigEndianByteSwap, "big_endian_byte_swap" },
+        { ModbusRegisterByteOrder::LittleEndianByteSwap, "little_endian_byte_swap" },
+    }}
+};
+
+inline constexpr utils::EnumNameTable kComparisonNames{
+    ModbusConditionalColorComparison::NotUsed,
+    std::array<utils::EnumName<ModbusConditionalColorComparison>, 6>{{
+        { ModbusConditionalColorComparison::NotUsed, "not_used" },
+        { ModbusConditionalColorComparison::EqualTo, "equal_to" },
+        { ModbusConditionalColorComparison::GreaterThan, "greater_than" },
+        { ModbusConditionalColorComparison::LessThan, "less_than" },
+        { ModbusConditionalColorComparison::GreaterThanOrEqualTo, "greater_than_or_equal_to" },
+        { ModbusConditionalColorComparison::LessThanOrEqualTo, "less_than_or_equal_to" },
+    }}
+};
+
 inline ModbusRegisterByteOrder StringToRegisterByteOrder(const std::string& order)
 {
-    static const std::map<std::string, ModbusRegisterByteOrder> orders = {
-        { "default", ModbusRegisterByteOrder::Default },
-        { "big_endian", ModbusRegisterByteOrder::BigEndian },
-        { "little_endian", ModbusRegisterByteOrder::LittleEndian },
-        { "big_endian_byte_swap", ModbusRegisterByteOrder::BigEndianByteSwap },
-        { "little_endian_byte_swap", ModbusRegisterByteOrder::LittleEndianByteSwap }
-    };
-    const auto found = orders.find(order);
-    return found == orders.end() ? ModbusRegisterByteOrder::Default : found->second;
+    return kRegisterByteOrderNames.FromName(order);
 }
 
 inline std::string RegisterByteOrderToString(ModbusRegisterByteOrder order)
 {
-    switch(order)
-    {
-        case ModbusRegisterByteOrder::BigEndian: return "big_endian";
-        case ModbusRegisterByteOrder::LittleEndian: return "little_endian";
-        case ModbusRegisterByteOrder::BigEndianByteSwap: return "big_endian_byte_swap";
-        case ModbusRegisterByteOrder::LittleEndianByteSwap: return "little_endian_byte_swap";
-        case ModbusRegisterByteOrder::Default: return "default";
-    }
-    return "default";
+    return std::string(kRegisterByteOrderNames.NameOf(order));
 }
 
 inline ModbusConditionalColorComparison StringToComparison(const std::string& comparison)
 {
-    static const std::map<std::string, ModbusConditionalColorComparison> comparisons = {
-        { "equal_to", ModbusConditionalColorComparison::EqualTo },
-        { "greater_than", ModbusConditionalColorComparison::GreaterThan },
-        { "less_than", ModbusConditionalColorComparison::LessThan },
-        { "greater_than_or_equal_to", ModbusConditionalColorComparison::GreaterThanOrEqualTo },
-        { "less_than_or_equal_to", ModbusConditionalColorComparison::LessThanOrEqualTo }
-    };
-    const auto found = comparisons.find(comparison);
-    return found == comparisons.end() ? ModbusConditionalColorComparison::NotUsed : found->second;
+    return kComparisonNames.FromName(comparison);
 }
 
 inline std::string ComparisonToString(ModbusConditionalColorComparison comparison)
 {
-    switch(comparison)
-    {
-        case ModbusConditionalColorComparison::EqualTo: return "equal_to";
-        case ModbusConditionalColorComparison::GreaterThan: return "greater_than";
-        case ModbusConditionalColorComparison::LessThan: return "less_than";
-        case ModbusConditionalColorComparison::GreaterThanOrEqualTo: return "greater_than_or_equal_to";
-        case ModbusConditionalColorComparison::LessThanOrEqualTo: return "less_than_or_equal_to";
-        case ModbusConditionalColorComparison::NotUsed: return "not_used";
-    }
-    return "not_used";
+    return std::string(kComparisonNames.NameOf(comparison));
 }
 
 /* Colours go through utils/ColorCode.hpp. This file used to carry its own

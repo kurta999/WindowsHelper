@@ -268,18 +268,12 @@ bool XmlDidCacheLoader::Save(const std::filesystem::path& path, const DidMap& m)
 
 DidEntryType XmlDidLoader::GetTypeFromString(const std::string_view& input)
 {
-    auto ret = std::find_if(m_DidEntryTypeMap.cbegin(), m_DidEntryTypeMap.cend(), [&input](const auto& item) { return item.second == input; });
-    if(ret == m_DidEntryTypeMap.cend())
-        return DidEntryType::DET_INVALID;
-    return ret->first;
+    return m_DidEntryTypeMap.FromName(input);
 }
 
 const std::string_view XmlDidLoader::GetStringFromType(DidEntryType type)
 {
-    auto it = m_DidEntryTypeMap.find(type);
-    if(it != m_DidEntryTypeMap.end())
-        return it->second;
-    return m_DidEntryTypeMap[DidEntryType::DET_INVALID];
+    return m_DidEntryTypeMap.NameOf(type);
 }
 
 bool DidHandler::SendUdsFrameAndWaitForResponse(std::vector<uint8_t> frame)
