@@ -568,6 +568,19 @@
     <ClInclude Include="src\utils\InterruptibleSleep.hpp" />
     <ClInclude Include="src\WorkingDays.hpp" />
     <ClInclude Include="src\WorkingDaysCalendar.hpp" />
+    <ClInclude Include="src\ModbusItemRender.hpp" />
+    <ClInclude Include="src\gui\BackupProgressDialog.hpp" />
+    <ClInclude Include="src\gui\GridBuilder.hpp" />
+    <ClInclude Include="src\gui\MenuCommand.hpp" />
+    <ClInclude Include="src\gui\TickRegistry.hpp" />
+    <ClInclude Include="src\interface\IAlarmEventSink.hpp" />
+    <ClInclude Include="src\interface\IAlarmPrompt.hpp" />
+    <ClInclude Include="src\interface\IMeasurementSink.hpp" />
+    <ClInclude Include="src\interface\IScreenAutomation.hpp" />
+    <ClInclude Include="src\platform\ScreenAutomation.hpp" />
+    <ClInclude Include="src\utils\TextStyleXml.hpp" />
+    <ClInclude Include="src\utils\WindowsCommand.hpp" />
+    <ClInclude Include="src\utils\XmlDocument.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="libs\bitfield\8byte.c">

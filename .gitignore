@@ -85,10 +85,11 @@ UnitTests/x64
 
 
 #Special
-# Visual Studio external tool builders. The boundary checker this project
-# owns lives here too, so it is exempted rather than silently dropped.
+# Visual Studio external tool builders. The checkers this project owns live
+# here too, so they are exempted rather than silently dropped - which is what
+# happened to check_project_sync.py when the exemption named one file by hand.
 tools/*
-!tools/check_headless_boundary.py
+!tools/check_*.py
 
 # Local configuration - ship settings.example.ini instead. The app writes a
 # settings.ini with defaults on first run when none exists.
