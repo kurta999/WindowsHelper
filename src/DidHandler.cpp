@@ -3,6 +3,7 @@
 #include "utils/XmlDocument.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
+#include "utils/InterruptibleSleep.hpp"
 
 using namespace std::chrono_literals;
 
@@ -46,9 +47,7 @@ void DidHandler::Init()
 {
     m_loader.Load(DID_LIST_FILENAME, m_DidList);
     m_cache_loader.Load(DID_CACHE_FILENAME, m_DidList);
-    m_worker = std::make_unique<std::jthread>(std::bind_front(&DidHandler::WorkerThread, this));
-    if(m_worker)
-        utils::SetThreadName(*m_worker, "DidHandler");
+    m_worker = utils::StartNamedWorker("DidHandler", std::bind_front(&DidHandler::WorkerThread, this));
     m_can_handler->RegisterObserver(this);
 }
 
@@ -527,8 +526,7 @@ void DidHandler::HandleDidReading(std::stop_token& token)
                 if(is_ok)
                 {
                     {
-                        std::unique_lock lock{ m };
-                        m_CanMessageCv.wait_for(lock, token, 50ms, []() { return 0 == 1; });
+                        utils::InterruptibleSleep(m_CanMessageCv, m, token, 50ms);
                     }
 
                     if(ResponseByte(0) == 0x62)
@@ -624,8 +622,7 @@ void DidHandler::HandleDidReading(std::stop_token& token)
         }
 
         {
-            std::unique_lock lock{ m };
-            m_CanMessageCv.wait_for(lock, token, MAIN_THREAD_SLEEP, []() { return 0 == 1; });
+            utils::InterruptibleSleep(m_CanMessageCv, m, token, MAIN_THREAD_SLEEP);
         }
     }
 }
@@ -714,8 +711,7 @@ void DidHandler::HandleDidWriting(std::stop_token& token)
             }
 
             {
-                std::unique_lock lock{ m };
-                m_CanMessageCv.wait_for(lock, token, MAIN_THREAD_SLEEP, []() { return 0 == 1; });
+                utils::InterruptibleSleep(m_CanMessageCv, m, token, MAIN_THREAD_SLEEP);
             }
         }
 

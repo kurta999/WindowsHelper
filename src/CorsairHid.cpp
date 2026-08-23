@@ -2,6 +2,7 @@
 #include "CorsairHid.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
+#include "utils/InterruptibleSleep.hpp"
 #include "SettingsReader.hpp"
 #include <ostream>
 #include "CustomMacro.hpp"
@@ -28,9 +29,7 @@ bool CorsairHid::Init()
         if(hid_inited)
             DestroyWorkingThread();
 
-        m_worker = std::make_unique<std::jthread>(std::bind_front(&CorsairHid::ThreadFunc, this));
-        if(m_worker)
-            utils::SetThreadName(*m_worker, "CorsairHid");
+        m_worker = utils::StartNamedWorker("CorsairHid", std::bind_front(&CorsairHid::ThreadFunc, this));
     }
     else
     {
@@ -190,8 +189,7 @@ void CorsairHid::ThreadFunc(std::stop_token token)
                     read_error_reported = true;
                 }
 
-                std::unique_lock lock{ m_Mutex };
-                m_cv.wait_for(lock, token, 1000ms, []() { return false; }); /* Back-off after error */
+                utils::InterruptibleSleep(m_cv, m_Mutex, token, 1000ms);  /* Back-off after error */
             }
             else
             {
@@ -213,8 +211,7 @@ void CorsairHid::ThreadFunc(std::stop_token token)
                 
         }
 
-        std::unique_lock lock{ m_Mutex };
-        m_cv.wait_for(lock, token, 1ms, []() { return false; });
+        utils::InterruptibleSleep(m_cv, m_Mutex, token, 1ms);
     }
 #endif
 }

@@ -48,9 +48,8 @@ CanEntryHandler::~CanEntryHandler()
 void CanEntryHandler::Init()
 {
     LoadFiles();
-    m_Worker = std::make_unique<std::jthread>(std::bind_front(&CanEntryHandler::WorkerThread, this));
-    if(m_Worker)
-        utils::SetThreadName(*m_Worker, "CanEntryHandler");
+    m_Worker = utils::StartNamedWorker("CanEntryHandler",
+        std::bind_front(&CanEntryHandler::WorkerThread, this));
 }
 
 void CanEntryHandler::LoadFiles()

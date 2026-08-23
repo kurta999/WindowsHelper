@@ -50,6 +50,20 @@ namespace utils
     void SetThreadName(std::thread& thread, const char* threadName);
     void SetThreadName(std::jthread& thread, const char* threadName);
 
+    // !\brief Start a worker thread already carrying the name a debugger,
+    // profiler and crash dump will show for it.
+    //
+    // Every worker in the tree was started as a make_unique<jthread> followed by
+    // a SetThreadName on the next line, half of them behind an `if(worker)` that
+    // could not be false. Naming is easy to forget when it is a separate step.
+    template<class Fn>
+    [[nodiscard]] std::unique_ptr<std::jthread> StartNamedWorker(const char* name, Fn&& fn)
+    {
+        auto worker = std::make_unique<std::jthread>(std::forward<Fn>(fn));
+        SetThreadName(*worker, name);
+        return worker;
+    }
+
     inline std::string extract_string(std::string& str, size_t start, size_t start_end, size_t len)
     {
         return str.substr(start + len, start_end - start - len);

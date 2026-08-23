@@ -454,16 +454,6 @@ using namespace std::chrono_literals;
 		return result;
 	}
 
-	/*
-	template<typename _Rep, typename _Period>
-	void sleep_for(const std::chrono::duration<_Rep, _Period>& duration, const std::mutex& mutex, const std::condition_variable& cv, const std::stop_token& stop_token)
-	{
-		std::unique_lock lock(m_mutex);
-		std::stop_callback stop_wait{ stop_token, [&cv]() { cv.notify_one(); } };
-		cv.wait_for(lock, 10ms, [&stop_token]() { return stop_token.stop_requested(); });
-	}
-	*/
-
 	void ConvertHexBufferToString(const std::vector<uint8_t>& in, std::string& out)
 	{
 		std::string hex;

@@ -3,6 +3,7 @@
 #include "utils/XmlDocument.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
+#include "utils/InterruptibleSleep.hpp"
 
 using namespace std::chrono_literals;
 
@@ -165,8 +166,8 @@ void AlarmEntryHandler::Init()
     /* Started here rather than in the constructor so a caller that only wants
        to load or inspect alarms - and anything driving Tick() itself - does not
        get a second countdown running underneath it. */
-    m_worker = std::make_unique<std::jthread>(std::bind_front(&AlarmEntryHandler::WorkerThread, this));
-    utils::SetThreadName(*m_worker, "AlarmEntryHandler");
+    m_worker = utils::StartNamedWorker("AlarmEntryHandler",
+        std::bind_front(&AlarmEntryHandler::WorkerThread, this));
 }
 
 bool AlarmEntryHandler::Load()
@@ -303,7 +304,6 @@ void AlarmEntryHandler::WorkerThread(std::stop_token token)
     {
         Tick();
 
-        std::unique_lock lock{ m };
-        m_cv.wait_for(lock, token, 1000ms, []{ return false; });
+        utils::InterruptibleSleep(m_cv, m, token, 1000ms);
     }
 }

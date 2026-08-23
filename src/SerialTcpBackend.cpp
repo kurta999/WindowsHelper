@@ -48,7 +48,7 @@ void SerialTcpBackend::Init()
 {
     if(is_enabled)
     {
-        m_worker = std::make_unique<std::jthread>([this] {
+        m_worker = utils::StartNamedWorker("SerialForwarder", [this] {
 #ifdef _WIN32
             try
             {
@@ -68,8 +68,6 @@ void SerialTcpBackend::Init()
             LOG(LogLevel::Warning, "Serial-over-TCP forwarding is not supported on this platform");
 #endif
         });
-        if(m_worker)
-            utils::SetThreadName(*m_worker, "SerialForwarder");
     }
 }
 

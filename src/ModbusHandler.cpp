@@ -4,6 +4,7 @@
 #include "utils/TextStyleXml.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
+#include "utils/InterruptibleSleep.hpp"
 #include "ModbusJsonPersistence.hpp"
 #include "ModbusRegisterValueCodec.hpp"
 #include "ModbusValueIo.hpp"
@@ -450,8 +451,8 @@ void ModbusEntryHandler::Start()
         return;
     if(is_enabled)
         m_Serial->Init();
-    m_workerModbus = std::make_unique<std::jthread>(std::bind_front(&ModbusEntryHandler::ModbusWorker, this));
-    utils::SetThreadName(*m_workerModbus, "ModbusWorker");
+    m_workerModbus = utils::StartNamedWorker("ModbusWorker",
+        std::bind_front(&ModbusEntryHandler::ModbusWorker, this));
 }
 
 void ModbusEntryHandler::StopWorker()
@@ -981,8 +982,7 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
     {
         while(!token.stop_requested() && !m_Serial->IsInstanceInited())
         {
-            std::unique_lock lock(m);
-            cv.wait_for(lock, token, 10ms, [] { return false; });
+            utils::InterruptibleSleep(cv, m, token, 10ms);
         }
         if(token.stop_requested())
             break;
@@ -1032,14 +1032,12 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
                 }
 
                 {
-                    std::unique_lock lock(m);
-                    cv.wait_for(lock, token, std::chrono::milliseconds(GetPollingRate()), []{ return false; });
+                    utils::InterruptibleSleep(cv, m, token, std::chrono::milliseconds(GetPollingRate()));
                 }
             }
             else if(!token.stop_requested())
             {
-                std::unique_lock lock(m);
-                cv.wait_for(lock, token, 100ms, [] { return false; });
+                utils::InterruptibleSleep(cv, m, token, 100ms);
             }
         }
     }

@@ -27,9 +27,7 @@ void Server::Init(void)
             LOG(LogLevel::Error, "createAcceptor fail!");
             return;
         }
-        m_worker = std::make_unique<std::jthread>(std::bind_front(&Server::StartAsync, this));
-        if(m_worker)
-            utils::SetThreadName(*m_worker, "Server");
+        m_worker = utils::StartNamedWorker("Server", std::bind_front(&Server::StartAsync, this));
         DatabaseLogic::Get()->GenerateGraphs(Sensors::Get()->GetGraphResolution());
     }
 }

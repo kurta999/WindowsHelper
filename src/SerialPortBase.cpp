@@ -2,6 +2,7 @@
 #include "SerialPortBase.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
+#include "utils/InterruptibleSleep.hpp"
 
 using namespace std::chrono_literals;
 
@@ -25,8 +26,8 @@ void SerialPortBase::InitInternal(const std::string& serial_name, std::chrono::m
 
     if(!m_worker)
     {
-        m_worker = std::make_unique<std::jthread>(std::bind_front(&SerialPortBase::WorkerThread, this));
-        utils::SetThreadName(*m_worker, m_SerialName.c_str());
+        m_worker = utils::StartNamedWorker(m_SerialName.c_str(),
+            std::bind_front(&SerialPortBase::WorkerThread, this));
     }
 }
 
@@ -43,8 +44,8 @@ void SerialPortBase::InitInternal(const std::string& ip, uint16_t port, bool aut
 
     if(!m_worker)
     {
-        m_worker = std::make_unique<std::jthread>(std::bind_front(&SerialPortBase::WorkerThread, this));
-        utils::SetThreadName(*m_worker, m_SerialName.c_str());
+        m_worker = utils::StartNamedWorker(m_SerialName.c_str(),
+            std::bind_front(&SerialPortBase::WorkerThread, this));
     }
 }
 
@@ -344,8 +345,7 @@ void SerialPortBase::WorkerThread(std::stop_token token)
             m_is_ok = false;
             m_connectionStatus.Store(SerialPortConnectionState::Error);
 
-            std::unique_lock lock(m_mutex);
-            m_cv.wait_for(lock, token, m_ExceptionTimeout, []() { return 1 == 0; });
+            utils::InterruptibleSleep(m_cv, m_mutex, token, m_ExceptionTimeout);
         }
     }
 
