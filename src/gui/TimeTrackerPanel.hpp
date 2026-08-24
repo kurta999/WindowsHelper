@@ -36,6 +36,14 @@ public:
 
     wxGrid* m_grid = nullptr;
 
+    /* Were function-local statics inside AddRow: state that survived
+       ClearRows and belonged to every grid instance at once. Reset with
+       the rows they describe. */
+    boost::gregorian::date m_LastSetDate;
+    boost::posix_time::time_duration m_TotalDurationForDay{0, 0, 0};
+    boost::posix_time::time_duration m_TotalDuration{0, 0, 0};
+    bool m_RowIsGray = true;
+
     // Rows are ephemeral during refreshes; durable SQL IDs are safe to retain
     // across model reloads, while TimeEntry pointers are not.
     std::map<int, int> grid_to_entry_id;
@@ -91,11 +99,7 @@ private:
     void OnCellRightClick(wxGridEvent& ev);
     void OnKeyDown(wxKeyEvent& evt);
 
-    std::vector<double> m_columnRatios;
 
-    void AutoSizeGrid(bool initialFit);
-    void StoreColumnRatios();
-    void ApplyColumnRatios();
     void AdjustColumns();
 
 	/* Handed in rather than fetched from wxGetApp() on every use.

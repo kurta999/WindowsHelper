@@ -43,6 +43,13 @@ private:
     std::size_t inserted_until = 0;
     wxStaticBoxSizer* static_box = nullptr;
     std::unique_ptr<gui::LogRecordingBar> m_RecordingBar;
+
+    /* Change detectors for the counter label. Were function-local statics
+       in the tick - state shared by every instance of this panel, and by
+       nobody visibly. */
+    std::string m_LastShownSearchPattern;
+    uint64_t m_LastShownTxCount = 0;
+    uint64_t m_LastShownRxCount = 0;
     wxSpinCtrl* m_LogLevelCtrl = nullptr;
 
     size_t cnt = 0;

@@ -1058,12 +1058,11 @@ void ModbusDataPanel::On10MsTimer()
 
     if(m_GraphFrame && m_GraphFrame->IsShown())
     {
-        static auto last_sample = std::chrono::steady_clock::now();
         const auto now = std::chrono::steady_clock::now();
-        if(now - last_sample >= 100ms)
+        if(now - m_LastGraphSample >= 100ms)
         {
             m_GraphFrame->RecordSamples();
-            last_sample = now;
+            m_LastGraphSample = now;
         }
     }
 }

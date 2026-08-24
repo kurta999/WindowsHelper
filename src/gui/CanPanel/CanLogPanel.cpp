@@ -68,12 +68,10 @@ CanLogPanel::CanLogPanel(wxWindow* parent, CanEntryHandler& handler)
 
 void CanLogPanel::On10MsTimer()
 {
-    static std::string last_search_pattern;
-    static uint64_t last_tx_cnt = 0, last_rx_cnt = 0;
 
     if(search_pattern.empty())
     {
-        if(last_tx_cnt != m_handler.GetTxFrameCount() || last_rx_cnt != m_handler.GetRxFrameCount())
+        if(m_LastShownTxCount != m_handler.GetTxFrameCount() || m_LastShownRxCount != m_handler.GetRxFrameCount())
         {
             static_box->GetStaticBox()->SetLabelText(wxString::Format("Log :: TX: %lld, RX: %lld, Total: %lld", m_handler.GetTxFrameCount(), m_handler.GetRxFrameCount(),
                 m_handler.GetTxFrameCount() + m_handler.GetRxFrameCount()));
@@ -81,16 +79,16 @@ void CanLogPanel::On10MsTimer()
     }
     else
     {
-        if(last_tx_cnt != m_handler.GetTxFrameCount() || last_rx_cnt != m_handler.GetRxFrameCount() || last_search_pattern != search_pattern)
+        if(m_LastShownTxCount != m_handler.GetTxFrameCount() || m_LastShownRxCount != m_handler.GetRxFrameCount() || m_LastShownSearchPattern != search_pattern)
         {
             static_box->GetStaticBox()->SetLabelText(wxString::Format("Log :: Filter: %s, TX: %lld, RX: %lld, Total: %lld", search_pattern,
                 m_handler.GetTxFrameCount(), m_handler.GetRxFrameCount(), m_handler.GetTxFrameCount() + m_handler.GetRxFrameCount()));
         }
     }
 
-    last_tx_cnt = m_handler.GetTxFrameCount();
-    last_rx_cnt = m_handler.GetRxFrameCount();
-    last_search_pattern = search_pattern;
+    m_LastShownTxCount = m_handler.GetTxFrameCount();
+    m_LastShownRxCount = m_handler.GetRxFrameCount();
+    m_LastShownSearchPattern = search_pattern;
 
     if(!is_something_inserted)
         inserted_until = 0;

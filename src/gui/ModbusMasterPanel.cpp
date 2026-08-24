@@ -381,16 +381,15 @@ void ModbusLogPanel::On10MsTimer()
                 panels[index]->QueueChanges(m_pendingValueChanges[index].Take());
     }
 
-    static uint64_t last_tx_cnt = 0, last_rx_cnt = 0, last_err_cnt = 0;
-    if(last_tx_cnt != m_handler.GetTxFrameCount() || last_rx_cnt != m_handler.GetRxFrameCount() || last_err_cnt != m_handler.GetErrFrameCount())
+    if(m_LastShownTxCount != m_handler.GetTxFrameCount() || m_LastShownRxCount != m_handler.GetRxFrameCount() || m_LastShownErrCount != m_handler.GetErrFrameCount())
     {
         static_box->GetStaticBox()->SetLabelText(wxString::Format("Log :: TX: %lld, RX: %lld, ERR: %lld, Total: %lld", m_handler.GetTxFrameCount(), m_handler.GetRxFrameCount(),
             m_handler.GetErrFrameCount(), m_handler.GetTxFrameCount() + m_handler.GetRxFrameCount()));
     }
 
-    last_tx_cnt = m_handler.GetTxFrameCount();
-    last_rx_cnt = m_handler.GetRxFrameCount();
-    last_err_cnt = m_handler.GetErrFrameCount();
+    m_LastShownTxCount = m_handler.GetTxFrameCount();
+    m_LastShownRxCount = m_handler.GetRxFrameCount();
+    m_LastShownErrCount = m_handler.GetErrFrameCount();
 
     ModbusLogSlice<ModbusLogEntry> slice = m_handler.FrameLog().TakeFramesSince(m_LogCursor);
     if(slice.restarted)

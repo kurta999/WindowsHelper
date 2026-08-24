@@ -184,7 +184,7 @@ void CmdExecutorPanelBase::ChangePageIcon(int page_id)
 
 void CmdExecutorPanelBase::OnAuiRightClick(wxAuiNotebookEvent& evt)
 {
-    const int page_id = m_CurrentPage = static_cast<uint8_t>(evt.GetSelection());
+    const int page_id = static_cast<uint8_t>(evt.GetSelection());
 
     const gui::MenuEntry entries[]{
         gui::MenuCommand{ "&Rename", [this, page_id] { RenamePage(page_id); }, wxART_CDROM },
@@ -342,7 +342,10 @@ void CmdExecutorPanelPage::OnPanelRightClick(wxMouseEvent& event)
             }, wxART_CDROM },
         gui::MenuCommand{ "&Add col", [this, col]
             {
-                m_executor.AddCol(CmdExecutorPanelBase::m_CurrentPage, col);
+                /* This page's own 0-based index. The static this replaced defaulted
+                   to 0 until a tab event fired, so a right-click before any tab
+                   switch edited the wrong page. m_Id is 1-based. */
+                m_executor.AddCol(static_cast<uint8_t>(m_Id - 1), col);
                 m_executor.SaveToTempAndReload();
             }, wxART_REMOVABLE },
         gui::MenuCommand{ "&Delete col", [this, col]
@@ -352,7 +355,7 @@ void CmdExecutorPanelPage::OnPanelRightClick(wxMouseEvent& event)
                 if(d.ShowModal() != wxID_OK)
                     return;
 
-                m_executor.DeleteCol(CmdExecutorPanelBase::m_CurrentPage, col - 1);
+                m_executor.DeleteCol(static_cast<uint8_t>(m_Id - 1), col - 1);
                 m_executor.SaveToTempAndReload();
             }, wxART_DELETE },
         gui::MenuCommand{ "&Save", [this]

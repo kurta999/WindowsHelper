@@ -74,7 +74,6 @@ public:
 
 	void ReloadCommands();
 
-    static inline uint8_t m_CurrentPage = 0;
 private:
     void OnSize(wxSizeEvent& evt);
     void OnAuiRightClick(wxAuiNotebookEvent& evt);

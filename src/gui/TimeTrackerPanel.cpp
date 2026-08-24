@@ -71,10 +71,6 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry, int hourly_rate)
     if(!entry)
         return;
 
-    static boost::gregorian::date lastSetDate; // Tracks the last set date
-    static boost::posix_time::time_duration totalDurationForDay(0, 0, 0); // Tracks total duration for the current day
-    static boost::posix_time::time_duration totalDuration(0, 0, 0); // Tracks total duration
-    static bool isGray = true;
 
     gui::EnsureRow(*m_grid, cnt);
 
@@ -82,19 +78,19 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry, int hourly_rate)
     boost::gregorian::date currentDate = entry->start.date();
 
     // If the date changes, set the total hours for the previous day
-    if (currentDate != lastSetDate)
+    if (currentDate != m_LastSetDate)
     {
         wxString totalHoursStr = wxString::Format("%02lld:%02lld:%02lld",
-            totalDurationForDay.hours(),
-            totalDurationForDay.minutes(),
-            totalDurationForDay.seconds());
+            m_TotalDurationForDay.hours(),
+            m_TotalDurationForDay.minutes(),
+            m_TotalDurationForDay.seconds());
         m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_TotalWork), totalHoursStr);
 
         // Reset the total duration for the new day
-        totalDurationForDay = boost::posix_time::time_duration(0, 0, 0);
+        m_TotalDurationForDay = boost::posix_time::time_duration(0, 0, 0);
 
         // Alternate the row color
-        isGray = !isGray;
+        m_RowIsGray = !m_RowIsGray;
 
         // Set the date for the new day
         wxString dateStr = wxString::Format("%04d-%02d-%02d",
@@ -102,13 +98,13 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry, int hourly_rate)
             static_cast<int>(currentDate.month().as_number()),
             static_cast<int>(currentDate.day()));
         m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Date), dateStr);
-        lastSetDate = currentDate; // Update the last set date
+        m_LastSetDate = currentDate; // Update the last set date
     }
 
     // Calculate the duration for the current entry and add it to the total duration for the day
     boost::posix_time::time_duration entryDuration = entry->end - entry->start;
-    totalDurationForDay += entryDuration;
-    totalDuration += entryDuration;
+    m_TotalDurationForDay += entryDuration;
+    m_TotalDuration += entryDuration;
 
     // Set the start time
     boost::posix_time::time_duration startDuration = entry->start.time_of_day();
@@ -129,15 +125,15 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry, int hourly_rate)
     // Set the comment
     m_grid->SetCellValue(wxGridCellCoords(cnt, TimeTrackerCol::TimeTracker_Comment), entry->desc);
 
-    // Apply the row color based on the current state of `isGray`
-    wxColor rowColor = isGray ? wxColor(230, 230, 230) : wxColor(255, 255, 255);
+    // Apply the row color based on the current stripe phase
+    wxColor rowColor = m_RowIsGray ? wxColor(230, 230, 230) : wxColor(255, 255, 255);
     for (int col = 0; col < TimeTrackerCol::TimeTracker_Max; ++col)
     {
         m_grid->SetCellBackgroundColour(cnt, col, rowColor);
     }
 
     m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_TotalWork,
-        time_tracker_logic::FormatTotalWorkLabel(totalDuration.total_seconds(), hourly_rate));
+        time_tracker_logic::FormatTotalWorkLabel(m_TotalDuration.total_seconds(), hourly_rate));
 
     // Map the entry to the grid row
     grid_to_entry_id[static_cast<int>(cnt)] = entry->sql_id;
@@ -223,6 +219,10 @@ void TimeTrackerGrid::ClearRows()
     }
 	grid_to_entry_id.clear();
 	cnt = 0;
+	m_LastSetDate = {};
+	m_TotalDurationForDay = boost::posix_time::time_duration(0, 0, 0);
+	m_TotalDuration = boost::posix_time::time_duration(0, 0, 0);
+	m_RowIsGray = true;
 }
 
 void TimeTrackerPanel::ToggleWorktime()
@@ -817,78 +817,11 @@ int GetNumberVisibleRows(wxGrid* grid) {
    return clientHeight / rowHeight;  
 }  
 
-void TimeTrackerPanel::AutoSizeGrid(bool initialFit)
-{
-    tracker_grid->m_grid->Freeze();
-
-    if (initialFit) {
-        // First-time setup - fit columns to content
-        tracker_grid->m_grid->AutoSizeColumns(false);
-        StoreColumnRatios();
-
-        // Calculate total width needed
-        int totalWidth = 0;
-        for (int col = 0; col < tracker_grid->m_grid->GetNumberCols(); ++col) {
-            totalWidth += tracker_grid->m_grid->GetColSize(col);
-        }
-
-        // Add margins for labels and scrollbars
-        totalWidth += tracker_grid->m_grid->GetRowLabelSize() + 5;
-
-        // Set initial size
-        wxSize newSize(
-            wxMin(totalWidth, GetClientSize().GetWidth() - 5),
-            -1 // Keep current height
-        );
-        tracker_grid->m_grid->SetSize(newSize);
-    }
-
-    ApplyColumnRatios();
-    tracker_grid->m_grid->AutoSizeRows();
-    tracker_grid->m_grid->Thaw();
-    Layout();
-}
-
-void TimeTrackerPanel::StoreColumnRatios()
-{
-    m_columnRatios.clear();
-    int totalWidth = 0;
-
-    // Calculate total width first
-    for (int col = 0; col < tracker_grid->m_grid->GetNumberCols(); ++col) {
-        totalWidth += tracker_grid->m_grid->GetColSize(col);
-    }
-
-    // Store ratios
-    for (int col = 0; col < tracker_grid->m_grid->GetNumberCols(); ++col) {
-        if (totalWidth > 0) {
-            m_columnRatios.push_back(static_cast<double>(tracker_grid->m_grid->GetColSize(col)) / totalWidth);
-        }
-        else {
-            m_columnRatios.push_back(1.0 / tracker_grid->m_grid->GetNumberCols());
-        }
-    }
-}
-
-void TimeTrackerPanel::ApplyColumnRatios()
-{
-    if (m_columnRatios.empty() || m_columnRatios.size() != static_cast<size_t>(tracker_grid->m_grid->GetNumberCols())) {
-        return;
-    }
-
-    int availableWidth = tracker_grid->m_grid->GetClientSize().GetWidth() - tracker_grid->m_grid->GetRowLabelSize();
-    if (availableWidth <= 0) return;
-
-    tracker_grid->m_grid->Freeze();
-
-    // Apply ratios
-    for (int col = 0; col < tracker_grid->m_grid->GetNumberCols(); ++col) {
-        int newWidth = static_cast<int>(availableWidth * m_columnRatios[col]);
-        tracker_grid->m_grid->SetColSize(col, wxMax(newWidth, 70)); // Minimum 30px width
-    }
-
-    tracker_grid->m_grid->Thaw();
-}
+/* AutoSizeGrid, StoreColumnRatios and ApplyColumnRatios were here - a
+   second column-width algorithm competing with AdjustColumns below. Nothing
+   called AutoSizeGrid, so the ratio vector was never populated, so the
+   ApplyColumnRatios call OnSize made was guarded into a no-op: one live
+   algorithm and ninety lines of dead one that looked alive. */
 
 void TimeTrackerPanel::AdjustColumns()
 {
@@ -945,11 +878,6 @@ void TimeTrackerPanel::AdjustColumns()
 void TimeTrackerPanel::OnSize(wxSizeEvent& event)
 {
     event.Skip(); // Important for proper layout handling
-
-    // Only resize if we have column ratios stored
-    if (!m_columnRatios.empty()) {
-        ApplyColumnRatios();
-    }
 
     SetSize(event.GetSize());
     tracker_grid->m_grid->SetMinSize(event.GetSize() - wxSize(50, 120));

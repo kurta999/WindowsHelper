@@ -168,6 +168,9 @@ private:
 	wxStaticText* m_LastErrorText = nullptr;
 	wxTipWindow* tip = nullptr;
 	ModbusGraphFrame* m_GraphFrame = nullptr;
+	/* Was a function-local static, so its epoch belonged to the first tick
+	   of the first instance ever, not to this panel. */
+	std::chrono::steady_clock::time_point m_LastGraphSample = std::chrono::steady_clock::now();
 
 
 	/* The handler is handed in rather than fetched from wxGetApp() on every
@@ -200,6 +203,12 @@ private:
 	void OnSize(wxSizeEvent& event);
 
 	std::unique_ptr<gui::LogRecordingBar> m_RecordingBar;
+
+	/* Change detectors for the counter label. Were function-local statics
+	   in the tick - state shared by every instance of this panel. */
+	uint64_t m_LastShownTxCount = 0;
+	uint64_t m_LastShownRxCount = 0;
+	uint64_t m_LastShownErrCount = 0;
 
 	size_t cnt = 0;
 
