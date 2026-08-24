@@ -86,6 +86,60 @@ private:
         CrcError
     };
 
+    // !\brief The transaction id a TCP response has to echo back, taken from
+    // the request's MBAP header. An RTU frame carries none.
+    using TransactionId = std::optional<uint16_t>;
+
+    [[nodiscard]] TransactionId TransactionOf(const std::vector<uint8_t>& frame) const;
+
+    // !\brief Send a framed request and wait for its answer.
+    //
+    // The six request functions each wrote out the same failure mapping, and
+    // each had to remember to clear m_RecvData before returning from it.
+    // !\return What the response must echo, or the error the exchange failed with.
+    [[nodiscard]] std::expected<TransactionId, ModbusError> SendAndAwait(
+        const std::vector<uint8_t>& frame);
+
+    // !\brief Build one of the four read requests, send it, and wait.
+    [[nodiscard]] std::expected<TransactionId, ModbusError> SendReadRequest(
+        uint8_t slave_id, uint8_t function_code, uint16_t read_offset, uint16_t read_count);
+
+    // !\brief Read `read_count` registers in chunks the protocol allows, in order.
+    //
+    // ReadHoldingRegisters and ReadInputRegisters were this loop twice,
+    // character for character apart from which single read they call.
+    template <typename ReadOne>
+    [[nodiscard]] std::expected<std::vector<uint16_t>, ModbusError> ChunkedRead(
+        uint16_t read_offset, uint16_t read_count, ReadOne read_one)
+    {
+        if(read_count == 0 || static_cast<uint32_t>(read_offset) + read_count > 0x10000)
+            return std::unexpected(ModbusError::InvalidRequest);
+
+        std::vector<uint16_t> result;
+        size_t remaining = read_count;
+        uint16_t offset = read_offset;
+        while(remaining > 0)
+        {
+            const uint16_t step = static_cast<uint16_t>(
+                std::min<size_t>(remaining, kMaxRegistersPerRequest));
+            const auto chunk = read_one(offset, step);
+            if(!chunk.has_value())
+                return std::unexpected(chunk.error());
+            if(chunk->size() != step)
+                return std::unexpected(ModbusError::InvalidLength);
+
+            result.insert(result.end(), chunk->begin(), chunk->end());
+            offset    += step;
+            remaining -= step;
+        }
+        return result;
+    }
+
+    // !\brief The most registers one request may carry. Both chunked reads used
+    // this same limit, including the input-register one whose name said
+    // holding.
+    static constexpr size_t kMaxRegistersPerRequest = 120;
+
     void SetupHeader(std::vector<uint8_t>& vec, uint8_t slave_id, uint16_t fcode, uint16_t len);
     void AddCrcToFrame(std::vector<uint8_t>& vec);
     ResponseStatus NotifyAndWaitForResponse(const std::vector<uint8_t>& vec);
