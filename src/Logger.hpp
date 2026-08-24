@@ -86,9 +86,6 @@ enum LogLevel
     Critical
 };
 
-#define WIDEN(quote) WIDEN2(quote)
-#define WIDEN2(quote) L##quote
-
 class LogEntry
 {
 public:
@@ -105,33 +102,19 @@ public:
 #define LOG_GUI_FORMAT "{:%Y.%m.%d %H:%M:%S} [{}] {}"
 #define LOG_FILE_FORMAT "{:%Y.%m.%d %H:%M:%S} [{}] [{}:{} - {}] {}\n"
 
-// Explicit specializations of member templates must live at namespace scope
-// (MSVC accepts class-scope specializations as an extension; GCC/Clang do not).
-template <class T>
-struct HelperTraits
-{
-    static_assert(always_false_v<T>, "Invalid type. Only std::string and std::wstring are accepted!");
-};
+// !\brief The severity names as they appear in a log line.
+//
+// Was HelperTraits<std::string>::serverities, with a wide twin that existed
+// only so that the whole of Emit could be instantiated for wchar_t.
+inline constexpr std::string_view kLogSeverityNames[] = {
+    "Debug", "Verbose", "Normal", "Notification", "Warning", "Error", "Critical" };
 
-template <>
-struct HelperTraits<std::string>
-{
-    static constexpr std::string_view serverities[] = { "Debug", "Verbose", "Normal", "Notification", "Warning", "Error", "Critical" };
-    static constexpr char slash = '/';
-    static constexpr char backslash = '\\';
-    static constexpr std::string_view gui_str = LOG_GUI_FORMAT;
-    static constexpr std::string_view log_str = LOG_FILE_FORMAT;
-};
-
-template <>
-struct HelperTraits<std::wstring>
-{
-    static constexpr std::wstring_view serverities[] = { L"Debug", L"Verbose", L"Normal", L"Notification", L"Warning", L"Error", L"Critical"};
-    static constexpr wchar_t slash = L'/';
-    static constexpr wchar_t backslash = L'\\';
-    static constexpr std::wstring_view gui_str = WIDEN(LOG_GUI_FORMAT);
-    static constexpr std::wstring_view log_str = WIDEN(LOG_FILE_FORMAT);
-};
+/* HelperTraits held the severity names, the two format strings and a pair of
+   separator characters, once per character type, so that the whole of Emit
+   could be instantiated wide as well as narrow. Only the vformat call actually
+   needs the caller's character type; everything downstream of it writes bytes.
+   The narrow copies of the severity names and the format strings live in
+   Logger.cpp now, and the wide ones are gone with the wide instantiation. */
 
 template <typename T> struct get_fmt_mkarg_type;
 template <> struct get_fmt_mkarg_type<const wchar_t*> { using type = std::wformat_context; };
@@ -200,10 +183,15 @@ public:
     // Was called LogInternal, which said where it sat rather than what it
     // does; LogM and LogW both forward here and there is nothing else it
     // could have meant.
+    // !\brief Narrow the caller's message and hand it to EmitLine.
+    //
+    // Formatting the caller's arguments is the only part of writing a log
+    // line that depends on their character type, so it is the only part that
+    // stays a template. Everything after it writes bytes.
     template<class T, typename... Args>
     void Emit(LogLevel lvl, const std::source_location& location, std::basic_string_view<T> msg, Args &&...args)
     {
-        using string_type = get_fmt_ret_string_type<T>::type;
+        using string_type = typename get_fmt_ret_string_type<T>::type;
 
         /* Both rejection tests read only the caller's arguments, so they run
            before any formatting: a suppressed line must not pay for vformat
@@ -220,10 +208,33 @@ public:
             }
         }
 
-        typename get_fmt_ret_string_type<T>::type formatted_msg = (sizeof...(args) != 0) ? std::vformat(msg, std::make_format_args<typename get_fmt_mkarg_type<T>::type>(args...)) : msg.data();
+        /* string_type(msg) rather than msg.data(): the message is a view, and
+           the old spelling read from its pointer as though it were a C string. */
+        const string_type formatted = (sizeof...(args) != 0)
+            ? std::vformat(msg, std::make_format_args<typename get_fmt_mkarg_type<T>::type>(args...))
+            : string_type(msg);
+
+        EmitLine(lvl, location, NarrowLogText(formatted));
+    }
+
+    // !\brief Write one already-narrowed line to the log file and the
+    // pending queue. Not a template: nothing below the vformat depends on the
+    // character type the caller used, so this exists once instead of once per
+    // character type.
+    //
+    // Still in the header rather than in Logger.cpp, deliberately. Logger.cpp
+    // is linked into one target; the test targets substitute
+    // tests/e2e/support/HeadlessLogger.cpp, and they get real formatting and
+    // real file output precisely because that part is header-only. Moving this
+    // body to Logger.cpp means a second copy of it in HeadlessLogger, which is
+    // worse than what it would fix.
+    void EmitLine(LogLevel lvl, const std::source_location& location,
+        std::string_view formatted_msg)
+    {
         const auto now = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
         const auto now_truncated_to_ms = std::chrono::floor<std::chrono::milliseconds>(now);
-        typename get_fmt_ret_string_type<T>::type str = std::vformat(HelperTraits<string_type>::gui_str, std::make_format_args<typename get_fmt_mkarg_type<T>::type>(now_truncated_to_ms, HelperTraits<string_type>::serverities[lvl], formatted_msg));
+        std::string str = std::format(LOG_GUI_FORMAT, now_truncated_to_ms,
+            kLogSeverityNames[lvl], formatted_msg);
 
         std::unique_lock lock(m_mutex);
 
@@ -231,22 +242,9 @@ public:
 
         if(lvl >= LogLevel::Verbose && lvl <= LogLevel::Critical)
         {
-            /* if we're using wide strings */
-            if constexpr(std::is_same_v<string_type, std::wstring>)
-            {
-                std::string str_filename = std::string(short_name);
-                std::string str_function = std::string(location.function_name());
-
-                std::wstring wfilename_only = std::wstring(str_filename.begin(), str_filename.end());
-                std::wstring wfunction_name = std::wstring(str_function.begin(), str_function.end());
-                std::wstring out_log = std::format(HelperTraits<string_type>::log_str, now_truncated_to_ms, HelperTraits<string_type>::serverities[lvl], wfilename_only, location.line(), wfunction_name, formatted_msg);
-                fLog << NarrowLogText(out_log);
-            }
-            else
-            {
-                fLog << std::format(HelperTraits<string_type>::log_str, now_truncated_to_ms, HelperTraits<string_type>::serverities[lvl], short_name, location.line(), location.function_name(), formatted_msg);
-            }
-
+            fLog << std::format(LOG_FILE_FORMAT, now_truncated_to_ms,
+                kLogSeverityNames[lvl], short_name, location.line(),
+                location.function_name(), formatted_msg);
             fLog.flush();  /* File operation is handled directly here (at least for now - no time for fully async logger), it's not an expensive operation on modern SSDs */
         }
 
@@ -256,7 +254,7 @@ public:
            of growing for the lifetime of the process. */
         if(preinit_entries.size() >= kMaxPendingEntries)
             preinit_entries.pop_front();
-        preinit_entries.push_back({ std::string(short_name), NarrowLogText(str) });
+        preinit_entries.push_back({ std::string(short_name), std::move(str) });
     }
 
     template<typename... Args>
