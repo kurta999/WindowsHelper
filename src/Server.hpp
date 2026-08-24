@@ -6,6 +6,7 @@
 #include <boost/asio.hpp>
 
 #include <inttypes.h>
+#include <array>
 #include <map>
 #include <string>
 #include <deque>
@@ -47,17 +48,19 @@ public:
     // !\param msg [in] TCP Server port
     void BroadcastMessage(const std::string& msg);
     
-    // !\brief Set Forward TCP Server IP & Port
-    void SetForwardIpAddress(const std::string& ip);    
-    
-    // !\brief Set Forward 2 TCP Server IP & Port
-    void SetForwardIpAddress2(const std::string& ip);
+    // !\brief How many forwarding targets a server carries.
+    static constexpr size_t kForwardTargets = 2;
 
-    // !\brief Get Forward TCP Server IP & Port
-    const std::string GetForwardIpAddress() const;    
-    
-    // !\brief Get Forward TCP Server 2 IP & Port
-    const std::string GetForwardIpAddress2() const;
+    // !\brief Set forwarding target `index` from an "ip:port" string.
+    //
+    // Was SetForwardIpAddress / SetForwardIpAddress2 and the matching pair of
+    // getters - four wrappers whose bodies differed by one character, over two
+    // members whose names differed the same way. GetForwardTargets already
+    // treated them as the list they are.
+    void SetForwardIpAddress(size_t index, const std::string& ip);
+
+    // !\brief Forwarding target `index` as "ip:port", or "null" when unset.
+    [[nodiscard]] std::string GetForwardIpAddress(size_t index) const;
 
     // !\brief Read and write the five keys this server owns.
     //
@@ -148,8 +151,7 @@ private:
     std::atomic<bool> m_isOk{false};
     std::atomic<uint16_t> m_tcpPort{2005};
     std::string m_bindAddress{"127.0.0.1"};
-    ForwardEndpoint m_forwardEndpoint;
-    ForwardEndpoint m_forwardEndpoint2;
+    std::array<ForwardEndpoint, kForwardTargets> m_forwardEndpoints;
 
     // !\brief IO Service
     boost::asio::io_context io_service;

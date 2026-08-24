@@ -8,6 +8,7 @@
 #ifndef ASYNCSERIAL_H
 #define	ASYNCSERIAL_H
 
+#include <span>
 #include <vector>
 #include <memory>
 #include <functional>
@@ -101,6 +102,9 @@ public:
      * \param data array of char to be sent through the serial device
      * \param size array size
      */
+    // !\brief Queue bytes for the background thread to send.
+    void write(std::span<const char> data);
+
     void write(const char *data, size_t size);
 
      /**

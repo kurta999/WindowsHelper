@@ -270,10 +270,10 @@ TEST_F(TcpBackendTest, ForwardEndpointsAreParsedAndMalformedOnesAreRefused)
 {
     auto* server = Server::Get();
 
-    server->SetForwardIpAddress("192.168.1.5:9000");
-    server->SetForwardIpAddress2("10.0.0.2:1234");
-    EXPECT_EQ(server->GetForwardIpAddress(), "192.168.1.5:9000");
-    EXPECT_EQ(server->GetForwardIpAddress2(), "10.0.0.2:1234");
+    server->SetForwardIpAddress(0, "192.168.1.5:9000");
+    server->SetForwardIpAddress(1, "10.0.0.2:1234");
+    EXPECT_EQ(server->GetForwardIpAddress(0), "192.168.1.5:9000");
+    EXPECT_EQ(server->GetForwardIpAddress(1), "10.0.0.2:1234");
 
     const auto targets = server->GetForwardTargets();
     ASSERT_EQ(targets.size(), 2u);
@@ -283,10 +283,10 @@ TEST_F(TcpBackendTest, ForwardEndpointsAreParsedAndMalformedOnesAreRefused)
     EXPECT_EQ(targets[1].port, 1234u);
 
     // "null" and the empty string are how settings.ini says "not configured".
-    server->SetForwardIpAddress("null");
-    server->SetForwardIpAddress2("");
-    EXPECT_EQ(server->GetForwardIpAddress(), "null");
-    EXPECT_EQ(server->GetForwardIpAddress2(), "null");
+    server->SetForwardIpAddress(0, "null");
+    server->SetForwardIpAddress(1, "");
+    EXPECT_EQ(server->GetForwardIpAddress(0), "null");
+    EXPECT_EQ(server->GetForwardIpAddress(1), "null");
     EXPECT_TRUE(server->GetForwardTargets().empty());
 
     // A missing port, a port outside the 16 bit range and a non-numeric port
@@ -294,16 +294,16 @@ TEST_F(TcpBackendTest, ForwardEndpointsAreParsedAndMalformedOnesAreRefused)
     for(const char* malformed : { "192.168.1.5", "192.168.1.5:70000", "192.168.1.5:http",
             "192.168.1.5:", "192.168.1.5:-1" })
     {
-        server->SetForwardIpAddress(malformed);
-        EXPECT_EQ(server->GetForwardIpAddress(), "null") << "accepted '" << malformed << "'";
+        server->SetForwardIpAddress(0, malformed);
+        EXPECT_EQ(server->GetForwardIpAddress(0), "null") << "accepted '" << malformed << "'";
         EXPECT_TRUE(server->GetForwardTargets().empty());
     }
 
     // The setting is host:port and is split on the last colon, so a bare IPv6
     // literal is not a valid value here - "::1" parses as host "::" port 1.
     // Pinned so the day someone adds bracketed IPv6 support this test says so.
-    server->SetForwardIpAddress("::1");
-    EXPECT_EQ(server->GetForwardIpAddress(), "::1") << "host \":\", port 1";
+    server->SetForwardIpAddress(0, "::1");
+    EXPECT_EQ(server->GetForwardIpAddress(0), "::1") << "host \":\", port 1";
 }
 
 /* --- Measurements --- */

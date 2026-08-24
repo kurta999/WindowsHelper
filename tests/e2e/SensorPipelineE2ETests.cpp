@@ -434,8 +434,8 @@ TEST_F(SensorPipelineTest, AnAcceptedBroadcastIsForwardedVerbatimToTheConfigured
 {
     CollectingListener first;
     CollectingListener second;
-    Server::Get()->SetForwardIpAddress("127.0.0.1:" + std::to_string(first.Port()));
-    Server::Get()->SetForwardIpAddress2("127.0.0.1:" + std::to_string(second.Port()));
+    Server::Get()->SetForwardIpAddress(0, "127.0.0.1:" + std::to_string(first.Port()));
+    Server::Get()->SetForwardIpAddress(1, "127.0.0.1:" + std::to_string(second.Port()));
     StartServer();
 
     SensorPacket packet;
@@ -451,7 +451,7 @@ TEST_F(SensorPipelineTest, AnAcceptedBroadcastIsForwardedVerbatimToTheConfigured
 TEST_F(SensorPipelineTest, APacketThatDoesNotParseIsNotForwarded)
 {
     CollectingListener listener;
-    Server::Get()->SetForwardIpAddress("127.0.0.1:" + std::to_string(listener.Port()));
+    Server::Get()->SetForwardIpAddress(0, "127.0.0.1:" + std::to_string(listener.Port()));
     StartServer();
 
     Broadcast("MEAS_DATA 1 2 3");
@@ -465,7 +465,7 @@ TEST_F(SensorPipelineTest, AForwardEndpointThatIsNotThereDoesNotStopThePipeline)
 {
     // Nothing is listening on this port, so the blocking send has to give up
     // and let the measurement carry on being processed.
-    Server::Get()->SetForwardIpAddress("127.0.0.1:" + std::to_string(PickFreePort()));
+    Server::Get()->SetForwardIpAddress(0, "127.0.0.1:" + std::to_string(PickFreePort()));
     StartServer();
 
     SensorPacket packet;

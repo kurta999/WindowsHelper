@@ -31,8 +31,8 @@ void Server::LoadSettingsFrom(SettingsReader& reader, std::string_view section)
         utils::ini::ReadValueIfexists(values, "ListeningIp", listening_ip);
     SetBindAddress(listening_ip);
 
-    SetForwardIpAddress(reader.Required(block, "MeasurementForward"));
-    SetForwardIpAddress2(reader.Required(block, "MeasurementForward2"));
+    SetForwardIpAddress(0, reader.Required(block, "MeasurementForward"));
+    SetForwardIpAddress(1, reader.Required(block, "MeasurementForward2"));
 }
 
 void Server::WriteSettingsTo(SettingsWriter& writer) const
@@ -46,8 +46,8 @@ void Server::WriteSettingsTo(SettingsWriter& writer) const
 
 void Server::WriteForwardSettingsTo(SettingsWriter& writer) const
 {
-    writer.Key("MeasurementForward", GetForwardIpAddress())
-        .Key("MeasurementForward2", GetForwardIpAddress2());
+    writer.Key("MeasurementForward", GetForwardIpAddress(0))
+        .Key("MeasurementForward2", GetForwardIpAddress(1));
 }
 
 void Server::Init(void)
@@ -89,28 +89,16 @@ void Server::BroadcastMessage(const std::string& msg)
     }
 }
 
-void Server::SetForwardIpAddress(const std::string& ip)
+void Server::SetForwardIpAddress(size_t index, const std::string& ip)
 {
     std::scoped_lock lock(m_StateMutex);
-    SetForwardEndpoint(ip, m_forwardEndpoint);
+    SetForwardEndpoint(ip, m_forwardEndpoints.at(index));
 }
 
-void Server::SetForwardIpAddress2(const std::string& ip)
+std::string Server::GetForwardIpAddress(size_t index) const
 {
     std::scoped_lock lock(m_StateMutex);
-    SetForwardEndpoint(ip, m_forwardEndpoint2);
-}
-
-const std::string Server::GetForwardIpAddress() const
-{
-    std::scoped_lock lock(m_StateMutex);
-    return FormatForwardEndpoint(m_forwardEndpoint);
-}
-
-const std::string Server::GetForwardIpAddress2() const
-{
-    std::scoped_lock lock(m_StateMutex);
-    return FormatForwardEndpoint(m_forwardEndpoint2);
+    return FormatForwardEndpoint(m_forwardEndpoints.at(index));
 }
 
 void Server::SetForwardEndpoint(const std::string& value, ForwardEndpoint& endpoint)
@@ -147,10 +135,11 @@ std::vector<ForwardEndpoint> Server::GetForwardTargets() const
 {
     std::scoped_lock lock(m_StateMutex);
     std::vector<ForwardEndpoint> targets;
-    if(m_forwardEndpoint.port != 0)
-        targets.push_back(m_forwardEndpoint);
-    if(m_forwardEndpoint2.port != 0)
-        targets.push_back(m_forwardEndpoint2);
+    for(const ForwardEndpoint& endpoint : m_forwardEndpoints)
+    {
+        if(endpoint.port != 0)
+            targets.push_back(endpoint);
+    }
     return targets;
 }
 

@@ -311,8 +311,11 @@ void AsyncSerial::close()
     }
 }
 
-void AsyncSerial::write(const char *data, size_t size)
+void AsyncSerial::write(std::span<const char> data)
 {
+    /* The one body the three public spellings share. They were three verbatim
+       copies of this guard, queue append, post and catch, differing only in
+       how the bytes were appended. */
     try
     {
         if(pimpl->is_tcp && !isOpen())
@@ -323,7 +326,7 @@ void AsyncSerial::write(const char *data, size_t size)
 
         {
             lock_guard<mutex> l(pimpl->writeQueueMutex);
-            pimpl->writeQueue.insert(pimpl->writeQueue.end(),data,data+size);
+            pimpl->writeQueue.insert(pimpl->writeQueue.end(), data.begin(), data.end());
         }
         boost::asio::post(pimpl->io, [this]() {
             doWrite();
@@ -336,63 +339,21 @@ void AsyncSerial::write(const char *data, size_t size)
         if(!pimpl->is_tcp)
             throw;
     }
+}
 
-   // boost::asio::write(pimpl->socket, asio::buffer(data, size));
+void AsyncSerial::write(const char *data, size_t size)
+{
+    write(std::span<const char>(data, size));
 }
 
 void AsyncSerial::write(const std::vector<char>& data)
 {
-    try
-    {
-        if(pimpl->is_tcp && !isOpen())
-        {
-            setErrorStatus(true);
-            return;
-        }
-
-        {
-            lock_guard<mutex> l(pimpl->writeQueueMutex);
-            pimpl->writeQueue.insert(pimpl->writeQueue.end(),data.begin(),
-                    data.end());
-        }
-        boost::asio::post(pimpl->io, [this]() {
-            doWrite();
-            });
-    }
-    catch(...)
-    {
-        pimpl->open = false;
-        setErrorStatus(true);
-        if(!pimpl->is_tcp)
-            throw;
-    }
+    write(std::span<const char>(data));
 }
 
 void AsyncSerial::writeString(const std::string& s)
 {
-    try
-    {
-        if(pimpl->is_tcp && !isOpen())
-        {
-            setErrorStatus(true);
-            return;
-        }
-
-        {
-            lock_guard<mutex> l(pimpl->writeQueueMutex);
-            pimpl->writeQueue.insert(pimpl->writeQueue.end(),s.begin(),s.end());
-        }
-        boost::asio::post(pimpl->io, [this]() {
-            doWrite();
-            });
-    }
-    catch(...)
-    {
-        pimpl->open = false;
-        setErrorStatus(true);
-        if(!pimpl->is_tcp)
-            throw;
-    }
+    write(std::span<const char>(s.data(), s.size()));
 }
 
 AsyncSerial::~AsyncSerial()
