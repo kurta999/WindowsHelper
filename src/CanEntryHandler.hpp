@@ -126,6 +126,43 @@ public:
         CanFrameLog& log;
     };
 
+    /* The TX-list and RX-map edits the sender page performs. These were
+       implemented inside the page's button handlers through WithModel - the
+       free-frame-id search, a std::rotate of the service's own container, and
+       in one case wxGrid calls, all under the model lock. The invariants live
+       here now; WithModel stays for reads and single-field writes. */
+
+    // !\brief Insert a fresh entry after `index` (clamped), under the first
+    // frame id at or above kNewTxEntryDefaultId not already in the list.
+    // !\return The id it chose.
+    uint32_t InsertDefaultTxEntryAfter(size_t index);
+
+    // !\brief Append a duplicate of the first entry with `frame_id`.
+    bool DuplicateFirstTxEntry(uint32_t frame_id);
+
+    // !\brief Remove every entry with `frame_id`.
+    void RemoveTxEntries(uint32_t frame_id);
+
+    // !\brief Wrap the front entry to the back - what Move Up does on row 0.
+    void RotateTxFrontToBack();
+
+    // !\brief Wrap the back entry to the front - what Move Down does on the
+    // last row.
+    void RotateTxBackToFront();
+
+    // !\brief Swap the first entries carrying the two ids.
+    // !\return The moved entry's new index - where `frame_id` landed,
+    // which is the row the panel reselects.
+    std::optional<size_t> SwapTxEntriesById(uint32_t frame_id, uint32_t other_id);
+
+    // !\brief Forget every received frame.
+    void ClearRxData();
+
+    // !\brief Forget one received frame.
+    void EraseRxData(uint32_t frame_id);
+
+    static constexpr uint32_t kNewTxEntryDefaultId = 0x123;
+
     // !\brief Run `fn` over the shared state with the model lock held.
     //
     // `fn` must not call back into a CanEntryHandler method that takes the same

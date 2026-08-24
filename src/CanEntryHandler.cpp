@@ -168,6 +168,87 @@ void CanEntryHandler::OnFrameReceived(uint32_t frame_id, uint8_t data_len, uint8
     m_Cv.notify_all();
 }
 
+uint32_t CanEntryHandler::InsertDefaultTxEntryAfter(size_t index)
+{
+    std::unique_ptr<CanTxEntry> entry = std::make_unique<CanTxEntry>();
+    entry->data = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    entry->id = kNewTxEntryDefaultId;
+
+    std::scoped_lock lock{ m };
+    /* Choosing a free frame id and inserting under it is one critical
+       section: run apart, two frames could be handed the same id. */
+    while(std::ranges::any_of(entries,
+        [frame_id = entry->id](const auto& item) { return item && item->id == frame_id; }))
+    {
+        entry->id++;
+    }
+    const uint32_t chosen = entry->id;
+    const size_t position = std::min(index, entries.size());
+    entries.insert(entries.begin() + position, std::move(entry));
+    return chosen;
+}
+
+bool CanEntryHandler::DuplicateFirstTxEntry(uint32_t frame_id)
+{
+    std::scoped_lock lock{ m };
+    const auto it = std::ranges::find_if(entries,
+        [frame_id](const auto& item) { return item && item->id == frame_id; });
+    if(it == entries.end())
+        return false;
+
+    /* Duplicated under the lock: the page used to copy the entry through a
+       raw grid-row pointer with no lock at all, while the worker stamps
+       last_execution on the same entries. */
+    entries.push_back(std::make_unique<CanTxEntry>((*it)->Duplicate()));
+    return true;
+}
+
+void CanEntryHandler::RemoveTxEntries(uint32_t frame_id)
+{
+    std::scoped_lock lock{ m };
+    std::erase_if(entries, [frame_id](auto& item) { return item->id == frame_id; });
+}
+
+void CanEntryHandler::RotateTxFrontToBack()
+{
+    std::scoped_lock lock{ m };
+    if(!entries.empty())
+        std::rotate(entries.begin(), entries.begin() + 1, entries.end());
+}
+
+void CanEntryHandler::RotateTxBackToFront()
+{
+    std::scoped_lock lock{ m };
+    if(!entries.empty())
+        std::rotate(entries.rbegin(), entries.rbegin() + 1, entries.rend());
+}
+
+std::optional<size_t> CanEntryHandler::SwapTxEntriesById(uint32_t frame_id, uint32_t other_id)
+{
+    std::scoped_lock lock{ m };
+    const auto this_entry = std::ranges::find_if(entries,
+        [frame_id](const auto& item) { return item && item->id == frame_id; });
+    const auto other_entry = std::ranges::find_if(entries,
+        [other_id](const auto& item) { return item && item->id == other_id; });
+    if(this_entry == entries.end() || other_entry == entries.end())
+        return std::nullopt;
+
+    std::iter_swap(this_entry, other_entry);
+    return static_cast<size_t>(std::distance(entries.begin(), other_entry));
+}
+
+void CanEntryHandler::ClearRxData()
+{
+    std::scoped_lock lock{ m };
+    m_rxData.clear();
+}
+
+void CanEntryHandler::EraseRxData(uint32_t frame_id)
+{
+    std::scoped_lock lock{ m };
+    m_rxData.erase(frame_id);
+}
+
 void CanEntryHandler::ToggleAutoSend(bool toggle)
 {
     m_AutoSend = toggle;

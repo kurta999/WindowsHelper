@@ -173,23 +173,10 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
                 wxArrayInt rows = m_grid->GetSelectedRows();
                 if(rows.empty() || rows.size() > 1) return;
 
-                std::unique_ptr<CanTxEntry> entry = std::make_unique<CanTxEntry>();
-                entry->data = { 0, 0, 0, 0, 0, 0, 0, 0 };
-                entry->id = 0x123;
-
-                /* Choosing a free frame ID and inserting under it has to be one
-                   critical section: the search used to run unlocked, so two
-                   frames could be handed the same ID. */
-                m_handler.WithModel([&](CanEntryHandler::Model& model)
-                {
-                    while(std::ranges::any_of(model.tx_entries,
-                        [frame_id = entry->id](const auto& item) { return item && item->id == frame_id; }))
-                    {
-                        entry->id++;
-                    }
-                    can_grid_tx->AddRow(entry);
-                    model.tx_entries.insert(model.tx_entries.begin() + (rows[0] + 1), std::move(entry));
-                });
+                /* Free-id search plus insert is the handler's invariant now; the
+                   grid call that ran under the model lock here is gone, and
+                   RefreshTx below rebuilds the rows either way. */
+                m_handler.InsertDefaultTxEntryAfter(static_cast<size_t>(rows[0]) + 1);
 
                 RefreshTx();
                 m_grid->SelectRow(rows[0] + 1);
@@ -207,12 +194,15 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
                 for(auto& i : rows)
                 {
-                    const CanTxEntry* entry = can_grid_tx->grid_to_entry[i];
-                    std::unique_ptr<CanTxEntry> new_entry = std::make_unique<CanTxEntry>(entry->Duplicate());
-                    can_grid_tx->AddRow(new_entry);
-                    m_handler.WithModel([&](CanEntryHandler::Model& model)
-                        { model.tx_entries.push_back(std::move(new_entry)); });
+                    /* By id rather than through the raw grid-row pointer this
+                       read - with no lock - while the worker stamps the same
+                       entries. Ids can repeat in a loaded list; the first
+                       match wins, as Move Up and Move Down already decided. */
+                    const std::optional<uint32_t> parsed_id = FrameIdAt(can_grid_tx->m_grid, i);
+                    if(parsed_id)
+                        m_handler.DuplicateFirstTxEntry(*parsed_id);
                 }
+                RefreshTx();
                 m_grid->SelectRow(m_grid->GetNumberRows() - 1);
             });
         h_sizer->Add(m_Copy);
@@ -238,34 +228,21 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
                     if(!parsed_id)
                         continue;
                     const uint32_t frame_id = *parsed_id;
-                    m_handler.WithModel([&](CanEntryHandler::Model& model)
+                    if(i == 0)
                     {
-                        auto& tx = model.tx_entries;
-                        if(tx.empty())
-                            return;
-
-                        if(tx.front()->id == frame_id)
-                        {
-                            std::rotate(tx.begin(), tx.begin() + 1, tx.end());
-                        }
-                        else
-                        {
-                            /* FrameIdAt range-checks the row, so i - 1 at the
-                               top of the grid stops here instead of reading a
-                               cell that does not exist. */
-                            const std::optional<uint32_t> parsed_above = FrameIdAt(can_grid_tx->m_grid, i - 1);
-                            if(!parsed_above)
-                                return;
-                            const uint32_t frame_id_new = *parsed_above;
-                            auto this_entry = std::ranges::find_if(tx, [&frame_id](const auto& item) { return item->id == frame_id; });
-                            auto new_entry = std::ranges::find_if(tx, [&frame_id_new](const auto& item) { return item->id == frame_id_new; });
-                            if(this_entry == tx.end() || new_entry == tx.end())
-                                return;
-
-                            std::iter_swap(this_entry, new_entry);
-                            selection = std::distance(tx.begin(), new_entry);
-                        }
-                    });
+                        m_handler.RotateTxFrontToBack();
+                    }
+                    else
+                    {
+                        /* FrameIdAt range-checks the row, so i - 1 at the top
+                           of the grid stops here instead of reading a cell
+                           that does not exist. */
+                        const std::optional<uint32_t> parsed_above = FrameIdAt(can_grid_tx->m_grid, i - 1);
+                        if(!parsed_above)
+                            continue;
+                        if(const auto new_index = m_handler.SwapTxEntriesById(frame_id, *parsed_above))
+                            selection = static_cast<int>(*new_index);
+                    }
                 }
 
                 RefreshTx();
@@ -292,33 +269,20 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
                     if(!parsed_id)
                         continue;
                     const uint32_t frame_id = *parsed_id;
-                    m_handler.WithModel([&](CanEntryHandler::Model& model)
+                    if(i == m_grid->GetNumberRows() - 1)
                     {
-                        auto& tx = model.tx_entries;
-                        if(tx.empty())
-                            return;
-
-                        if(tx.back()->id == frame_id)
-                        {
-                            std::rotate(tx.rbegin(), tx.rbegin() + 1, tx.rend());
-                        }
-                        else
-                        {
-                            /* Same guard below the last row: i + 1 past the end
-                               returns nothing rather than an empty cell's 0. */
-                            const std::optional<uint32_t> parsed_below = FrameIdAt(can_grid_tx->m_grid, i + 1);
-                            if(!parsed_below)
-                                return;
-                            const uint32_t frame_id_new = *parsed_below;
-                            auto this_entry = std::ranges::find_if(tx, [&frame_id](const auto& item) { return item->id == frame_id; });
-                            auto new_entry = std::ranges::find_if(tx, [&frame_id_new](const auto& item) { return item->id == frame_id_new; });
-                            if(this_entry == tx.end() || new_entry == tx.end())
-                                return;
-
-                            std::iter_swap(this_entry, new_entry);
-                            selection = std::distance(tx.begin(), new_entry);
-                        }
-                    });
+                        m_handler.RotateTxBackToFront();
+                    }
+                    else
+                    {
+                        /* Same guard below the last row: i + 1 past the end
+                           returns nothing rather than an empty cell's 0. */
+                        const std::optional<uint32_t> parsed_below = FrameIdAt(can_grid_tx->m_grid, i + 1);
+                        if(!parsed_below)
+                            continue;
+                        if(const auto new_index = m_handler.SwapTxEntriesById(frame_id, *parsed_below))
+                            selection = static_cast<int>(*new_index);
+                    }
                 }
 
                 RefreshTx();
@@ -343,11 +307,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
                     const std::optional<uint32_t> parsed_id = FrameIdAt(can_grid_tx->m_grid, i);
                     if(!parsed_id)
                         continue;
-                    const uint32_t frame_id = *parsed_id;
-                    {
-                        m_handler.WithModel([frame_id](CanEntryHandler::Model& model)
-                            { std::erase_if(model.tx_entries, [frame_id](auto& item) { return item->id == frame_id; }); });
-                    }
+                    m_handler.RemoveTxEntries(*parsed_id);
                 }
 
                 RefreshTx();
@@ -414,7 +374,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
         m_ClearRx->SetToolTip("Clear RX grid");
         m_ClearRx->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
             {
-                m_handler.WithModel([](CanEntryHandler::Model& model) { model.rx_data.clear(); });
+                m_handler.ClearRxData();
                 can_grid_rx->ClearGrid();
             });
         h_sizer_3->Add(m_ClearRx);
@@ -871,8 +831,7 @@ void CanSenderPanel::EditTxFrameStyle(uint32_t frame_id)
 // !\brief Stop showing a received frame.
 void CanSenderPanel::RemoveRxFrame(uint32_t frame_id)
 {
-    m_handler.WithModel([frame_id](CanEntryHandler::Model& model)
-        { model.rx_data.erase(frame_id); });
+    m_handler.EraseRxData(frame_id);
     can_grid_rx->ClearGrid();
 }
 

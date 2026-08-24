@@ -481,6 +481,57 @@ TEST(CanEntryHandlerE2ETest, ReceivedFramesAreTrackedWithTheirPeriodAndCount)
     EXPECT_GE(count, 1u);
 }
 
+TEST(CanEntryHandlerE2ETest, InsertingADefaultEntryPicksAFreeFrameId)
+{
+    CanEntryHandlerFixture fixture;
+    fixture.entry_loader.Add(CanEntryHandler::kNewTxEntryDefaultId, { 0xAA }, 0);
+    fixture.entry_loader.Add(CanEntryHandler::kNewTxEntryDefaultId + 1, { 0xBB }, 0);
+    fixture.StartHandler();
+
+    /* The search and the insert are one critical section in the handler; the
+       sender page used to run the search in a button handler. */
+    const uint32_t chosen = fixture.handler->InsertDefaultTxEntryAfter(1);
+    EXPECT_EQ(chosen, CanEntryHandler::kNewTxEntryDefaultId + 2);
+
+    fixture.handler->WithModel([&](CanEntryHandler::Model& model)
+    {
+        ASSERT_EQ(model.tx_entries.size(), 3u);
+        EXPECT_EQ(model.tx_entries[1]->id, chosen) << "inserted after the first row";
+    });
+}
+
+TEST(CanEntryHandlerE2ETest, DuplicateRemoveAndReorderKeepTheListConsistent)
+{
+    CanEntryHandlerFixture fixture;
+    fixture.entry_loader.Add(0x100, { 0x01 }, 0);
+    fixture.entry_loader.Add(0x200, { 0x02 }, 0);
+    fixture.entry_loader.Add(0x300, { 0x03 }, 0);
+    fixture.StartHandler();
+
+    EXPECT_TRUE(fixture.handler->DuplicateFirstTxEntry(0x200));
+    EXPECT_FALSE(fixture.handler->DuplicateFirstTxEntry(0x999));
+
+    const auto swapped_to = fixture.handler->SwapTxEntriesById(0x100, 0x300);
+    ASSERT_TRUE(swapped_to.has_value());
+    EXPECT_EQ(*swapped_to, 2u) << "the moved entry lands where 0x300 was";
+
+    fixture.handler->RotateTxFrontToBack();
+    fixture.handler->RemoveTxEntries(0x200);
+
+    fixture.handler->WithModel([](CanEntryHandler::Model& model)
+    {
+        /* Duplicate assigns id + 1 and disarms the copy, so:
+           100 200 300 -> dup(200): 100 200 300 201 ->
+           swap(100,300): 300 200 100 201 -> rotate front: 200 100 201 300 ->
+           remove(200): 100 201 300. */
+        ASSERT_EQ(model.tx_entries.size(), 3u);
+        EXPECT_EQ(model.tx_entries[0]->id, 0x100u);
+        EXPECT_EQ(model.tx_entries[1]->id, 0x201u);
+        EXPECT_EQ(model.tx_entries[2]->id, 0x300u);
+    });
+}
+
+
 TEST(CanEntryHandlerE2ETest, RecordingCapturesBothDirectionsOfTheTraffic)
 {
     CanEntryHandlerFixture fixture;
