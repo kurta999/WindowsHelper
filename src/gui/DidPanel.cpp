@@ -169,7 +169,7 @@ DidPanel::DidPanel(wxFrame* parent, CanEntryHandler& can_handler, DidHandler& di
         {
             std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
             
-            bool ret = m_didHandler.SaveChache();
+            bool ret = m_didHandler.SaveCache();
             if(ret)
             {
                 std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();

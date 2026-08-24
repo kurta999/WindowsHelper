@@ -52,7 +52,7 @@ void DidHandler::Init()
     m_can_handler->RegisterObserver(this);
 }
 
-bool DidHandler::SaveChache() const
+bool DidHandler::SaveCache() const
 {
     std::filesystem::path cache_path = DID_CACHE_FILENAME;
     bool ret = m_cache_loader.Save(cache_path, m_DidList);

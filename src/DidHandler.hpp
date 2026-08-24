@@ -94,7 +94,7 @@ public:
     void Init();
 
     // !\brief Save DID cache
-    bool SaveChache() const;
+    bool SaveCache() const;
 
     // !\brief Add DID to read queue which is being read by this handler
     // !\param did [in] DID to add

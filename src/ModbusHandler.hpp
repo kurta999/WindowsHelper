@@ -88,7 +88,16 @@ public:
     bool IsAutoRecord() const { return auto_recording; }
     bool IsAutoSend() const { return auto_send; }
     void ToggleAutoSend(bool toggle);
-    void ToggleRecording(bool toggle, bool is_pause);
+    // !\brief Begin recording, keeping whatever is already captured.
+    void StartRecording();
+    // !\brief Stop capturing but keep what was captured.
+    void PauseRecording();
+    // !\brief Stop capturing and discard what was captured.
+    //
+    // These three were ToggleRecording(bool toggle, bool is_pause), called at
+    // nine places with exactly three of the four argument combinations - the
+    // fourth, (true, true), does not mean anything.
+    void StopRecording();
     void ClearRecording();
     bool SaveRecordingToFile(std::filesystem::path& path);
     bool SaveSpecialRecordingToFile(std::filesystem::path& path);
@@ -224,8 +233,23 @@ public:
 private:
     enum class RegisterTable { Holding, Input };
 
-    [[nodiscard]] ModbusItemType& TableRef(Table table);
-    [[nodiscard]] const ModbusItemType& TableRef(Table table) const;
+    // !\brief The entry list for one Modbus table.
+    //
+    // One function for both constnesses. It used to be two, and the const one
+    // cast away its own constness to call the other - legal, because the object
+    // is never actually const, but a cast every reader has to re-justify. An
+    // explicit object parameter deduces what that cast was reinstating.
+    [[nodiscard]] auto& TableRef(this auto& self, Table table)
+    {
+        switch(table)
+        {
+            case Table::Coils:       return self.m_layout.coils;
+            case Table::InputStatus: return self.m_layout.inputStatus;
+            case Table::Holding:     return self.m_layout.holding;
+            case Table::Input:       return self.m_layout.input;
+        }
+        return self.m_layout.coils;
+    }
 
     /* The slave address, the four register tables and their configured counts
        were six separate members that the loader filled through six

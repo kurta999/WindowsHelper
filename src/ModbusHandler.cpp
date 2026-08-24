@@ -22,23 +22,6 @@ constexpr int EVENTLOG_BUFFER_SIZE = NUM_EVENTLOG_ENTRIES * EVENTLOG_ENTRY_SIZE;
 
 constexpr int MAX_INLINE_TIMEOUT_PACKETS = 15;
 
-ModbusItemType& ModbusEntryHandler::TableRef(Table table)
-{
-    switch(table)
-    {
-        case Table::Coils:       return m_layout.coils;
-        case Table::InputStatus: return m_layout.inputStatus;
-        case Table::Holding:     return m_layout.holding;
-        case Table::Input:       return m_layout.input;
-    }
-    return m_layout.coils;
-}
-
-const ModbusItemType& ModbusEntryHandler::TableRef(Table table) const
-{
-    return const_cast<ModbusEntryHandler*>(this)->TableRef(table);
-}
-
 void ModbusEntryHandler::SetRegisterCount(Table table, size_t count)
 {
     std::scoped_lock lock(m);
@@ -263,14 +246,21 @@ void ModbusEntryHandler::ToggleAutoSend(bool toggle)
     SetPollingStatus(toggle);
 }
 
-void ModbusEntryHandler::ToggleRecording(bool toggle, bool is_pause)
+void ModbusEntryHandler::StartRecording()
 {
-    m_Log.SetRecording(toggle);
-    if(!is_pause && !toggle)
-    {
-        tx_frame_cnt = rx_frame_cnt = err_frame_cnt = 0;
-        m_Log.Clear();
-    }
+    m_Log.SetRecording(true);
+}
+
+void ModbusEntryHandler::PauseRecording()
+{
+    m_Log.SetRecording(false);
+}
+
+void ModbusEntryHandler::StopRecording()
+{
+    m_Log.SetRecording(false);
+    tx_frame_cnt = rx_frame_cnt = err_frame_cnt = 0;
+    m_Log.Clear();
 }
 
 void ModbusEntryHandler::ClearRecording()

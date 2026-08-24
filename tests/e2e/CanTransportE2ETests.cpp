@@ -487,7 +487,7 @@ TEST(CanEntryHandlerE2ETest, RecordingCapturesBothDirectionsOfTheTraffic)
     ASSERT_TRUE(fixture.WaitForLink());
     fixture.entry_loader.Add(0x111, { 0x01 }, 0);
     fixture.StartHandler();
-    fixture.handler->ToggleRecording(true, false);
+    fixture.handler->StartRecording();
 
     fixture.handler->SendDataFrame(0x111, std::vector<std::uint8_t>{ 0x01 });
     fixture.bus.InjectFrame(0x222, std::vector<std::uint8_t>{ 0x02 });
@@ -521,7 +521,7 @@ TEST(CanEntryHandlerE2ETest, ARecordingIsWrittenAsCsvWithARowPerFrame)
     ASSERT_TRUE(fixture.WaitForLink());
     fixture.entry_loader.Add(0x111, { 0xAB }, 0);
     fixture.StartHandler();
-    fixture.handler->ToggleRecording(true, false);
+    fixture.handler->StartRecording();
 
     fixture.handler->SendDataFrame(0x111, std::vector<std::uint8_t>{ 0xAB });
     fixture.bus.InjectFrame(0x222, std::vector<std::uint8_t>{ 0xCD, 0xEF });

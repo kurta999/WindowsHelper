@@ -635,13 +635,13 @@ TEST_F(ModbusEntryHandlerTest, RecordingCapturesBothDirectionsAndWritesThemToACs
     ASSERT_TRUE(WaitForLink());
     ASSERT_TRUE(WaitForPoll(0x03));
 
-    handler->ToggleRecording(true, false);
+    handler->StartRecording();
     ASSERT_TRUE(WaitUntil([this]()
     {
         return handler->FrameLog().FrameCount() >= 4;
     }, POLL_TIMEOUT)) << "nothing was recorded while recording was on";
 
-    handler->ToggleRecording(false, true);  /* pause: keeps what was captured */
+    handler->PauseRecording();  /* pause: keeps what was captured */
 
     auto path = temp.File("modbus-recording.csv");
     ASSERT_TRUE(handler->SaveRecordingToFile(path));
@@ -695,16 +695,16 @@ TEST_F(ModbusEntryHandlerTest, StoppingRecordingClearsTheLogWhilePausingKeepsIt)
 
     Start();
     ASSERT_TRUE(WaitForLink());
-    handler->ToggleRecording(true, false);
+    handler->StartRecording();
     ASSERT_TRUE(WaitUntil([this]()
     {
         return handler->FrameLog().FrameCount() >= 4;
     }, POLL_TIMEOUT));
 
-    handler->ToggleRecording(false, true);
+    handler->PauseRecording();
     EXPECT_GT(handler->FrameLog().FrameCount(), 0u) << "a pause must not throw the log away";
 
-    handler->ToggleRecording(false, false);
+    handler->StopRecording();
     EXPECT_EQ(handler->FrameLog().FrameCount(), 0u) << "stopping should clear the log";
     EXPECT_EQ(handler->GetTxFrameCount(), 0u);
     EXPECT_EQ(handler->GetRxFrameCount(), 0u);
@@ -718,7 +718,7 @@ TEST_F(ModbusEntryHandlerTest, TheRecordingIsDroppedOnceItReachesItsEntryLimit)
     Start();
     ASSERT_TRUE(WaitForLink());
     handler->SetMaxRecordedEntries(6);
-    handler->ToggleRecording(true, false);
+    handler->StartRecording();
 
     // The limit is checked before each transmitted frame, so the log is emptied
     // rather than growing without bound.

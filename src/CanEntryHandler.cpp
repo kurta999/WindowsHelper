@@ -147,16 +147,24 @@ void CanEntryHandler::ToggleAutoSend(bool toggle)
     m_AutoSend = toggle;
 }
 
-void CanEntryHandler::ToggleRecording(bool toggle, bool is_pause)
+void CanEntryHandler::StartRecording()
 {
     std::scoped_lock lock{ m };
-    m_Log.SetRecording(toggle);
+    m_Log.SetRecording(true);
+}
 
-    if(!is_pause && !toggle)
-    {
-        m_TxFrameCount = m_RxFrameCount = 0;
-        m_Log.Clear();
-    }
+void CanEntryHandler::PauseRecording()
+{
+    std::scoped_lock lock{ m };
+    m_Log.SetRecording(false);
+}
+
+void CanEntryHandler::StopRecording()
+{
+    std::scoped_lock lock{ m };
+    m_Log.SetRecording(false);
+    m_TxFrameCount = m_RxFrameCount = 0;
+    m_Log.Clear();
 }
 
 void CanEntryHandler::ClearRecording()

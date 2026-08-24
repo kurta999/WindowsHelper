@@ -47,7 +47,7 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler) :
     m_RecordingStart->SetToolTip("Start recording for received & sent Modbus frames");
     m_RecordingStart->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            m_handler.ToggleRecording(true, false);
+            m_handler.StartRecording();
         });
     h_sizer->Add(m_RecordingStart);
 
@@ -55,7 +55,7 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler) :
     m_RecordingPause->SetToolTip("Suspend recording for received & sent Modbus frames");
     m_RecordingPause->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            m_handler.ToggleRecording(false, true);
+            m_handler.PauseRecording();
         });
     h_sizer->Add(m_RecordingPause);
 
@@ -63,7 +63,7 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler) :
     m_RecordingStop->SetToolTip("Suspend recording for received & sent Modbus frames, clear everything");
     m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            m_handler.ToggleRecording(false, false);
+            m_handler.StopRecording();
         });
     h_sizer->Add(m_RecordingStop);
 
@@ -162,7 +162,7 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent, ModbusE
     m_RecordingStart->SetToolTip("Start recording for received & sent Modbus frames");
     m_RecordingStart->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            m_handler.ToggleRecording(true, false);
+            m_handler.StartRecording();
         });
     h_sizer->Add(m_RecordingStart);
 
@@ -170,7 +170,7 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent, ModbusE
     m_RecordingPause->SetToolTip("Suspend recording for received & sent Modbus frames");
     m_RecordingPause->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            m_handler.ToggleRecording(false, true);
+            m_handler.PauseRecording();
         });
     h_sizer->Add(m_RecordingPause);
 
@@ -178,7 +178,7 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent, ModbusE
     m_RecordingStop->SetToolTip("Suspend recording for received & sent Modbus frames, clear everything");
     m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            m_handler.ToggleRecording(false, false);
+            m_handler.StopRecording();
         });
     h_sizer->Add(m_RecordingStop);
 

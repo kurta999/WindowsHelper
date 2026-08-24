@@ -44,7 +44,7 @@ CanLogPanel::CanLogPanel(wxWindow* parent, CanEntryHandler& handler)
     m_RecordingStart->SetToolTip("Start recording for received & sent CAN frames");
     m_RecordingStart->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            m_handler.ToggleRecording(true, false);
+            m_handler.StartRecording();
         });
     h_sizer->Add(m_RecordingStart);
 
@@ -52,7 +52,7 @@ CanLogPanel::CanLogPanel(wxWindow* parent, CanEntryHandler& handler)
     m_RecordingPause->SetToolTip("Suspend recording for received & sent CAN frames");
     m_RecordingPause->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            m_handler.ToggleRecording(false, true);
+            m_handler.PauseRecording();
         });
     h_sizer->Add(m_RecordingPause);
 
@@ -60,7 +60,7 @@ CanLogPanel::CanLogPanel(wxWindow* parent, CanEntryHandler& handler)
     m_RecordingStop->SetToolTip("Suspend recording for received & sent CAN frames, clear everything");
     m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
         {
-            m_handler.ToggleRecording(false, false);
+            m_handler.StopRecording();
             inserted_until = 0;
         });
     h_sizer->Add(m_RecordingStop);

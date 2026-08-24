@@ -560,7 +560,7 @@ TEST_F(DidReaderFixture, TheXmlDidListIsLoadedAndTheResultIsCachedToDisk)
     EXPECT_EQ(ValueOf(0xF190), vin);
     EXPECT_EQ(ValueOf(0xF18C), "4321");
 
-    ASSERT_TRUE(did_handler->SaveChache());
+    ASSERT_TRUE(did_handler->SaveCache());
     ASSERT_TRUE(std::filesystem::exists(DID_CACHE_FILENAME));
 
     // A fresh list plus the cache on disk must reproduce the values that were
@@ -725,7 +725,7 @@ TEST_F(DidReaderFixture, TheCacheOnlyCarriesTheDidsThatWereActuallyRead)
     StartDidHandler(did_loader, cache);
 
     ASSERT_TRUE(ReadDid(0x7200));
-    ASSERT_TRUE(did_handler->SaveChache());
+    ASSERT_TRUE(did_handler->SaveCache());
 
     // A fresh list plus that cache: the DID that was read comes back with its
     // value, the one that was not stays empty rather than gaining a stale one.

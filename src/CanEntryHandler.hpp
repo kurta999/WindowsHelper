@@ -50,7 +50,16 @@ public:
     void ToggleAutoRecord(bool toggle) { m_AutoRecording = toggle; }
     bool IsAutoRecord() const { return m_AutoRecording; }
 
-    void ToggleRecording(bool toggle, bool is_pause);
+    // !\brief Begin recording, keeping whatever is already captured.
+    void StartRecording();
+    // !\brief Stop capturing but keep what was captured.
+    void PauseRecording();
+    // !\brief Stop capturing and discard what was captured.
+    //
+    // These three were ToggleRecording(bool toggle, bool is_pause), called at
+    // nine places with exactly three of the four argument combinations - the
+    // fourth, (true, true), does not mean anything.
+    void StopRecording();
     void ClearRecording();
 
     void SendDataFrame(uint32_t frame_id, std::span<const uint8_t> data);
