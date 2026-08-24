@@ -415,17 +415,7 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
                 }
                 case DET_STRING:
                 {
-                    if(hex_str.length() < did_it->len)
-                    {
-                        while(hex_str.length() < did_it->len)
-                        {
-                            hex_str += hex_str.back();
-                        }
-                    }
-                    else
-                    {
-                        hex_str.erase(did_it->len - 1, hex_str.length() - did_it->len);
-                    }
+                    hex_str = did::FitToDeclaredLength(std::move(hex_str), did_it->len);
                     uint8_t* byte_array = (uint8_t*)const_cast<const char*>(hex_str.c_str());
 
                     WriteDid(did_it->id, byte_array, hex_str.length());
@@ -441,17 +431,7 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
                         break;
                     }
 
-                    if(hex_str.length() < did_it->len)
-                    {
-                        while(hex_str.length() < did_it->len)
-                        {
-                            hex_str += hex_str.back();
-                        }
-                    }
-                    else
-                    {
-                        hex_str.erase(did_it->len - 1, hex_str.length() - did_it->len);
-                    }
+                    hex_str = did::FitToDeclaredLength(std::move(hex_str), did_it->len);
 
                     auto bytes = utils::ParseHexBytes(hex_str, MAX_ISOTP_FRAME_LEN);
                     if(!bytes)

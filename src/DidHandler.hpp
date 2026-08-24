@@ -111,6 +111,32 @@ private:
 
 };
 
+namespace did
+{
+// !\brief Fit a value a user typed to a DID's declared length.
+//
+// The rule lived twice, verbatim, in DidPanel's write path - once for
+// strings, once for byte arrays. Short values are padded by repeating the
+// final character; long values keep their first declared_length-1
+// characters plus their original last one - not the first declared_length,
+// which a reader (and this author) will guess. That is what the panel has
+// always sent and what the tests pin.
+//
+// An empty value returns empty: the string branch used to call .back() on
+// it, which was undefined behaviour reachable from an empty grid cell.
+[[nodiscard]] inline std::string FitToDeclaredLength(std::string value, std::size_t declared_length)
+{
+    if(value.empty() || declared_length == 0)
+        return value;
+
+    while(value.length() < declared_length)
+        value += value.back();
+    if(value.length() > declared_length)
+        value.erase(declared_length - 1, value.length() - declared_length);
+    return value;
+}
+}
+
 class DidHandler : public ICanObserver
 {
 public:

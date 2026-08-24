@@ -1012,3 +1012,26 @@ TEST_F(DidReaderFixture, ASavedDidListCanBeLoadedBackWithEveryFieldIntact)
         EXPECT_EQ(reloaded.at(did)->max, entry->max);
     }
 }
+/* Plain tests, no fixture: the padding rule is pure. */
+TEST(DidValueFit, PadsByRepeatingTheFinalCharacter)
+{
+    EXPECT_EQ(did::FitToDeclaredLength("AB", 5), "ABBBB");
+    EXPECT_EQ(did::FitToDeclaredLength("A", 3), "AAA");
+    EXPECT_EQ(did::FitToDeclaredLength("ABC", 3), "ABC");
+}
+
+TEST(DidValueFit, TruncationKeepsTheOriginalLastCharacter)
+{
+    /* Not the first `declared` characters: the erase has always started one
+       short of the boundary, so the value's own last character survives. */
+    EXPECT_EQ(did::FitToDeclaredLength("ABCDEFG", 4), "ABCG");
+    EXPECT_EQ(did::FitToDeclaredLength("ABCD", 2), "AD");
+}
+
+TEST(DidValueFit, AnEmptyValueStaysEmptyInsteadOfBeingUndefined)
+{
+    /* The string branch used to call .back() on an empty grid cell. */
+    EXPECT_EQ(did::FitToDeclaredLength("", 4), "");
+    EXPECT_EQ(did::FitToDeclaredLength("AB", 0), "AB");
+}
+
