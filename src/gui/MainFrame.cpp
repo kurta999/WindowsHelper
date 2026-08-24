@@ -123,50 +123,22 @@ void MyFrame::OnHotkey(wxKeyEvent& evt)
 
 void MyFrame::OnSize(wxSizeEvent& event)
 {
-	wxSize a = event.GetSize();
-	if(main_panel)
+	/* Was twenty-two hand-written SetSize lines naming every panel - and
+	   reaching two levels into the notebook ones - which meant a new page had
+	   to be added here too, and one (Backups) never was. CreatePage registers
+	   each page as it is built; a panel that needs more than SetSize
+	   implements OnFrameResized. The old code was also guarded on main_panel,
+	   so disabling the Main page silently stopped every other page from
+	   resizing; the guard is now "any page exists". */
+	const wxSize size = event.GetSize();
+	if(!m_resizeTargets.empty())
 	{
 		ctrl->Freeze();
-		ctrl->SetSize(a);
+		ctrl->SetSize(size);
 		ctrl->Thaw();
 
-		if(main_panel)
-			main_panel->SetSize(a);
-		if(escape_panel)
-			escape_panel->SetSize(a);
-		if(debug_panel)
-			debug_panel->SetSize(a);
-		if(log_panel)
-			log_panel->SetSize(a);
-		if(file_panel)
-			file_panel->SetSize(a);
-		if(can_panel)
-		{
-			can_panel->SetSize(a);
-			if(can_panel->m_notebook)
-				can_panel->m_notebook->SetSize(a);
-			if(can_panel->sender)
-				can_panel->sender->SetSize(a);
-			if(can_panel->log)
-				can_panel->log->SetSize(a);
-			if(can_panel->script)
-				can_panel->script->SetSize(a);
-			can_panel->m_notebook->Layout();
-		}
-		if (modbus_master_panel)
-		{
-			modbus_master_panel->SetSize(a);
-			if (modbus_master_panel->m_notebook)
-				modbus_master_panel->m_notebook->SetSize(a);
-		}
-		if(alarm_panel)
-			alarm_panel->SetSize(a);
-		if(timesheet_panel)
-			timesheet_panel->SetSize(a);
-		if(cmd_panel)
-			cmd_panel->SetSize(a);
-		if(did_panel)
-			did_panel->SetSize(a);
+		for(const auto& resize : m_resizeTargets)
+			resize(size);
 	}
 	event.Skip(true);
 }

@@ -93,6 +93,22 @@ void CanPanel::Changeing(wxAuiNotebookEvent& event)
     */
 }
 
+void CanPanel::OnFrameResized(const wxSize& size)
+{
+	SetSize(size);
+	if(m_notebook)
+		m_notebook->SetSize(size);
+	if(sender)
+		sender->SetSize(size);
+	if(log)
+		log->SetSize(size);
+	if(script)
+		script->SetSize(size);
+	/* Unguarded in the frame's copy too: the layout ran whenever the panel
+	   existed, and the notebook always does by then. */
+	m_notebook->Layout();
+}
+
 void CanPanel::OnSize(wxSizeEvent& evt)
 {
     evt.Skip(true);

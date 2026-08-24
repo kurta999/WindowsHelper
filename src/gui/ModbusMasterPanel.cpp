@@ -466,6 +466,13 @@ ModbusMasterPanel::ModbusMasterPanel(wxWindow* parent, ModbusEntryHandler& handl
     m_notebook->Thaw();
 }
 
+void ModbusMasterPanel::OnFrameResized(const wxSize& size)
+{
+	SetSize(size);
+	if(m_notebook)
+		m_notebook->SetSize(size);
+}
+
 ModbusMasterPanel::~ModbusMasterPanel()
 {
     m_mgr.UnInit();

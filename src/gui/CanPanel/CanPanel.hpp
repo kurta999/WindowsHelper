@@ -45,6 +45,13 @@ public:
     void SaveMapping();
     void RefreshSubpanels();
 
+    // !\brief Size this page and its notebook children to the frame's new size.
+    //
+    // MainFrame::OnSize used to reach through the public members below to
+    // do this - the one place outside this class that knew the notebook's
+    // structure.
+    void OnFrameResized(const wxSize& size);
+
     CanSenderPanel* sender = nullptr;
     CanLogPanel* log = nullptr;
     CanScriptPanel* script = nullptr;

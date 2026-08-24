@@ -120,6 +120,15 @@ private:
 		if constexpr(requires(PanelT& p) { p.On100msTimer(); })
 			m_tick100ms.Register([panel] { panel->On100msTimer(); });
 
+		/* Same move as the two ticks above: OnSize used to hard-code the panel
+		   inventory - two levels deep for the notebook panels - and had already
+		   forgotten one page (Backups never resized with the frame). A page
+		   that needs more than SetSize implements OnFrameResized. */
+		if constexpr(requires(PanelT& p, const wxSize& s) { p.OnFrameResized(s); })
+			m_resizeTargets.push_back([panel](const wxSize& s) { panel->OnFrameResized(s); });
+		else
+			m_resizeTargets.push_back([panel](const wxSize& s) { panel->SetSize(s); });
+
 		return panel;
 	}
 
@@ -174,6 +183,9 @@ private:
 	wxTimer* m_100msTimer = nullptr;
 
 	gui::NotificationPresenter m_NotificationPresenter{ this };
+	// !\brief One entry per created page, run by OnSize in creation order.
+	std::vector<std::function<void(const wxSize&)>> m_resizeTargets;
+
 	std::mutex m_notificationMutex;
 	std::deque<AppNotification> m_pendingNotifications;
 };

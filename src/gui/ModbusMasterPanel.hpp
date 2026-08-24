@@ -259,6 +259,9 @@ public:
 	void UpdateSubpanels();
 	void On10MsTimer();
 
+	// !\brief Size this page and its notebook to the frame's new size.
+	void OnFrameResized(const wxSize& size);
+
 	wxAuiNotebook* m_notebook = nullptr;
 	ModbusDataPanel* data_panel = nullptr;
 	ModbusLogPanel* log_panel = nullptr;
