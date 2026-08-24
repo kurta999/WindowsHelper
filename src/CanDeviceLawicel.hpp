@@ -15,5 +15,7 @@ public:
 
 private:
     can_codec::LawicelStreamDecoder m_Decoder;
-    uint8_t device_state = 0;
+    // !\brief How far through kHandshake the adapter has been walked. At
+    // the table's size, the handshake is done and frames flow.
+    size_t m_HandshakeStep = 0;
 };
