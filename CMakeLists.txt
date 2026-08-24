@@ -129,6 +129,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
         src/automation/ScriptCommandResolver.cpp
         src/automation/ScriptLaunchService.cpp
         src/DirectoryBackupCore.cpp
+        src/DirectoryUsage.cpp
         src/SettingsIniDocument.cpp
         src/CryptoPriceParser.cpp
         src/SettingsSchema.cpp
@@ -385,6 +386,7 @@ if(BUILD_TESTING)
         tests/EnumNameTableTests.cpp
         tests/UdsCodesTests.cpp
         tests/SourceFileNameTests.cpp
+        tests/DirectoryUsageTests.cpp
         tests/LogFileSearchTests.cpp
         tests/SettingsWriterTests.cpp
         tests/ModbusEvolutionTests.cpp
