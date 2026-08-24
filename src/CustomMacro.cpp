@@ -128,6 +128,40 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
         LOG(LogLevel::Warning, "Macro name for key {} missing. Giving it \'Unknown macro\', feel free to change it.", key_code);
     }
 }
+namespace
+{
+/* One row per modifier, in the order they are appended to the key string.
+   This was two four-arm else-if chains, and the chains had two consequences
+   nothing wrote down:
+
+     - a second modifier on the same side was dropped, so LCTRL+LSHIFT held
+       together produced "LSHIFT" and a binding naming both could never fire;
+     - one modifier from each side was appended with no separator between them,
+       so LSHIFT+RSHIFT produced "LSHIFTRSHIFT", which is not a key name
+       anything can bind.
+
+   The order within each side - shift, alt, gui, ctrl - and left before right
+   is the order the chains appended in, and key strings are order sensitive. */
+constexpr std::pair<bool macro_key_frame::Frame::*, std::string_view> kModifierNames[] = {
+    { &macro_key_frame::Frame::lshift, "LSHIFT" },
+    { &macro_key_frame::Frame::lalt,   "LALT" },
+    { &macro_key_frame::Frame::lgui,   "LGUI" },
+    { &macro_key_frame::Frame::lctrl,  "LCTRL" },
+    { &macro_key_frame::Frame::rshift, "RSHIFT" },
+    { &macro_key_frame::Frame::ralt,   "RALT" },
+    { &macro_key_frame::Frame::rgui,   "RGUI" },
+    { &macro_key_frame::Frame::rctrl,  "RCTRL" },
+};
+
+// !\brief Append `token` to `keys`, inserting the separator when one is due.
+void AppendKeyToken(std::string& keys, std::string_view token)
+{
+    if(!keys.empty() && keys.back() != '+')
+        keys += '+';
+    keys += token;
+}
+}
+
 void CustomMacro::SimulateKeypress(const std::string& key, bool directly_execute_alarm)
 {
     /* A simulated press is already a whole key, so it does not go through the
@@ -213,32 +247,17 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
                 return std::nullopt;
         }
 
-        if(k.lshift)
-            pressed_keys += "LSHIFT";
-        else if(k.lalt)
-            pressed_keys += "LALT";
-        else if(k.lgui)
-            pressed_keys += "LGUI";
-        else if(k.lctrl)
-            pressed_keys += "LCTRL";
-        if(k.rshift)
-            pressed_keys += "RSHIFT";
-        else if(k.ralt)
-            pressed_keys += "RALT";
-        else if(k.rgui)
-            pressed_keys += "RGUI";
-        else if(k.rctrl)
-            pressed_keys += "RCTRL";
+        for(const auto& [flag, name] : kModifierNames)
+        {
+            if(k.*flag)
+                AppendKeyToken(pressed_keys, name);
+        }
 
         for(int i = 0; i != 1; i++) // TODO: k.keys.size()
         {   /* only 1 addon key supported for now — still allows 700+ macros per application */
             auto key_str = hid_scan_codes.find(k.keys[i]);
             if(key_str != hid_scan_codes.end())
-            {
-                if(!pressed_keys.empty() && pressed_keys[pressed_keys.length() - 1] != '+')
-                    pressed_keys += '+';
-                pressed_keys += key_str->second;
-            }
+                AppendKeyToken(pressed_keys, key_str->second);
         }
         return pressed_keys;
     }();

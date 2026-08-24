@@ -875,6 +875,7 @@ if(BUILD_TESTING)
         tests/app/AppTestMain.cpp
         tests/app/AlarmTests.cpp
         tests/app/MacroExecutorLockTests.cpp
+        tests/app/MacroKeyStringTests.cpp
         tests/app/CmdExecutorTests.cpp
         tests/app/CryptoPriceTests.cpp
         tests/app/DirectoryBackupWrapperTests.cpp
