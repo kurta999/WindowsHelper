@@ -6,6 +6,8 @@
 #include "ModbusDialogs.hpp"
 #include "ModbusGraphView.hpp"
 #include "ModbusRegisterEditor.hpp"
+#include "gui/LogRecordingBar.hpp"
+#include <memory>
 #include <deque>
 #include <wx/tipwin.h>
 
@@ -197,14 +199,8 @@ public:
 private:
 	void OnSize(wxSizeEvent& event);
 
-	wxButton* m_RecordingStart = nullptr;
-	wxButton* m_RecordingPause = nullptr;
-	wxButton* m_RecordingStop = nullptr;
-	wxButton* m_RecordingClear = nullptr;
-	wxButton* m_AutoScrollBtn = nullptr;
-	wxButton* m_RecordingSave = nullptr;
+	std::unique_ptr<gui::LogRecordingBar> m_RecordingBar;
 
-	bool m_AutoScroll = false;
 	size_t cnt = 0;
 
 	/* How far this grid has consumed the recording. The worker thread owns the
@@ -239,14 +235,8 @@ public:
 private:
 	void OnSize(wxSizeEvent& event);
 
-	wxButton* m_RecordingStart = nullptr;
-	wxButton* m_RecordingPause = nullptr;
-	wxButton* m_RecordingStop = nullptr;
-	wxButton* m_RecordingClear = nullptr;
-	wxButton* m_AutoScrollBtn = nullptr;
-	wxButton* m_RecordingSave = nullptr;
+	std::unique_ptr<gui::LogRecordingBar> m_RecordingBar;
 
-	bool m_AutoScroll = true;
 	size_t cnt = 0;
 
 	/* See ModbusLogPanel::m_LogCursor. */

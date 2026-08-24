@@ -43,72 +43,23 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler) :
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
 
     wxBoxSizer* h_sizer = new wxBoxSizer(wxHORIZONTAL);
-    m_RecordingStart = new wxButton(this, wxID_ANY, "Record", wxDefaultPosition, wxDefaultSize);
-    m_RecordingStart->SetToolTip("Start recording for received & sent Modbus frames");
-    m_RecordingStart->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            m_handler.StartRecording();
+    m_RecordingBar = std::make_unique<gui::LogRecordingBar>(this, h_sizer,
+        gui::LogRecordingBar::Spec{
+            .subject = "Modbus frames",
+            .start = [this] { m_handler.StartRecording(); },
+            .pause = [this] { m_handler.PauseRecording(); },
+            .stop = [this] { m_handler.StopRecording(); },
+            .clear = [this] { ClearRecordingsFromGrid(); m_handler.ClearRecording(); },
+            .save_directory = "Modbus",
+            .save_prefix = "ModbusLog",
+            .save = [this](std::filesystem::path p) { m_handler.SaveRecordingToFile(p); },
+            .auto_scroll = false  /* the one copy that defaulted off; preserved */,
         });
-    h_sizer->Add(m_RecordingStart);
-
-    m_RecordingPause = new wxButton(this, wxID_ANY, "Pause", wxDefaultPosition, wxDefaultSize);
-    m_RecordingPause->SetToolTip("Suspend recording for received & sent Modbus frames");
-    m_RecordingPause->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            m_handler.PauseRecording();
-        });
-    h_sizer->Add(m_RecordingPause);
-
-    m_RecordingStop = new wxButton(this, wxID_ANY, "Stop", wxDefaultPosition, wxDefaultSize);
-    m_RecordingStop->SetToolTip("Suspend recording for received & sent Modbus frames, clear everything");
-    m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            m_handler.StopRecording();
-        });
-    h_sizer->Add(m_RecordingStop);
-
-    m_RecordingClear = new wxButton(this, wxID_ANY, "Clear", wxDefaultPosition, wxDefaultSize);
-    m_RecordingClear->SetToolTip("Clear recording and reset frame counters");
-    m_RecordingClear->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            ClearRecordingsFromGrid();
-
-            m_handler.ClearRecording();
-        });
-    h_sizer->Add(m_RecordingClear);
-
-    m_AutoScrollBtn = new wxButton(this, wxID_ANY, wxT("Toggle auto-scroll"), wxDefaultPosition, wxDefaultSize, 0);
-    m_AutoScrollBtn->SetToolTip("Toggle auto-scroll");
-    m_AutoScrollBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
-        {
-            m_AutoScroll ^= 1;
-            if(m_AutoScroll)
-                m_AutoScrollBtn->SetBackgroundColour(wxNullColour);
-            else
-                m_AutoScrollBtn->SetBackgroundColour(*wxRED);
-        });
-    h_sizer->AddSpacer(35);
-    h_sizer->Add(m_AutoScrollBtn);
 
     v_sizer->Add(h_sizer);
 
     wxBoxSizer* h_sizer2 = new wxBoxSizer(wxHORIZONTAL);
-    m_RecordingSave = new wxButton(this, wxID_ANY, "Save log", wxDefaultPosition, wxDefaultSize);
-    m_RecordingSave->SetToolTip("Save recording to file");
-    m_RecordingSave->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-#ifdef _WIN32
-            const auto now = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
-
-            if(!std::filesystem::exists("Modbus"))
-                std::filesystem::create_directory("Modbus");
-            std::string log_format = std::format("Modbus/ModbusLog_{:%Y.%m.%d_%H_%M_%OS}.csv", now);
-            std::filesystem::path p(log_format);
-
-            m_handler.SaveRecordingToFile(p);
-#endif
-        });
-    h_sizer2->Add(m_RecordingSave);
+    h_sizer2->Add(m_RecordingBar->SaveButton());
 
     v_sizer->Add(h_sizer2);
 
@@ -158,72 +109,24 @@ ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent, ModbusE
 
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
     wxBoxSizer* h_sizer = new wxBoxSizer(wxHORIZONTAL);
-    m_RecordingStart = new wxButton(this, wxID_ANY, "Record", wxDefaultPosition, wxDefaultSize);
-    m_RecordingStart->SetToolTip("Start recording for received & sent Modbus frames");
-    m_RecordingStart->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            m_handler.StartRecording();
+    m_RecordingBar = std::make_unique<gui::LogRecordingBar>(this, h_sizer,
+        gui::LogRecordingBar::Spec{
+            .subject = "Modbus frames",
+            .start = [this] { m_handler.StartRecording(); },
+            .pause = [this] { m_handler.PauseRecording(); },
+            .stop = [this] { m_handler.StopRecording(); },
+            .clear = [this] { ClearRecordingsFromGrid(); m_handler.ClearRecording(); },
+            .save_directory = "Modbus",
+            .save_prefix = "ModbusSpecialLog",
+            .save_tooltip = "Save special recording to file",
+            .save = [this](std::filesystem::path p) { m_handler.SaveSpecialRecordingToFile(p); },
+            .auto_scroll = true,
         });
-    h_sizer->Add(m_RecordingStart);
-
-    m_RecordingPause = new wxButton(this, wxID_ANY, "Pause", wxDefaultPosition, wxDefaultSize);
-    m_RecordingPause->SetToolTip("Suspend recording for received & sent Modbus frames");
-    m_RecordingPause->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            m_handler.PauseRecording();
-        });
-    h_sizer->Add(m_RecordingPause);
-
-    m_RecordingStop = new wxButton(this, wxID_ANY, "Stop", wxDefaultPosition, wxDefaultSize);
-    m_RecordingStop->SetToolTip("Suspend recording for received & sent Modbus frames, clear everything");
-    m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            m_handler.StopRecording();
-        });
-    h_sizer->Add(m_RecordingStop);
-
-    m_RecordingClear = new wxButton(this, wxID_ANY, "Clear", wxDefaultPosition, wxDefaultSize);
-    m_RecordingClear->SetToolTip("Clear recording and reset frame counters");
-    m_RecordingClear->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            ClearRecordingsFromGrid();
-
-            m_handler.ClearRecording();
-        });
-    h_sizer->Add(m_RecordingClear);
-
-    m_AutoScrollBtn = new wxButton(this, wxID_ANY, wxT("Toggle auto-scroll"), wxDefaultPosition, wxDefaultSize, 0);
-    m_AutoScrollBtn->SetToolTip("Toggle auto-scroll");
-    m_AutoScrollBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
-        {
-            m_AutoScroll ^= 1;
-            if(m_AutoScroll)
-                m_AutoScrollBtn->SetBackgroundColour(wxNullColour);
-            else
-                m_AutoScrollBtn->SetBackgroundColour(*wxRED);
-        });
-    h_sizer->AddSpacer(35);
-    h_sizer->Add(m_AutoScrollBtn);
 
     v_sizer->Add(h_sizer);
 
     wxBoxSizer* h_sizer2 = new wxBoxSizer(wxHORIZONTAL);
-    m_RecordingSave = new wxButton(this, wxID_ANY, "Save log", wxDefaultPosition, wxDefaultSize);
-    m_RecordingSave->SetToolTip("Save special recording to file");
-    m_RecordingSave->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-#ifdef _WIN32
-            const auto now = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
-
-            if(!std::filesystem::exists("Modbus"))
-                std::filesystem::create_directory("Modbus");
-            std::string log_format = std::format("Modbus/ModbusSpecialLog_{:%Y.%m.%d_%H_%M_%OS}.csv", now);
-            std::filesystem::path p(log_format);
-
-            m_handler.SaveSpecialRecordingToFile(p);
-#endif
-        });
-    h_sizer2->Add(m_RecordingSave);
+    h_sizer2->Add(m_RecordingBar->SaveButton());
 
     v_sizer->Add(h_sizer2);
 
@@ -319,7 +222,7 @@ void ModbusSpecialRegisterPanel::AppendLog(std::chrono::steady_clock::time_point
 
     m_grid->Update();
 
-    if(m_AutoScroll)
+    if(m_RecordingBar->IsAutoScroll())
         m_grid->ScrollLines(num_rows);
 
     cnt++;
@@ -423,7 +326,7 @@ void ModbusLogPanel::AppendLog(std::chrono::steady_clock::time_point& t1, uint8_
     m_grid->SetCellValue(wxGridCellCoords(cnt, ModbusLogGridCol::ModbusLog_ErrorType), error_type);
     m_grid->SetCellValue(wxGridCellCoords(cnt, ModbusLogGridCol::ModbusLog_DataSize), wxString::Format("%lld", data.size()));
 
-    if(m_AutoScroll)
+    if(m_RecordingBar->IsAutoScroll())
         m_grid->ScrollLines(num_rows);
 
     for(uint8_t i = 0; i != ModbusLogGridCol::ModbusLog_Max; i++)

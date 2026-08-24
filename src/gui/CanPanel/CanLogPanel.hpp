@@ -1,6 +1,8 @@
 #pragma once
 
 #include <wx/wx.h>
+#include "gui/LogRecordingBar.hpp"
+#include <memory>
 #include <wx/grid.h>
 
 #include <chrono>
@@ -40,17 +42,11 @@ private:
     bool is_something_inserted = false;
     std::size_t inserted_until = 0;
     wxStaticBoxSizer* static_box = nullptr;
-    wxButton* m_RecordingStart = nullptr;
-    wxButton* m_RecordingPause = nullptr;
-    wxButton* m_RecordingStop = nullptr;
-    wxButton* m_RecordingClear = nullptr;
-    wxButton* m_AutoScrollBtn = nullptr;
-    wxButton* m_RecordingSave = nullptr;
+    std::unique_ptr<gui::LogRecordingBar> m_RecordingBar;
     wxSpinCtrl* m_LogLevelCtrl = nullptr;
 
     size_t cnt = 0;
     std::string search_pattern;
-    bool m_AutoScroll = true;
 
     /* Handed in rather than fetched from wxGetApp() on every use.
        docs/code-style.md: "A class gets its collaborators through its

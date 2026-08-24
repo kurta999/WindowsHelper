@@ -603,6 +603,7 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/ModbusGraphView.cpp
     src/gui/ModbusDataPanel.cpp
     src/gui/ModbusMasterPanel.cpp
+    src/gui/LogRecordingBar.cpp
     src/gui/Prompts.cpp
     src/gui/SettingsDialog.cpp
     src/gui/StatusLabel.cpp

@@ -759,7 +759,9 @@
     <ClCompile Include="src\CryptoPriceParser.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\SettingsSchema.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClInclude Include="src\gui\Prompts.hpp"><Filter>Header Files\gui</Filter></ClInclude>
+    <ClInclude Include="src\gui\LogRecordingBar.hpp"><Filter>Header Files\gui</Filter></ClInclude>
     <ClCompile Include="src\gui\Prompts.cpp"><Filter>Source Files\gui</Filter></ClCompile>
+    <ClCompile Include="src\gui\LogRecordingBar.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClInclude Include="src\UdsCodes.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\CommandParams.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\interface\IKeySink.hpp"><Filter>Header Files\interface</Filter></ClInclude>

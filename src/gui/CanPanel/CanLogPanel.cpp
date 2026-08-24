@@ -40,78 +40,26 @@ CanLogPanel::CanLogPanel(wxWindow* parent, CanEntryHandler& handler)
     });
     static_box->Add(m_grid);
 
-    m_RecordingStart = new wxButton(this, wxID_ANY, "Record", wxDefaultPosition, wxDefaultSize);
-    m_RecordingStart->SetToolTip("Start recording for received & sent CAN frames");
-    m_RecordingStart->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            m_handler.StartRecording();
+    m_RecordingBar = std::make_unique<gui::LogRecordingBar>(this, h_sizer,
+        gui::LogRecordingBar::Spec{
+            .subject = "CAN frames",
+            .start = [this] { m_handler.StartRecording(); },
+            .pause = [this] { m_handler.PauseRecording(); },
+            .stop = [this] { m_handler.StopRecording(); inserted_until = 0; },
+            .clear = [this] { ClearRecordingsFromGrid(); m_handler.ClearRecording(); },
+            .save_directory = "Can",
+            .save_prefix = "CanLog",
+            .save = [this](std::filesystem::path p) { m_handler.SaveRecordingToFile(p); },
+            .auto_scroll = true,
         });
-    h_sizer->Add(m_RecordingStart);
-
-    m_RecordingPause = new wxButton(this, wxID_ANY, "Pause", wxDefaultPosition, wxDefaultSize);
-    m_RecordingPause->SetToolTip("Suspend recording for received & sent CAN frames");
-    m_RecordingPause->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            m_handler.PauseRecording();
-        });
-    h_sizer->Add(m_RecordingPause);
-
-    m_RecordingStop = new wxButton(this, wxID_ANY, "Stop", wxDefaultPosition, wxDefaultSize);
-    m_RecordingStop->SetToolTip("Suspend recording for received & sent CAN frames, clear everything");
-    m_RecordingStop->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            m_handler.StopRecording();
-            inserted_until = 0;
-        });
-    h_sizer->Add(m_RecordingStop);
-
-    m_RecordingClear = new wxButton(this, wxID_ANY, "Clear", wxDefaultPosition, wxDefaultSize);
-    m_RecordingClear->SetToolTip("Clear recording and reset frame counters");
-    m_RecordingClear->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-            ClearRecordingsFromGrid();
-
-            m_handler.ClearRecording();
-        });
-    h_sizer->Add(m_RecordingClear);
-    //h_sizer->AddSpacer(35);
-
-    m_AutoScrollBtn = new wxButton(this, wxID_ANY, wxT("Toggle auto-scroll"), wxDefaultPosition, wxDefaultSize, 0);
-    m_AutoScrollBtn->SetToolTip("Toggle auto-scroll");
-    m_AutoScrollBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
-        {
-            m_AutoScroll ^= 1;
-            if(m_AutoScroll)
-                m_AutoScrollBtn->SetBackgroundColour(wxNullColour);
-            else
-                m_AutoScrollBtn->SetBackgroundColour(*wxRED);
-        });
-    h_sizer->AddSpacer(35);
-    h_sizer->Add(m_AutoScrollBtn);
 
     h_sizer->AddSpacer(10);
     h_sizer->Add(new wxStaticText(this, wxID_ANY, "LogLevel:"));
     m_LogLevelCtrl = new wxSpinCtrl(this, ID_CanLogLevelSpinCtrl, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxSP_ARROW_KEYS, 0, 10, 1);
     h_sizer->Add(m_LogLevelCtrl);
 
-    m_RecordingSave = new wxButton(this, wxID_ANY, "Save log", wxDefaultPosition, wxDefaultSize);
-    m_RecordingSave->SetToolTip("Save recording to file");
-    m_RecordingSave->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
-        {
-#ifdef _WIN32
-            const auto now = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
-
-            if(!std::filesystem::exists("Can"))
-                std::filesystem::create_directory("Can");
-            std::string log_format = std::format("Can/CanLog_{:%Y.%m.%d_%H_%M_%OS}.csv", now);
-            std::filesystem::path p(log_format);
-
-            m_handler.SaveRecordingToFile(p);
-#endif
-        });
-
     v_sizer->Add(h_sizer);
-    v_sizer->Add(m_RecordingSave);
+    v_sizer->Add(m_RecordingBar->SaveButton());
     v_sizer->Add(static_box);
 
     SetSizerAndFit(v_sizer);
@@ -231,7 +179,7 @@ void CanLogPanel::InsertRow(std::chrono::steady_clock::time_point& t1, uint8_t d
     m_grid->SetCellValue(wxGridCellCoords(cnt, CanLogGridCol::Log_DataSize), wxString::Format("%lld", data.size()));
     m_grid->SetCellValue(wxGridCellCoords(cnt, CanLogGridCol::Log_Comment), comment);
 
-    if(m_AutoScroll)
+    if(m_RecordingBar->IsAutoScroll())
         m_grid->ScrollLines(num_rows);
 
     for(uint8_t i = 0; i != CanLogGridCol::Log_Max; i++)
