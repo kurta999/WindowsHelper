@@ -94,10 +94,32 @@ public:
     // !\brief Default alarms XML name
     std::filesystem::path default_alarms = "Alarms.xml";
 
+    // !\brief The alarm list, under the handler's own lock.
+    //
+    // `entries` was public while the worker thread armed and fired entries
+    // under `m` - and the panel iterated it, the tray menu indexed it and the
+    // tests sized it, all without the lock. Same treatment as DidHandler and
+    // CanEntryHandler: taking the lock stops being something callers remember.
+    struct Model
+    {
+        std::vector<std::unique_ptr<AlarmEntry>>& entries;
+    };
+
+    // !\brief Run `fn` over the alarm list with the lock held.
+    //
+    // `fn` must not call back into a handler method that takes the same lock,
+    // and must not keep a pointer it is given past a reload.
+    template <typename F> decltype(auto) WithModel(F&& fn)
+    {
+        std::scoped_lock lock(m);
+        Model model{ entries };
+        return std::forward<F>(fn)(model);
+    }
+
+private:
     // !\brief Vector of Alarm entries
     std::vector<std::unique_ptr<AlarmEntry>> entries;
 
-private:
     // !\brief Arms one entry with a duration the prompt supplies.
     void ArmFromPrompt(AlarmEntry* entry, bool force_timer_call);
 

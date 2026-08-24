@@ -165,7 +165,18 @@ protected:
 
     [[nodiscard]] AlarmEntry* Alarm(std::size_t index)
     {
-        return index < handler->entries.size() ? handler->entries[index].get() : nullptr;
+        return handler->WithModel([&](AlarmEntryHandler::Model& model) -> AlarmEntry*
+        {
+            return index < model.entries.size() ? model.entries[index].get() : nullptr;
+        });
+    }
+
+    [[nodiscard]] std::size_t AlarmCount()
+    {
+        return handler->WithModel([](AlarmEntryHandler::Model& model)
+        {
+            return model.entries.size();
+        });
     }
 
     InMemoryAlarmLoader loader;
@@ -254,7 +265,7 @@ TEST_F(AlarmTest, EveryLoadedAlarmIsAnnouncedSoItsKeyCanBeRegistered)
     loader.Add("Standup", AlarmTrigger::Gui, "CTRL+F2", "CMD[echo standup]");
     MakeHandler();
 
-    ASSERT_EQ(handler->entries.size(), 2u);
+    ASSERT_EQ(AlarmCount(), 2u);
     ASSERT_EQ(sink.loaded.size(), 2u) << "the application was not told about the alarm keys";
     EXPECT_EQ(sink.loaded[0].name, "Tea");
     EXPECT_EQ(sink.loaded[0].trigger_key, "CTRL+F1");
@@ -266,10 +277,10 @@ TEST_F(AlarmTest, LoadingReplacesTheAlarmsRatherThanAppendingToThem)
 {
     loader.Add("Tea", AlarmTrigger::Macro, "CTRL+F1");
     MakeHandler();
-    ASSERT_EQ(handler->entries.size(), 1u);
+    ASSERT_EQ(AlarmCount(), 1u);
 
     ASSERT_TRUE(handler->Load());
-    EXPECT_EQ(handler->entries.size(), 1u) << "a second load doubled the alarm list";
+    EXPECT_EQ(AlarmCount(), 1u) << "a second load doubled the alarm list";
 }
 
 TEST_F(AlarmTest, AFailedLoadReportsFailureAndAnnouncesNothing)
@@ -465,7 +476,13 @@ TEST_F(AlarmTest, ASinkMayCallBackIntoTheHandlerWhileItIsBeingNotified)
         {
             /* Any handler call that takes the lock will do; cancelling is the
                cheapest one that does not need a prompt. */
-            handler->CancelAlarm(handler->entries.front().get());
+            /* The pointer comes out under the lock; CancelAlarm takes the
+               same lock, so it runs outside WithModel. */
+            AlarmEntry* first = handler->WithModel([](AlarmEntryHandler::Model& model)
+            {
+                return model.entries.front().get();
+            });
+            handler->CancelAlarm(first);
             cancelled_from_callback = true;
         }
     };
@@ -477,12 +494,19 @@ TEST_F(AlarmTest, ASinkMayCallBackIntoTheHandlerWhileItIsBeingNotified)
     reentrant.handler = &reentrant_handler;
 
     prompt.answer = "0h0m1s";
-    reentrant_handler.SetupAlarm(reentrant_handler.entries.front().get());
+    AlarmEntry* first_alarm = reentrant_handler.WithModel([](AlarmEntryHandler::Model& model)
+    {
+        return model.entries.front().get();
+    });
+    reentrant_handler.SetupAlarm(first_alarm);
 
     reentrant_handler.Tick();  /* hangs if the notification runs under the lock */
 
     EXPECT_TRUE(reentrant.cancelled_from_callback);
-    EXPECT_FALSE(reentrant_handler.entries.front()->is_armed);
+    EXPECT_FALSE(reentrant_handler.WithModel([](AlarmEntryHandler::Model& model)
+    {
+        return model.entries.front()->is_armed;
+    }));
 }
 
 TEST_F(AlarmTest, AnAlarmThatWasNeverArmedIsLeftAlone)
@@ -722,10 +746,17 @@ TEST(AlarmXmlTest, AnUnknownTriggerNameLoadsAsInvalidAndNeverFires)
     prompt.answer = "0h0m1s";
     AlarmEntryHandler handler(pass_through, &prompt, &sink);
     ASSERT_TRUE(handler.Load());
-    handler.SetupAlarm(handler.entries[0].get());
+    AlarmEntry* alarm = handler.WithModel([](AlarmEntryHandler::Model& model)
+    {
+        return model.entries[0].get();
+    });
+    handler.SetupAlarm(alarm);
     handler.Tick();
 
-    EXPECT_FALSE(handler.entries[0]->is_armed);
+    EXPECT_FALSE(handler.WithModel([](AlarmEntryHandler::Model& model)
+    {
+        return model.entries[0]->is_armed;
+    }));
     EXPECT_TRUE(sink.macro_requests.empty()) << "an invalid trigger must not press a key";
     EXPECT_TRUE(sink.triggered.empty());
 }
@@ -776,7 +807,7 @@ TEST_F(AlarmTest, InitLoadsTheAlarmsAndStartsTheCountdownWorker)
     handler = std::make_unique<AlarmEntryHandler>(loader, &prompt, &sink);
     handler->Init();
 
-    ASSERT_EQ(handler->entries.size(), 1u);
+    ASSERT_EQ(AlarmCount(), 1u);
     EXPECT_EQ(loader.load_count, 1);
 
     // One tick per second, so a one second alarm is gone well inside five.

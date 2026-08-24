@@ -10,7 +10,9 @@ AlarmPanel::AlarmPanel(wxFrame* parent, AlarmEntryHandler& handler) :
 {
     wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
-    for (auto& i : m_handler.entries)
+    m_handler.WithModel([&](AlarmEntryHandler::Model& model)
+    {
+    for (auto& i : model.entries)
     {
         wxStaticText* text = new wxStaticText(this, NULL, i->name);
         text->SetFont(wxFont(15, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
@@ -19,6 +21,7 @@ AlarmPanel::AlarmPanel(wxFrame* parent, AlarmEntryHandler& handler) :
 
         alarms.push_back(text);
     }
+    });
 
     this->SetSizer(bSizer1);
     this->Layout();
@@ -55,13 +58,28 @@ void AlarmPanel::WaitForAlarmSemaphore()
 void AlarmPanel::UpdateAlarmsDisplay()
 {
     int pos = 0;
+    /* Copied out under the lock; the wx calls run outside it. The worker
+       arms and fires entries while this ticks. */
+    struct LabelState
+    {
+        wxString text;
+        bool armed;
+    };
+    std::vector<LabelState> states;
+    m_handler.WithModel([&](AlarmEntryHandler::Model& model)
+    {
+        states.reserve(model.entries.size());
+        for(const auto& entry : model.entries)
+            states.push_back({ wxString::Format("%s - %s", entry->name,
+                utils::SecondsToHms(entry->duration.count())), entry->is_armed });
+    });
+
     for (auto& i : alarms)
     {
-        i->SetLabelText(wxString::Format("%s - %s", m_handler.entries[pos]->name, utils::SecondsToHms(m_handler.entries[pos]->duration.count())));
-        if (m_handler.entries[pos]->is_armed)
-            i->SetForegroundColour(*wxRED);
-        else
-            i->SetForegroundColour(*wxBLACK);
+        if(pos >= states.size())
+            break;
+        i->SetLabelText(states[pos].text);
+        i->SetForegroundColour(states[pos].armed ? *wxRED : *wxBLACK);
         pos++;
     }
 }

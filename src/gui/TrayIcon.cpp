@@ -35,7 +35,15 @@ int MenuEventFilter::FilterEvent(wxEvent& event)
 			int alarm_id = id - TrayIcon::ID::DoAlarm;
 
 			std::unique_ptr<AlarmEntryHandler>& alarm_entry = app.alarm_entry;
-			alarm_entry->HandleKeypress(alarm_entry->entries[alarm_id]->trigger_key, true);
+			/* The key comes out under the lock; HandleKeypress takes the same
+			   lock itself, so it runs outside WithModel. */
+			const std::string trigger_key = alarm_entry->WithModel([&](AlarmEntryHandler::Model& model)
+			{
+				return alarm_id < static_cast<int>(model.entries.size())
+					? model.entries[alarm_id]->trigger_key : std::string{};
+			});
+			if(!trigger_key.empty())
+				alarm_entry->HandleKeypress(trigger_key, true);
 			return Event_Processed;
 		}
 	}
@@ -81,9 +89,16 @@ wxMenu* TrayIcon::CreatePopupMenu()
 
 	std::unique_ptr<AlarmEntryHandler>& alarm_entry = wxGetApp().alarm_entry;
 	max_alarms = 0;
-	for(auto& i : alarm_entry->entries)
+	/* Names out under the lock, menu items appended outside it. */
+	std::vector<wxString> alarm_names;
+	alarm_entry->WithModel([&](AlarmEntryHandler::Model& model)
 	{
-		wxMenuItem* item = popup->Append(TrayIcon::ID::DoAlarm + max_alarms++, i->name);
+		for(const auto& entry : model.entries)
+			alarm_names.push_back(entry->name);
+	});
+	for(const wxString& name : alarm_names)
+	{
+		wxMenuItem* item = popup->Append(TrayIcon::ID::DoAlarm + max_alarms++, name);
 		item->SetBitmap(wxArtProvider::GetBitmap(wxART_TICK_MARK, wxART_OTHER, mainFrame->GetMainWindowOfCompositeControl()->FromDIP(wxSize(14, 14))));
 		if(m_Backups.IsInProgress())
 			item->Enable(false);
