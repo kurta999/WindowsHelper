@@ -147,6 +147,14 @@ private:
      * If it is already in progress, does nothing.
      * This callback is called by the io_service in the spawned thread.
      */
+    // !\brief Drain the queue into the write buffer and start one async
+    // write on whichever stream is live. Caller holds writeQueueMutex.
+    void PumpNextWrite();
+
+    // !\brief Post the first read and start the io thread; marks the port
+    // open and clears the error flag. The tail both open paths share.
+    void StartIoThread();
+
     void doWrite();
 
     /**

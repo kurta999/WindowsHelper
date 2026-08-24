@@ -135,6 +135,31 @@ AsyncSerial::AsyncSerial(const std::string& devname, unsigned int baud_rate,
     open(devname,baud_rate,opt_parity,opt_csize,opt_flow,opt_stop);
 }
 
+void AsyncSerial::StartIoThread()
+{
+    /* The tail both open paths ended with, verbatim: give the io_context its
+       first piece of work, run it on the background thread, and only then
+       declare the port open and error-free. */
+    boost::asio::post(pimpl->io, [this]() {
+        doRead();
+        });
+
+    std::thread t([this]() {
+        try
+        {
+            pimpl->io.run();
+        }
+        catch(...)
+        {
+            pimpl->open = false;
+            setErrorStatus(true);
+        }
+    });
+    pimpl->backgroundThread.swap(t);
+    setErrorStatus(false);//If we get here, no error
+    pimpl->open = true; //Port is now open
+}
+
 void AsyncSerial::open(const std::string& devname, unsigned int baud_rate,
         asio::serial_port_base::parity opt_parity,
         asio::serial_port_base::character_size opt_csize,
@@ -153,25 +178,7 @@ void AsyncSerial::open(const std::string& devname, unsigned int baud_rate,
     pimpl->port.set_option(opt_flow);
     pimpl->port.set_option(opt_stop);
 
-    //This gives some work to the io_service before it is started
-    boost::asio::post(pimpl->io, [this]() {
-        doRead();
-        });
-
-        std::thread t([this]() {
-            try
-            {
-                pimpl->io.run();
-            }
-            catch(...)
-            {
-                pimpl->open = false;
-                setErrorStatus(true);
-            }
-        });
-    pimpl->backgroundThread.swap(t);
-    setErrorStatus(false);//If we get here, no error
-    pimpl->open=true; //Port is now open
+    StartIoThread();
 }
 
 void AsyncSerial::open(const std::string& ip, uint16_t port)
@@ -218,25 +225,7 @@ void AsyncSerial::open(const std::string& ip, uint16_t port)
         {
             pimpl->io.stop();
             pimpl->io.restart();
-            boost::asio::post(pimpl->io, [this]() {
-                doRead();
-                });
-
-            // Run the I/O context in a std::thread
-            std::thread t([this]() {
-                try
-                {
-                    pimpl->io.run();
-                }
-                catch(...)
-                {
-                    pimpl->open = false;
-                    setErrorStatus(true);
-                }
-            });
-            pimpl->backgroundThread.swap(t);
-            setErrorStatus(false);//If we get here, no error
-            pimpl->open = true; //Port is now open
+            StartIoThread();
         }
         else
         {
@@ -426,37 +415,45 @@ void AsyncSerial::readEnd(const boost::system::error_code& error,
     }
 }
 
+void AsyncSerial::PumpNextWrite()
+{
+    /* Caller holds writeQueueMutex. This body existed twice - once in doWrite
+       to start the first write, once in writeEnd to chain the next - and the
+       two copies had to stay in step over which stream to write and what a
+       missing TCP socket means. */
+    pimpl->writeBufferSize=pimpl->writeQueue.size();
+    pimpl->writeBuffer.reset(new char[pimpl->writeQueue.size()]);
+    copy(pimpl->writeQueue.begin(),pimpl->writeQueue.end(),
+            pimpl->writeBuffer.get());
+    pimpl->writeQueue.clear();
+
+    if (!pimpl->is_tcp)
+    {
+        async_write(pimpl->port, asio::buffer(pimpl->writeBuffer.get(),
+            pimpl->writeBufferSize),
+            boost::bind(&AsyncSerial::writeEnd, this, asio::placeholders::error));
+    }
+    else
+    {
+        if(!pimpl->socket || !pimpl->socket->is_open())
+        {
+            setErrorStatus(true);
+            pimpl->open = false;
+            return;
+        }
+        async_write(*pimpl->socket, asio::buffer(pimpl->writeBuffer.get(),
+            pimpl->writeBufferSize),
+            boost::bind(&AsyncSerial::writeEnd, this, asio::placeholders::error));
+    }
+}
+
 void AsyncSerial::doWrite()
 {
     //If a write operation is already in progress, do nothing
     if(pimpl->writeBuffer==0)
     {
         lock_guard<mutex> l(pimpl->writeQueueMutex);
-        pimpl->writeBufferSize=pimpl->writeQueue.size();
-        pimpl->writeBuffer.reset(new char[pimpl->writeQueue.size()]);
-        copy(pimpl->writeQueue.begin(),pimpl->writeQueue.end(),
-                pimpl->writeBuffer.get());
-        pimpl->writeQueue.clear();
-
-        if (!pimpl->is_tcp)
-        {
-            async_write(pimpl->port, asio::buffer(pimpl->writeBuffer.get(),
-                pimpl->writeBufferSize),
-                boost::bind(&AsyncSerial::writeEnd, this, asio::placeholders::error));
-        }
-        else
-        {
-            if(!pimpl->socket || !pimpl->socket->is_open())
-            {
-                setErrorStatus(true);
-                pimpl->open = false;
-                return;
-            }
-            async_write(*pimpl->socket, asio::buffer(pimpl->writeBuffer.get(),
-                pimpl->writeBufferSize),
-                boost::bind(&AsyncSerial::writeEnd, this, asio::placeholders::error));
-
-        }
+        PumpNextWrite();
     }
 }
 
@@ -469,33 +466,10 @@ void AsyncSerial::writeEnd(const boost::system::error_code& error)
         {
             pimpl->writeBuffer.reset();
             pimpl->writeBufferSize=0;
-            
+
             return;
         }
-        pimpl->writeBufferSize=pimpl->writeQueue.size();
-        pimpl->writeBuffer.reset(new char[pimpl->writeQueue.size()]);
-        copy(pimpl->writeQueue.begin(),pimpl->writeQueue.end(),
-                pimpl->writeBuffer.get());
-        pimpl->writeQueue.clear();
-
-        if (!pimpl->is_tcp)
-        {
-            async_write(pimpl->port, asio::buffer(pimpl->writeBuffer.get(),
-                pimpl->writeBufferSize),
-                boost::bind(&AsyncSerial::writeEnd, this, asio::placeholders::error));
-        }
-        else
-        {
-            if(!pimpl->socket || !pimpl->socket->is_open())
-            {
-                setErrorStatus(true);
-                pimpl->open = false;
-                return;
-            }
-            async_write(*pimpl->socket, asio::buffer(pimpl->writeBuffer.get(),
-                pimpl->writeBufferSize),
-                boost::bind(&AsyncSerial::writeEnd, this, asio::placeholders::error));
-        }
+        PumpNextWrite();
     } else {
         setErrorStatus(true);
         doClose();
