@@ -455,6 +455,7 @@
     <ClInclude Include="src\CmdExecutor.hpp" />
     <ClInclude Include="src\CommandParams.hpp" />
     <ClInclude Include="src\UdsCodes.hpp" />
+    <ClInclude Include="src\UdsRawScript.hpp" />
     <ClInclude Include="src\CorsairHid.hpp" />
     <ClInclude Include="src\CryptoPrice.hpp" />
     <ClInclude Include="src\commitid.h" />

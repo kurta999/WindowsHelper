@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "UdsRawScript.hpp"
 #include "utils/HexBytes.hpp"
 
 wxBEGIN_EVENT_TABLE(CanUdsRawDialog, wxDialog)
@@ -193,40 +194,33 @@ void CanUdsRawDialog::HandleFrameSending()
     can_handler->ClearUdsRawFrames();  /* Clear every older request */
 
     uint32_t old_recv_frame_id = can_handler->GetIsoTpResponseFrameId();
-    std::vector<std::string> lines;
-    boost::split(lines, m_LastUdsInput, [](char input) { return input == '\n' || input == ';'; }, boost::algorithm::token_compress_on);
-    for(auto& hex_str : lines)
+
+    /* The syntax is uds_raw::Parse, where it has tests; this loop only sends
+       and sleeps - and it does still sleep on purpose: blocking between
+       frames is what this dialog does. */
+    uds_raw::Script script = uds_raw::Parse(m_LastUdsInput, MAX_ISOTP_FRAME_LEN);
+    for(const uds_raw::Skipped& skipped : script.skipped)
     {
-        int delay = 0;
-        int delay_check = sscanf(hex_str.c_str(), "DELAY%*c%d%*c[^\n]", &delay);
-        if(delay_check == 1)
-        {
-            {
-                LOG(LogLevel::Notification, "Sending ISO-TP Frame, Delay: {}ms", delay);
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(delay));
-            continue;
-        }
-
-        hex_str = utils::StripHexSeparators(hex_str);
-        if(hex_str.empty())
-        {
+        if(skipped.reason == "empty")
             LOG(LogLevel::Warning, "Skipping IsoTP frame, input length is zero");
-            continue;
-        }
+        else
+            LOG(LogLevel::Warning, "Skipping IsoTP frame, '{}' is not valid hex", skipped.line);
+    }
 
-        auto payload = utils::ParseHexBytes(hex_str, MAX_ISOTP_FRAME_LEN);
-        if(!payload)
+    for(uds_raw::Step& step : script.steps)
+    {
+        if(step.kind == uds_raw::Step::Kind::Delay)
         {
-            LOG(LogLevel::Warning, "Skipping IsoTP frame, '{}' is not valid hex", hex_str);
+            LOG(LogLevel::Notification, "Sending ISO-TP Frame, Delay: {}ms", step.delay_ms);
+            std::this_thread::sleep_for(std::chrono::milliseconds(step.delay_ms));
             continue;
         }
 
-        const uint16_t len = static_cast<uint16_t>(payload->size());
+        const uint16_t len = static_cast<uint16_t>(step.payload.size());
 
         /* The task owns its payload. Passing a pointer to a loop-local array
            let the next iteration overwrite the bytes mid-send. */
-        m_isotp_future = std::async(&SendIsoTpFrameGlobal, m_LastUdsSenderId, std::move(*payload));
+        m_isotp_future = std::async(&SendIsoTpFrameGlobal, m_LastUdsSenderId, std::move(step.payload));
         LOG(LogLevel::Notification, "Sending ISO-TP Frame, FrameID: {:X}, ResponseFrameID: {:X}, Len: {}", m_LastUdsSenderId, can_handler->GetIsoTpResponseFrameId(), len);
 
         std::this_thread::sleep_for(std::chrono::milliseconds(m_LastDelayBetweenFrames));

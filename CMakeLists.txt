@@ -384,6 +384,7 @@ if(BUILD_TESTING)
         tests/HotkeyRegistryTests.cpp
         tests/HexBytesTests.cpp
         tests/EnumNameTableTests.cpp
+        tests/UdsRawScriptTests.cpp
         tests/UdsCodesTests.cpp
         tests/SourceFileNameTests.cpp
         tests/DirectoryUsageTests.cpp
