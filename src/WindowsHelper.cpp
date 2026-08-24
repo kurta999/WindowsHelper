@@ -237,6 +237,9 @@ int MyApp::OnExit()
     anti_lock.reset();
     screenshots.reset();
     corsair_hid.reset();
+    /* The destructor joins a running backup worker; the sink goes first so
+       that worker cannot call back into an app that is mid-teardown. */
+    directory_backup->SetEventSink(nullptr);
     directory_backup.reset();
 
     /* After can_entry, which holds a reference to it. */
@@ -244,7 +247,6 @@ int MyApp::OnExit()
 
     // Stop producers before their consumers. These are legacy service-locator
     // instances; new services are owned directly above and injected.
-    directory_backup->SetEventSink(nullptr);
     Server::CSingleton::Destroy();
     SerialTcpBackend::CSingleton::Destroy();
     SerialPort::CSingleton::Destroy();
