@@ -384,6 +384,7 @@ if(BUILD_TESTING)
         tests/EnumNameTableTests.cpp
         tests/UdsCodesTests.cpp
         tests/SourceFileNameTests.cpp
+        tests/LogFileSearchTests.cpp
         tests/SettingsWriterTests.cpp
         tests/ModbusEvolutionTests.cpp
         tests/ModbusItemRenderTests.cpp

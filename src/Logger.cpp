@@ -1,4 +1,5 @@
 #include "Logger.hpp"
+#include "LogFileSearch.hpp"
 
 #include <boost/algorithm/string.hpp>
 
@@ -117,27 +118,19 @@ bool Logger::SearchInLogFile(std::string_view filter, std::string_view log_level
 		return false;
 	}
 
+	/* Splitting a line into its fields is log_file::Parse, which has no
+	   buffers to overrun - the sscanf this replaced skipped any line whose
+	   function signature was longer than 255 characters, which in a recent
+	   test run was twelve lines out of sixty-five. */
 	m_helper->ClearEntries();
 	std::string line;
-	while(std::getline(in, line, '\n'))  /* "2022.08.12.591 15:54:00 [Warning] [CorsairHid.cpp:59 - CorsairHid::ExecuteInitSequence] 5 \n" */
+	while(std::getline(in, line, '\n'))
 	{
-		int year, month, day, hour, minute, second, millisecond;
-		char level[32] = {};
-		char cppfile[64] = {};
-		int linenumber;
-		char funcname[256] = {};
-		char logstr[512] = {};
-		int ret = sscanf(line.c_str(), "%d.%d.%d %d:%d:%d.%d [%31[^]]] [%63[^:]:%d - %255[^]]] %511[^\n]",
-			&year, &month, &day, &hour, &minute, &second, &millisecond, level, cppfile, &linenumber, funcname, logstr);
-		if(ret == 12)
-		{
-			std::string_view logline(logstr);
-			std::string_view levelline(level);
+		const auto parsed = log_file::Parse(line);
+		if(!parsed || !log_file::Matches(*parsed, filter, log_level))
+			continue;
 
-			if(!filter.empty() && boost::algorithm::ifind_first(logline, filter).begin() == logline.end()) continue;  /* Skip if no match */
-			if(!log_level.empty() && boost::algorithm::ifind_first(levelline, log_level).begin() == levelline.end()) continue;  /* Skip if no match */
-			m_helper->AppendLog(cppfile, line);
-		}
+		m_helper->AppendLog(std::string(parsed->file), line);
 	}
 	return true;
 }
