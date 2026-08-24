@@ -39,8 +39,6 @@ wxEND_EVENT_TABLE()
 ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler, IModbusRowSink& row_sink) :
     wxPanel(parent, wxID_ANY), m_handler(handler), m_RowSink(row_sink)
 {
-    m_handler.SetValueObserver(this);
-
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
 
     wxBoxSizer* h_sizer = new wxBoxSizer(wxHORIZONTAL);
@@ -97,10 +95,6 @@ ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler, IM
 
 ModbusLogPanel::~ModbusLogPanel()
 {
-    /* The handler outlives every panel: MyApp::OnExit destroys the frame before
-       it releases the services, which is what the null check here stood in for
-       while the panel fetched the handler instead of holding it. */
-    m_handler.SetValueObserver(nullptr);
 }
 
 ModbusSpecialRegisterPanel::ModbusSpecialRegisterPanel(wxWindow* parent, ModbusEntryHandler& handler) :
@@ -433,6 +427,10 @@ ModbusMasterPanel::ModbusMasterPanel(wxWindow* parent, ModbusEntryHandler& handl
 
     data_panel = new ModbusDataPanel(this, m_handler);
     log_panel = new ModbusLogPanel(this, m_handler, *data_panel);
+    /* The owner wires the observer, the same way MainFrame wires LogPanel to
+       the logger: the panel used to register itself from its own constructor
+       and deregister in its own destructor. */
+    m_handler.SetValueObserver(log_panel);
     special_panel = new ModbusSpecialRegisterPanel(this, m_handler);
 
     m_notebook->Freeze();
@@ -455,6 +453,9 @@ void ModbusMasterPanel::OnFrameResized(const wxSize& size)
 
 ModbusMasterPanel::~ModbusMasterPanel()
 {
+    /* The handler outlives every panel: MyApp::OnExit destroys the frame
+       before it releases the services. */
+    m_handler.SetValueObserver(nullptr);
     m_mgr.UnInit();
 }
 
