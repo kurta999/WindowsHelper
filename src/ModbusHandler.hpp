@@ -289,6 +289,13 @@ private:
         err_frame_cnt.fetch_add(result.failed_read_count, std::memory_order_relaxed);
     }
     bool WaitIfPaused(std::stop_token token);
+
+    // !\brief Close the port if it is open, swallowing the failure to.
+    void CloseConnectionIfOpen();
+
+    // !\brief Open the port, with the delay before and the longer delay after a
+    // failure that the worker has always waited.
+    void OpenConnection();
     void StopWorker();
     void HandlePolling();
     void HandleWrites();
@@ -325,8 +332,6 @@ private:
     std::unique_ptr<std::jthread> m_workerModbus;
     std::condition_variable_any cv;
     std::atomic_bool m_isMainThreadPaused = false;
-    bool m_isOpenInProgress = false;
-    bool m_isCloseInProgress = false;
     std::unique_ptr<ModbusMasterSerialPort> m_Serial;
     IModbusValueObserver* m_helper = nullptr;
     std::mutex m_helperMutex;

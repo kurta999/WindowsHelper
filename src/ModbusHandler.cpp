@@ -509,6 +509,34 @@ std::optional<GroupedModbusBitReadResult> ModbusEntryHandler::ReadBitGroups(
         }, base);
 }
 
+void ModbusEntryHandler::CloseConnectionIfOpen()
+{
+    if(!GetSerial().IsOpen())
+        return;
+
+    try
+    {
+        GetSerial().Close();
+        LOG(LogLevel::Notification, "Closing modbus connection");
+    }
+    catch(boost::system::system_error&)
+    {
+        /* Swallowed, as it always was: the worker's next pass finds the port
+           shut or tries again. */
+    }
+}
+
+void ModbusEntryHandler::OpenConnection()
+{
+    /* Both waits are inherited. The first spaces out reopen attempts; the
+       second backs off after one that did not take. */
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    LOG(LogLevel::Notification, "Opening modbus connection");
+    GetSerial().Open();
+    if(!GetSerial().IsOpen())
+        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+}
+
 bool ModbusEntryHandler::WaitIfPaused(std::stop_token token)
 {
     std::unique_lock lk(m);
@@ -638,37 +666,23 @@ void ModbusEntryHandler::ModbusWorker(std::stop_token token)
         if(token.stop_requested())
             break;
 
-        if (m_isMainThreadPaused)
-        {
-            m_isOpenInProgress = false;
-            if (GetSerial().IsOpen() && !m_isCloseInProgress)
-            {
-                m_isCloseInProgress = true;
-                try
-                {
-                    GetSerial().Close();
-                    LOG(LogLevel::Notification, "Closing modbus connection");
-                }
-                catch (boost::system::system_error&) {}
-                m_isCloseInProgress = false;
-            }
-        }
+        /* m_isOpenInProgress and m_isCloseInProgress guarded these two blocks.
+           Both were plain bools written only here, on this thread, set true
+           immediately before a synchronous call and false immediately after -
+           so !m_isOpenInProgress and !m_isCloseInProgress were always true when
+           tested, and the assignment above the close was setting a flag that
+           was already false. Neither Open nor Close reaches back into this
+           handler, so there was no re-entrancy for them to guard either. */
+        if(m_isMainThreadPaused)
+            CloseConnectionIfOpen();
 
         if(!WaitIfPaused(token))
             break;
 
         if (is_enabled)
         {
-            if (!GetSerial().IsOpen() && !m_isOpenInProgress)
-            {
-                std::this_thread::sleep_for(std::chrono::milliseconds(200));
-                LOG(LogLevel::Notification, "Opening modbus connection");
-                m_isOpenInProgress = true;
-                GetSerial().Open();
-                m_isOpenInProgress = false;
-                if (!GetSerial().IsOpen())
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1000));
-            }
+            if(!GetSerial().IsOpen())
+                OpenConnection();
 
             if (!token.stop_requested() && GetSerial().IsOpen())
             {
