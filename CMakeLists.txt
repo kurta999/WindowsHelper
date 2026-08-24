@@ -197,6 +197,7 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         src/ScriptLauncher.cpp
         src/Settings.cpp
         src/Utils.cpp
+        src/utils/WindowsCommand.cpp
         src/WorkingDays.cpp
         src/WorkingDaysCalendar.cpp
         src/utils/TextStyleXml.cpp
@@ -851,6 +852,7 @@ if(BUILD_TESTING)
         src/Settings.cpp
         src/SettingsSchema.cpp
         src/Utils.cpp
+        src/utils/WindowsCommand.cpp
         src/utils/AsyncSerial.cpp
         # Added when the XML prologue and the optional TextStyle read/write were
         # factored out of the six loaders; the loaders above call them, so
@@ -908,6 +910,7 @@ if(BUILD_TESTING)
         src/Settings.cpp
         src/SettingsSchema.cpp
         src/Utils.cpp
+        src/utils/WindowsCommand.cpp
         # As in the end-to-end target: the XML loaders above call these, and
         # they were never added when the shared prologue was factored out.
         src/utils/TextStyleXml.cpp

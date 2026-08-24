@@ -751,6 +751,7 @@
     <ClCompile Include="src\ModbusValueIo.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\ScreenAutomation.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\utils\TextStyleXml.cpp"><Filter>Source Files\utils</Filter></ClCompile>
+    <ClCompile Include="src\utils\WindowsCommand.cpp"><Filter>Source Files\utils</Filter></ClCompile>
     <ClCompile Include="src\utils\XmlDocument.cpp"><Filter>Source Files\utils</Filter></ClCompile>
     <ClCompile Include="src\TimeTrackerLogic.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\TimeTrackerStorage.cpp"><Filter>Source Files</Filter></ClCompile>
