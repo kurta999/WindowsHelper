@@ -89,9 +89,29 @@ private:
 	//wxDECLARE_EVENT_TABLE();
 };
 
-class ModbusDataPanel : public wxPanel
+// !\brief What the log panel asks of the data panel: forward freshly changed
+// rows, and re-render the writable grids after a write goes out.
+//
+// The log panel used to reach its sibling through
+// dynamic_cast<ModbusMasterPanel*>(GetParent())->data_panel->m_coil... - and
+// since the pages moved into a wxAuiNotebook, which reparents them (AddPage
+// calls page->Reparent(this)), that cast has been null every time: the
+// guarded blocks behind it were unreachable, so queued value changes never
+// reached the grids from here and the after-write refresh never ran.
+class IModbusRowSink
 {
 public:
+    virtual ~IModbusRowSink() = default;
+    virtual void QueueRowChanges(IModbusValueObserver::Table table, std::vector<uint8_t> rows) = 0;
+    virtual void RefreshWriteTargets() = 0;
+};
+
+class ModbusDataPanel : public wxPanel, public IModbusRowSink
+{
+public:
+	void QueueRowChanges(IModbusValueObserver::Table table, std::vector<uint8_t> rows) override;
+	void RefreshWriteTargets() override;
+
 	ModbusDataPanel(wxWindow* parent, ModbusEntryHandler& handler);
 	void On10MsTimer();
 	bool ChangeDevice(const std::string& device);
@@ -184,7 +204,7 @@ private:
 class ModbusLogPanel : public wxPanel, public IModbusValueObserver, public IModbusLogView
 {
 public:
-	ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler);
+	ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler, IModbusRowSink& row_sink);
 	~ModbusLogPanel() override;
 
 	void AppendLog(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint8_t fcode, uint8_t error, const std::vector<uint8_t>& data) override;
@@ -215,6 +235,7 @@ private:
 	/* How far this grid has consumed the recording. The worker thread owns the
 	   buffer, so the panel takes the new entries by value instead of walking
 	   it. */
+	IModbusRowSink& m_RowSink;
 	ModbusLogCursor m_LogCursor;
 	std::array<PendingModbusRowUpdates, 4> m_pendingValueChanges;
 

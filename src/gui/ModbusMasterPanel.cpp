@@ -36,8 +36,8 @@ wxBEGIN_EVENT_TABLE(ModbusScalingDialog, wxDialog)
 EVT_BUTTON(wxID_APPLY, ModbusScalingDialog::OnApply)
 wxEND_EVENT_TABLE()
 
-ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler) :
-    wxPanel(parent, wxID_ANY), m_handler(handler)
+ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler, IModbusRowSink& row_sink) :
+    wxPanel(parent, wxID_ANY), m_handler(handler), m_RowSink(row_sink)
 {
     m_handler.SetValueObserver(this);
 
@@ -336,15 +336,22 @@ void ModbusLogPanel::RefreshItems()
         return;
     }
 
-    ModbusMasterPanel* parent = dynamic_cast<ModbusMasterPanel*>(GetParent());
-    if (!parent || !parent->data_panel) return;
+    m_RowSink.RefreshWriteTargets();
+}
 
-    /* This used to take the handler's model lock here and then match every item
-       against every grid row by name - the only call site in the panel that
-       remembered to lock at all. Each row now re-renders itself through the
-       handler, which locks per read, so the quadratic name match is gone with
-       the manual lock. */
-    for(ModbusItemPanel* panel : { parent->data_panel->m_holding, parent->data_panel->m_coil })
+void ModbusDataPanel::QueueRowChanges(IModbusValueObserver::Table table, std::vector<uint8_t> rows)
+{
+    const std::array<ModbusItemPanel*, 4> panels = { m_coil, m_input, m_holding, m_inputReg };
+    const auto index = static_cast<size_t>(table);
+    if(index < panels.size() && panels[index])
+        panels[index]->QueueChanges(std::move(rows));
+}
+
+void ModbusDataPanel::RefreshWriteTargets()
+{
+    /* The two writable grids, re-rendered after a write goes out. Each row
+       re-renders itself through the handler, which locks per read. */
+    for(ModbusItemPanel* panel : { m_holding, m_coil })
     {
         if(panel)
             panel->RefreshItemValues(false);
@@ -370,16 +377,9 @@ void ModbusLogPanel::ClearRecordingsFromGrid()
 void ModbusLogPanel::On10MsTimer()
 {
 
-    if(auto* parent = dynamic_cast<ModbusMasterPanel*>(GetParent()); parent && parent->data_panel)
-    {
-        const std::array<ModbusItemPanel*, 4> panels = {
-            parent->data_panel->m_coil, parent->data_panel->m_input,
-            parent->data_panel->m_holding, parent->data_panel->m_inputReg
-        };
-        for(size_t index = 0; index < panels.size(); ++index)
-            if(panels[index])
-                panels[index]->QueueChanges(m_pendingValueChanges[index].Take());
-    }
+    for(size_t index = 0; index < m_pendingValueChanges.size(); ++index)
+        m_RowSink.QueueRowChanges(static_cast<IModbusValueObserver::Table>(index),
+            m_pendingValueChanges[index].Take());
 
     if(m_LastShownTxCount != m_handler.GetTxFrameCount() || m_LastShownRxCount != m_handler.GetRxFrameCount() || m_LastShownErrCount != m_handler.GetErrFrameCount())
     {
@@ -432,7 +432,7 @@ ModbusMasterPanel::ModbusMasterPanel(wxWindow* parent, ModbusEntryHandler& handl
 	m_notebook = new wxAuiNotebook(this, wxID_ANY, wxPoint(0, 0), notebook_size, wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
 
     data_panel = new ModbusDataPanel(this, m_handler);
-    log_panel = new ModbusLogPanel(this, m_handler);
+    log_panel = new ModbusLogPanel(this, m_handler, *data_panel);
     special_panel = new ModbusSpecialRegisterPanel(this, m_handler);
 
     m_notebook->Freeze();
