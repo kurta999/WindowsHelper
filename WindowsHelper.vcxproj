@@ -539,6 +539,7 @@
     <ClInclude Include="src\ModbusCustomCommand.hpp" />
     <ClInclude Include="src\ModbusHandler.hpp" />
     <ClInclude Include="src\ModbusJsonPersistence.hpp" />
+    <ClInclude Include="src\ModbusSpecialRegisters.hpp" />
     <ClInclude Include="src\ModbusMasterSerialPort.hpp" />
     <ClInclude Include="src\ModbusProtocol.hpp" />
     <ClInclude Include="src\ModbusRegisterEditor.hpp" />

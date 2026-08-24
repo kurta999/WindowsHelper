@@ -476,6 +476,7 @@ if(BUILD_TESTING)
             tests/ModbusProtocolTests.cpp
             tests/ModbusRegisterEditorTests.cpp
             tests/ModbusRegisterGroupingTests.cpp
+            tests/ModbusSpecialRegisterTests.cpp
             tests/ModbusRegisterValueCodecTests.cpp
             tests/PendingModbusRowUpdatesTests.cpp
             tests/SerialPortConnectionStatusTests.cpp

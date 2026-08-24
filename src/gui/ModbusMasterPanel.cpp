@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "ModbusSpecialRegisters.hpp"
 #include "GridBuilder.hpp"
 #include "MenuCommand.hpp"
 #include "ModbusConditionalColors.hpp"
@@ -188,34 +189,14 @@ void ModbusSpecialRegisterPanel::AppendLog(std::chrono::steady_clock::time_point
     utils::ConvertHexBufferToString(data, hex);
     m_grid->SetCellValue(wxGridCellCoords(cnt, ModbusSpecialRegisterCol::ModbusSpec_DataHex), hex);
 
-    uint16_t error_id = data[8];
-    std::string data_str;
-    uint32_t time_time = data[1] | data[0] << 16;
-    uint32_t time_date = data[3] | data[2] << 16;
-
-    int hour = time_time / 10000;
-    int minute = (time_time / 100) % 100;
-    int second = time_time % 100;
-
-    int year = time_date % 100;
-    int month = (time_date / 100) % 100;
-    int day = time_date / 10000;
-
-    data_str += std::format("{:04}.{:02}.{:02} {:02}:{:02}:{:02} - ", 2000 + year, month, day, hour, minute, second);
-    switch(error_id)
-    {
-        case 100:
-        {
-            data_str += std::format("SpecialError1");
-            break;
-        }
-        default:
-        {
-            data_str += std::format("Error: {} - {}, {}, {}, {}", error_id, data[4], data[5], data[6], data[7]);
-            break;
-        }
-    }
-    m_grid->SetCellValue(wxGridCellCoords(cnt, ModbusSpecialRegisterCol::ModbusSpec_Data), data_str);
+    /* The block's layout lives in modbus_special now, where it is length
+       checked and tested. The panel used to index data[8] whatever the size,
+       so a short block was undefined behaviour; it renders as its hex and this
+       note instead. */
+    const auto record = modbus_special::Decode(data);
+    m_grid->SetCellValue(wxGridCellCoords(cnt, ModbusSpecialRegisterCol::ModbusSpec_Data),
+        record ? modbus_special::FormatRecord(*record)
+               : std::string("(block too short to decode)"));
 
     /* Was (cnt % 2) == 0, the opposite stripe phase to every other grid. */
     gui::ApplyRowShading(*m_grid, static_cast<int>(cnt), ModbusSpecialRegisterCol::ModbusSpec_Max);

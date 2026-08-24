@@ -198,6 +198,7 @@
     <ClInclude Include="src\ModbusConditionalColors.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\ModbusCustomCommand.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\ModbusJsonPersistence.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\ModbusSpecialRegisters.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\ModbusProtocol.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\ModbusRegisterEditor.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\ModbusRegisterGrouping.hpp"><Filter>Header Files</Filter></ClInclude>
