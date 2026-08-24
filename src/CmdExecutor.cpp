@@ -1,6 +1,7 @@
 #include "pch_core.hpp"
 #include "CmdExecutor.hpp"
 #include "CommandParams.hpp"
+#include "DefaultCommandsFile.hpp"
 #include "utils/XmlDocument.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
@@ -185,7 +186,8 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
             LOG(LogLevel::Error, "Command file '{}' does not exist", path.generic_string());
             return false;
         }
-        CmdExecutor::WriteDefaultCommandsFile();
+        if(!default_commands::Write(path))
+            return false;
         LOG(LogLevel::Normal, "Default {} is missing, creating one", COMMAND_FILE_PATH);
     }
 
@@ -589,55 +591,3 @@ CommandPageIcons& CmdExecutor::GetPageIcons()
     return m_CommandPageIcons;
 }
 
-void CmdExecutor::WriteDefaultCommandsFile()
-{
-    std::string_view file_content = R"xml(<Commands>
-  <Pages>2</Pages>
-  <Page_1 name="Board" icon="wxART_HARDDISK">
-    <Columns>4</Columns>
-    <Col_1>
-      <Cmd>
-        <Name>Directory</Name>
-        <Execute>cd C:\ &amp; dir &amp; ping 127.0.0.1 -n [({PARAM:3})] > nul</Execute>
-        <Color>0xFF0000</Color>
-        <BackgroundColor>green</BackgroundColor>
-        <Bold>true</Bold>
-        <Scale>2.0</Scale>
-      </Cmd>
-      <Cmd>
-        <Name>Set date</Name>
-        <Execute>cd C:\ &amp; dir &amp; ping 127.0.0.1 -n 3 > nul</Execute>
-        <Color>0xFF0000</Color>
-        <BackgroundColor>green</BackgroundColor>
-        <Bold>true</Bold>
-        <Scale>2.0</Scale>
-      </Cmd>
-      <Cmd>cd ..</Cmd>
-      <Separator>4</Separator>
-      <Cmd>cd2 ..</Cmd>
-    </Col_1>
-    <Col_2>
-      <Cmd>dir C:</Cmd>
-      <Cmd>cd ../..</Cmd>
-    </Col_2>
-  </Page_1>
-  <Page_2 name="Linux VM" icon="wxART_HARDDISK">
-    <Columns>2</Columns>
-    <Col_1>
-      <Cmd>
-        <Name>Print directory</Name>
-        <Execute>cd C:\ &amp; dir &amp; ping 127.0.0.1 -n 3 > nul</Execute>
-        <Color>0xFF0000</Color>
-        <BackgroundColor>green</BackgroundColor>
-        <Bold>true</Bold>
-        <Scale>2.0</Scale>
-      </Cmd>
-    </Col_1>
-  </Page_2>
-</Commands>)xml";
-    std::ofstream out(COMMAND_FILE_PATH, std::ofstream::binary);
-    if(out)
-        out.write(file_content.data(), static_cast<std::streamsize>(file_content.size()));
-    else
-        LOG(LogLevel::Error, "Failed to write default commands file!");
-}

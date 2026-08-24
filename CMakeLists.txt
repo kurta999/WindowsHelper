@@ -180,6 +180,7 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         src/BackupSettings.cpp
         src/BsecHandler.cpp
         src/CmdExecutor.cpp
+        src/DefaultCommandsFile.cpp
         src/CryptoPrice.cpp
         src/CustomMacro.cpp
         src/KeyScanCodes.cpp
@@ -890,6 +891,7 @@ if(BUILD_TESTING)
         src/BackupSettings.cpp
         src/CanXmlLoaders.cpp
         src/CmdExecutor.cpp
+        src/DefaultCommandsFile.cpp
         src/CustomMacro.cpp
         src/MacroActions.cpp
         src/KeyScanCodes.cpp

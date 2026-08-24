@@ -148,7 +148,6 @@ public:
     void ExecuteByName(const std::string& page_name, const std::string& cmd_name) override;
     void Execute(Command& command);
 
-    static void WriteDefaultCommandsFile();
 private:
     bool AddItem(uint8_t page_number, uint8_t col_number, CommandTypes item);
 

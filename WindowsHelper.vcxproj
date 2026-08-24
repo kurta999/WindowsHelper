@@ -723,6 +723,9 @@
     <ClCompile Include="src\CmdExecutor.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\DefaultCommandsFile.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\CorsairHid.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -932,6 +935,7 @@
     <ClInclude Include="src\MacroKeyFrame.hpp" />
     <ClInclude Include="src\CanModels.hpp" />
     <ClInclude Include="src\CanFrameLog.hpp" />
+    <ClInclude Include="src\DefaultCommandsFile.hpp" />
     <ClInclude Include="src\CanIsoTpEndpoint.hpp" />
     <ClInclude Include="src\CanXmlLoaders.hpp" />
     <ClInclude Include="src\DirectoryBackupCore.hpp" />
