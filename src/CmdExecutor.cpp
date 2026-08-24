@@ -198,10 +198,10 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
     {
 
         storage.clear();
-        m_Pages = pt.get_child("Commands").get_child("Pages").get_value<uint8_t>();
+        const uint8_t declared_pages = pt.get_child("Commands").get_child("Pages").get_value<uint8_t>();
         if(m_Mediator)
-            m_Mediator->OnPreReload(m_Pages);
-        for(uint8_t p = 1; p <= m_Pages; p++)
+            m_Mediator->OnPreReload(declared_pages);
+        for(uint8_t p = 1; p <= declared_pages; p++)
         {
             auto pages_child = pt.get_child("Commands").get_child_optional(std::format("Page_{}", p));
             if(!pages_child.has_value())
@@ -221,12 +221,12 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
                 page_icon = "wxART_HARDDISK"; // Do not let page icon empty, set it to default
             icons.push_back(std::move(page_icon));
 
-            m_Cols = pages_child->get_child("Columns").get_value<uint8_t>();
+            const uint8_t declared_cols = pages_child->get_child("Columns").get_value<uint8_t>();
             if(m_Mediator)
-                m_Mediator->OnPreReloadColumns(p, m_Cols);
+                m_Mediator->OnPreReloadColumns(p, declared_cols);
 
             std::vector<std::vector<CommandTypes>> temp_cmds_per_page;
-            for(uint8_t i = 1; i <= m_Cols; i++)
+            for(uint8_t i = 1; i <= declared_cols; i++)
             {
                 auto col_child = pages_child->get_child_optional(std::format("Col_{}", i));
                 if(!col_child.has_value())
@@ -317,7 +317,7 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
             storage.push_back(std::move(temp_cmds_per_page));
 
             if(m_Mediator)
-                m_Mediator->OnPostReload(p, m_Cols, names, icons);
+                m_Mediator->OnPostReload(p, declared_cols, names, icons);
         }
     }
     catch(const std::exception& e)

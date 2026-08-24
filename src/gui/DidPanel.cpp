@@ -373,7 +373,7 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
         std::string hex_str = did_grid->m_grid->GetCellValue(row, DidGridCol::Did_Value).ToStdString();
         uint64_t hex_val = 0;
         bool is_ok = true;
-        if(did_it->type == DET_UI8 || did_it->type == DET_UI16 || did_it->type == DET_UI32 || did_it->type == DET_UI64)
+        if(did_types::IsInteger(did_it->type))
         {
             /* std::stoi also capped this at int width, so a 64-bit DID value
                threw out_of_range instead of being written. */

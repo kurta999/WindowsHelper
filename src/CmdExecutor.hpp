@@ -114,8 +114,9 @@ public:
     bool Save(const std::filesystem::path& path, CommandStorage& e, CommandPageNames& names, CommandPageIcons& icons) const override;
 
 private:
-    uint8_t m_Cols = 0;
-    uint8_t m_Pages = 0;
+    /* The declared page and column counts used to be members here, written by
+       Load and read by nothing else - parse scratch given object lifetime, and
+       one of two members in this file called m_Cols. They are locals now. */
     ICmdHelper* m_Mediator = nullptr;
 };
 

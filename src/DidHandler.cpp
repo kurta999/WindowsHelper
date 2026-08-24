@@ -129,6 +129,14 @@ void DidHandler::OnIsoTpDataReceived(uint32_t frame_id, const uint8_t* data, uin
     LOG(LogLevel::Debug, "OnIsoTpFrameReceived: {} | \"{}\"", copy_len, hex);
 }
 
+std::uint64_t DidHandler::ResponseInteger(std::size_t offset, std::size_t width) const noexcept
+{
+    std::uint64_t value = 0;
+    for(std::size_t i = 0; i < width; ++i)
+        value |= static_cast<std::uint64_t>(ResponseByte(offset + i)) << (8 * i);
+    return value;
+}
+
 uint8_t DidHandler::ResponseByte(std::size_t index) const noexcept
 {
     return index < m_Response.size() ? m_Response[index] : static_cast<uint8_t>(0);
@@ -343,41 +351,14 @@ void DidHandler::ProcessReadDidResponse(std::unique_ptr<DidEntry>& entry)
     switch(entry->type)
     {
         case DET_UI8:
-        {
-            uint8_t val = ResponseByte(3);
-            entry->value_str = std::format("{:X}", val);
-            break;
-        }
         case DET_UI16:
-        {
-            const uint16_t val = static_cast<uint16_t>(
-                static_cast<uint16_t>(ResponseByte(3)) |
-                static_cast<uint16_t>(ResponseByte(4) << 8));
-            entry->value_str = std::format("{:X}", val);
-            break;
-        }
         case DET_UI32:
-        {
-            const uint32_t val =
-                static_cast<uint32_t>(ResponseByte(3)) |
-                (static_cast<uint32_t>(ResponseByte(4)) << 8) |
-                (static_cast<uint32_t>(ResponseByte(5)) << 16) |
-                (static_cast<uint32_t>(ResponseByte(6)) << 24);
-            entry->value_str = std::format("{:X}", val);
-            break;
-        }
         case DET_UI64:
         {
-            const uint64_t val =
-                static_cast<uint64_t>(ResponseByte(3)) |
-                (static_cast<uint64_t>(ResponseByte(4)) << 8) |
-                (static_cast<uint64_t>(ResponseByte(5)) << 16) |
-                (static_cast<uint64_t>(ResponseByte(6)) << 24) |
-                (static_cast<uint64_t>(ResponseByte(7)) << 32) |
-                (static_cast<uint64_t>(ResponseByte(8)) << 40) |
-                (static_cast<uint64_t>(ResponseByte(9)) << 48) |
-                (static_cast<uint64_t>(ResponseByte(10)) << 56);
-            entry->value_str = std::format("{:X}", val);
+            /* No width or fill in the format spec, so formatting the widened
+               value prints the same digits the narrow types did. */
+            entry->value_str = std::format("{:X}", ResponseInteger(UDS_READ_HEADER_SIZE,
+                did_types::IntegerWidth(entry->type)));
             break;
         }
         case DET_STRING:

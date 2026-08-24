@@ -22,6 +22,33 @@ enum DidEntryType : uint8_t
     DET_UI8, DET_UI16, DET_UI32, DET_UI64, DET_STRING, DET_BYTEARRAY, DET_INVALID
 };
 
+namespace did_types
+{
+// !\brief Whether a DID holds a fixed-width unsigned integer.
+//
+// DidPanel spelled this as a four-way || chain, and ProcessReadDidResponse
+// spelled it as four switch arms carrying four unrolled copies of one
+// little-endian widening.
+[[nodiscard]] constexpr bool IsInteger(DidEntryType type)
+{
+    return type == DET_UI8 || type == DET_UI16 || type == DET_UI32 || type == DET_UI64;
+}
+
+// !\brief How many payload bytes an integer DID occupies.
+// !\return 1, 2, 4 or 8, or 0 for the types that are not integers.
+[[nodiscard]] constexpr std::size_t IntegerWidth(DidEntryType type)
+{
+    switch(type)
+    {
+        case DET_UI8:  return 1;
+        case DET_UI16: return 2;
+        case DET_UI32: return 4;
+        case DET_UI64: return 8;
+        default:       return 0;
+    }
+}
+}
+
 using DidValueType = std::variant<uint8_t, uint16_t, uint32_t, uint64_t, std::string, std::vector<uint8_t>>;
 
 class DidEntry
@@ -125,6 +152,12 @@ public:
     // !\param header_size [in] Number of leading header bytes to skip
     // !\return The payload, or an empty string when the response is too short
     [[nodiscard]] std::string ResponsePayload(std::size_t header_size) const;
+
+    // !\brief `width` payload bytes from `offset`, read little-endian.
+    //
+    // The four integer arms of ProcessReadDidResponse were this loop unrolled
+    // at one, two, four and eight bytes, each with its own cast ladder.
+    [[nodiscard]] std::uint64_t ResponseInteger(std::size_t offset, std::size_t width) const noexcept;
      
     // !\brief The DID list and the pending-update list, under one lock.
     //
