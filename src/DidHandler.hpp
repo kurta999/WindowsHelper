@@ -126,6 +126,31 @@ public:
     // !\return The payload, or an empty string when the response is too short
     [[nodiscard]] std::string ResponsePayload(std::size_t header_size) const;
      
+    // !\brief The DID list and the pending-update list, under one lock.
+    //
+    // All three were public. The panel took the mutex by hand at three places
+    // and read the list without it at a fourth, where a grid edit reads and
+    // writes an entry the UDS worker also writes. Taking the lock had to be
+    // remembered; now it cannot be forgotten.
+    struct Model
+    {
+        DidMap& did_list;
+        std::vector<uint16_t>& updated_dids;
+    };
+
+    // !\brief Run `fn` over the shared state with the lock held.
+    //
+    // `fn` must not call back into a DidHandler method that takes the same
+    // lock, and must not keep a pointer or iterator it is given: the worker is
+    // free to touch these as soon as `fn` returns.
+    template <typename F> decltype(auto) WithModel(F&& fn)
+    {
+        std::scoped_lock lock(m);
+        Model model{ m_DidList, m_UpdatedDids };
+        return std::forward<F>(fn)(model);
+    }
+
+private:
     // !\brief DID list
     DidMap m_DidList;
 
@@ -135,7 +160,6 @@ public:
     // !\brief DIDs whose values have been updated
     std::vector<uint16_t> m_UpdatedDids;
 
-private:
     // !\brief Send a UDS frame and wait for a response
     // !\param frame [in] Frame to send
     bool SendUdsFrameAndWaitForResponse(std::vector<uint8_t> frame);

@@ -202,26 +202,27 @@ void DidPanel::UpdateDidList()
 
     /* Rebuilt on user action, not per tick, so the worker is held off for the
        rebuild rather than the list being read while it writes. */
-    std::scoped_lock lock{ m_didHandler.m };
-
-    m_didHandler.m_UpdatedDids.clear();
-    for(auto& i : m_didHandler.m_DidList)
+    m_didHandler.WithModel([this](DidHandler::Model& model)
     {
-        bool add_row = false;
-        if(search_pattern.empty())
-            add_row = true;
-        else
+        model.updated_dids.clear();
+        for(auto& i : model.did_list)
         {
-            if(boost::icontains(i.second->name, search_pattern))
+            bool add_row = false;
+            if(search_pattern.empty())
                 add_row = true;
-        }
+            else
+            {
+                if(boost::icontains(i.second->name, search_pattern))
+                    add_row = true;
+            }
 
-        if(add_row)
-        {
-            did_grid->AddRow(i.second);
-            m_didHandler.m_UpdatedDids.push_back(i.first);
+            if(add_row)
+            {
+                did_grid->AddRow(i.second);
+                model.updated_dids.push_back(i.first);
+            }
         }
-    }
+    });
 }
 
 void DidPanel::On100msTimer()
@@ -231,15 +232,17 @@ void DidPanel::On100msTimer()
     {
         /* Runs once, so the worker is held off for the initial fill rather
            than the entries being read while it writes them. */
-        std::scoped_lock lock{ m_didHandler.m };
-        for(auto& i : m_didHandler.m_DidList)
+        m_didHandler.WithModel([this](DidHandler::Model& model)
         {
-            did_grid->AddRow(i.second);
-        }
+            for(auto& i : model.did_list)
+            {
+                did_grid->AddRow(i.second);
+            }
+        });
         is_dids_initialized = true;
     }
 
-    /* The UDS worker fills m_UpdatedDids and the entries it points at, so what
+    /* The UDS worker fills the update list and the entries it points at, so what
        is rendered is copied out under the handler's lock first. Rendering used
        to read the live entries with the lock commented out, and holding it
        across this many wxGrid calls would stall the worker instead. */
@@ -250,24 +253,27 @@ void DidPanel::On100msTimer()
         std::string value_str;
         boost::posix_time::ptime last_update;
     };
-    std::vector<DidUpdate> updates;
+    const std::vector<DidUpdate> updates = m_didHandler.WithModel(
+        [this](DidHandler::Model& model)
     {
-        std::scoped_lock lock{ m_didHandler.m };
-        updates.reserve(m_didHandler.m_UpdatedDids.size());
-        for(uint16_t did : m_didHandler.m_UpdatedDids)
+        std::vector<DidUpdate> collected;
+        collected.reserve(model.updated_dids.size());
+        for(uint16_t did : model.updated_dids)
         {
             /* find rather than operator[]: the latter inserts a null entry for
                a DID that is not in the list, and a row 0 for one that has no
                grid row yet. */
-            const auto entry = m_didHandler.m_DidList.find(did);
+            const auto entry = model.did_list.find(did);
             const auto row = did_grid->did_to_row.find(did);
-            if(entry == m_didHandler.m_DidList.end() || !entry->second || row == did_grid->did_to_row.end())
+            if(entry == model.did_list.end() || !entry->second || row == did_grid->did_to_row.end())
                 continue;
 
-            updates.push_back({ row->second, entry->second->nrc, entry->second->value_str, entry->second->last_update });
+            collected.push_back({ row->second, entry->second->nrc, entry->second->value_str,
+                entry->second->last_update });
         }
-        m_didHandler.m_UpdatedDids.clear();
-    }
+        model.updated_dids.clear();
+        return collected;
+    });
 
     for(const DidUpdate& update : updates)
     {
@@ -336,13 +342,31 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
         if(!did_id)
             return;
 
-        /* m_DidList[did_id] was operator[], which inserts a null unique_ptr for
-           a DID that is not in the list and then dereferences it below. The RX
-           frame map had the same bug; this is the same fix. */
-        const auto did_entry = m_didHandler.m_DidList.find(*did_id);
-        if(did_entry == m_didHandler.m_DidList.end() || !did_entry->second)
+        /* The three fields the edit needs, read under the lock. This was the
+           one model read in this panel that took no lock at all, while the UDS
+           worker writes the same entry's value, nrc and timestamp. WriteDid
+           below takes that same lock, so it cannot be called from inside
+           WithModel - hence a snapshot rather than a reference.
+
+           find rather than operator[]: the latter inserts a null unique_ptr for
+           a DID that is not in the list and then dereferences it. */
+        struct DidTarget
+        {
+            uint16_t id;
+            DidEntryType type;
+            size_t len;
+        };
+
+        const std::optional<DidTarget> did_it = m_didHandler.WithModel(
+            [did_id](DidHandler::Model& model) -> std::optional<DidTarget>
+        {
+            const auto entry = model.did_list.find(*did_id);
+            if(entry == model.did_list.end() || !entry->second)
+                return std::nullopt;
+            return DidTarget{ entry->second->id, entry->second->type, entry->second->len };
+        });
+        if(!did_it)
             return;
-        std::unique_ptr<DidEntry>& did_it = did_entry->second;
 
         /* Not const: the DET_STRING and DET_BYTEARRAY branches pad and trim it
            to the DID's declared length in place. */

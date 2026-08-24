@@ -83,23 +83,29 @@ protected:
         did_handler->NotifyDidUpdate();
         return WaitUntil([this, did]()
         {
-            std::scoped_lock lock(did_handler->m);
-            const auto entry = did_handler->m_DidList.find(did);
-            return entry != did_handler->m_DidList.end() &&
-                (!entry->second->value_str.empty() || entry->second->nrc != 0);
+            return did_handler->WithModel([did](DidHandler::Model& model)
+            {
+                const auto entry = model.did_list.find(did);
+                return entry != model.did_list.end() &&
+                    (!entry->second->value_str.empty() || entry->second->nrc != 0);
+            });
         }, timeout);
     }
 
     [[nodiscard]] std::string ValueOf(std::uint16_t did)
     {
-        std::scoped_lock lock(did_handler->m);
-        return did_handler->m_DidList.at(did)->value_str;
+        return did_handler->WithModel([did](DidHandler::Model& model)
+        {
+            return model.did_list.at(did)->value_str;
+        });
     }
 
     [[nodiscard]] std::uint16_t NrcOf(std::uint16_t did)
     {
-        std::scoped_lock lock(did_handler->m);
-        return did_handler->m_DidList.at(did)->nrc;
+        return did_handler->WithModel([did](DidHandler::Model& model)
+        {
+            return model.did_list.at(did)->nrc;
+        });
     }
 
     std::unique_ptr<CanBusSimulator> bus;
@@ -242,8 +248,10 @@ TEST_F(DidReaderFixture, ReadingSeveralDidsInOneGoUpdatesAllOfThem)
 
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(did_handler->m);
-        return did_handler->m_UpdatedDids.size() >= 3;
+        return did_handler->WithModel([](DidHandler::Model& model)
+        {
+            return model.updated_dids.size() >= 3;
+        });
     }, DID_READ_TIMEOUT)) << "not all queued DIDs were read";
 
     EXPECT_EQ(ValueOf(0x0A01), "1");
@@ -270,8 +278,10 @@ TEST_F(DidReaderFixture, ADidRejectedWithAGeneralNrcDoesNotBlockTheOnesBehindIt)
 
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(did_handler->m);
-        return !did_handler->m_DidList.at(0x0B02)->value_str.empty();
+        return did_handler->WithModel([](DidHandler::Model& model)
+        {
+            return !model.did_list.at(0x0B02)->value_str.empty();
+        });
     }, DID_READ_TIMEOUT)) << "the DID behind the rejected one was never read";
 
     /* 0x0B02 having a value at all is the point: it sits behind 0x0B01 in the
@@ -297,8 +307,10 @@ TEST_F(DidReaderFixture, AGeneralNrcDuringAPendingWaitAlsoReleasesTheQueue)
 
     ASSERT_TRUE(WaitUntil([this]()
     {
-        std::scoped_lock lock(did_handler->m);
-        return !did_handler->m_DidList.at(0x0C02)->value_str.empty();
+        return did_handler->WithModel([](DidHandler::Model& model)
+        {
+            return !model.did_list.at(0x0C02)->value_str.empty();
+        });
     }, DID_READ_TIMEOUT)) << "the DID behind the rejected one was never read";
 
     EXPECT_EQ(ValueOf(0x0C02), "7");
@@ -547,13 +559,13 @@ TEST_F(DidReaderFixture, TheXmlDidListIsLoadedAndTheResultIsCachedToDisk)
     XmlDidCacheLoader xml_cache_loader;
     StartDidHandler(xml_loader, xml_cache_loader);
 
+    did_handler->WithModel([](DidHandler::Model& model)
     {
-        std::scoped_lock lock(did_handler->m);
-        ASSERT_EQ(did_handler->m_DidList.size(), 2u) << "the XML DID list was not loaded";
-        EXPECT_EQ(did_handler->m_DidList.at(0xF190)->name, "VIN");
-        EXPECT_EQ(did_handler->m_DidList.at(0xF190)->type, DET_STRING);
-        EXPECT_EQ(did_handler->m_DidList.at(0xF18C)->type, DET_UI16);
-    }
+        ASSERT_EQ(model.did_list.size(), 2u) << "the XML DID list was not loaded";
+        EXPECT_EQ(model.did_list.at(0xF190)->name, "VIN");
+        EXPECT_EQ(model.did_list.at(0xF190)->type, DET_STRING);
+        EXPECT_EQ(model.did_list.at(0xF18C)->type, DET_UI16);
+    });
 
     ASSERT_TRUE(ReadDid(0xF190));
     ASSERT_TRUE(ReadDid(0xF18C));
@@ -757,11 +769,11 @@ TEST_F(DidReaderFixture, ACorruptCacheIsRefusedAndLeavesTheDidListIntact)
     XmlDidCacheLoader cache;
     StartDidHandler(did_loader, cache);
 
+    did_handler->WithModel([](DidHandler::Model& model)
     {
-        std::scoped_lock lock(did_handler->m);
-        ASSERT_EQ(did_handler->m_DidList.size(), 1u) << "the truncated cache took the DID list with it";
-        EXPECT_TRUE(did_handler->m_DidList.at(0x7210)->value_str.empty());
-    }
+        ASSERT_EQ(model.did_list.size(), 1u) << "the truncated cache took the DID list with it";
+        EXPECT_TRUE(model.did_list.at(0x7210)->value_str.empty());
+    });
 
     ASSERT_TRUE(ReadDid(0x7210)) << "the reader did not work after a corrupt cache";
     EXPECT_EQ(ValueOf(0x7210), "66");
@@ -803,12 +815,12 @@ TEST_F(DidReaderFixture, ACacheEntryWithAnUnusableDidIsSkippedRatherThanApplied)
     XmlDidCacheLoader cache;
     StartDidHandler(did_loader, cache);
 
+    did_handler->WithModel([](DidHandler::Model& model)
     {
-        std::scoped_lock lock(did_handler->m);
-        ASSERT_EQ(did_handler->m_DidList.size(), 1u) << "an unknown DID must not be added by the cache";
-        EXPECT_EQ(did_handler->m_DidList.at(0x7220)->value_str, "CA")
+        ASSERT_EQ(model.did_list.size(), 1u) << "an unknown DID must not be added by the cache";
+        EXPECT_EQ(model.did_list.at(0x7220)->value_str, "CA")
             << "the usable cache entry should still have been applied";
-    }
+    });
 
     // The cached value is only a placeholder: a real read replaces it.
     did_handler->AddDidToReadQueue(0x7220);
