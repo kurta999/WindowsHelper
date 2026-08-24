@@ -53,28 +53,44 @@ void CanEntryHandler::SetDefaultEcuId(uint32_t ecu_id)
 
 void CanEntryHandler::WorkerThread(std::stop_token token)
 {
+    /* Which frames are due is decided under the model lock; sending them is
+       not. Send hands the frame to the transport's own queue and Poll takes the
+       ISO-TP endpoint's lock and may send as well, so holding m across either
+       stalled the receive path and every GUI read for the duration. The 1 ms
+       wait already released m - condition_variable_any does that - but the
+       sends around it did not. */
+    std::vector<std::pair<uint32_t, std::vector<uint8_t>>> due;
+
     while(!token.stop_requested())
     {
+        due.clear();
         {
-            std::unique_lock lock{ m };
+            std::scoped_lock lock{ m };
             const auto time_now = m_Clock.Now();
             for(auto& i : entries | std::views::filter([](const auto& e) { return (e->period != 0 && e->send) || e->single_shot; }))
             {
                 if(i->single_shot)
                 {
-                    m_CanTransport.Send(i->id, i->data);
+                    due.emplace_back(i->id, i->data);
                     i->single_shot = false;
                 }
                 else if(time_now - i->last_execution > std::chrono::milliseconds(i->period))
                 {
                     i->last_execution = m_Clock.Now();
-                    m_CanTransport.Send(i->id, i->data);
+                    due.emplace_back(i->id, i->data);
                 }
             }
-
-            m_Cv.wait_for(lock, token, 1ms, []() { return false; });
-            m_IsoTp.Poll();
         }
+
+        for(const auto& [id, payload] : due)
+            m_CanTransport.Send(id, payload);
+
+        {
+            std::unique_lock lock{ m };
+            m_Cv.wait_for(lock, token, 1ms, []() { return false; });
+        }
+
+        m_IsoTp.Poll();
     }
     DBG("exit");
 }
@@ -112,25 +128,35 @@ void CanEntryHandler::OnFrameReceived(uint32_t frame_id, uint8_t data_len, uint8
     std::scoped_lock lock{ m };
     const auto time_now = m_Clock.Now();
 
-    if(!m_rxData.contains(frame_id))
+    /* One lookup. This was a contains() followed by eight operator[] calls on
+       the same key, on the path every received frame takes. */
+    const auto [entry, inserted] = m_rxData.try_emplace(frame_id);
+    if(inserted || !entry->second)
     {
-        m_rxData[frame_id] = std::make_unique<CanRxData>(data, data_len);
+        /* The null check is not reachable through this function - contains()
+           ruled it out before - but try_emplace can hand back an entry someone
+           else inserted empty, and dereferencing it would be undefined rather
+           than wrong. */
+        entry->second = std::make_unique<CanRxData>(data, data_len);
     }
     else
     {
-        m_rxData[frame_id]->data.assign(data, data + data_len);
-        uint32_t elapsed = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(time_now - m_rxData[frame_id]->last_execution).count());
-        m_rxData[frame_id]->period = elapsed;
-        m_rxData[frame_id]->count++;
+        CanRxData& rx = *entry->second;
+        rx.data.assign(data, data + data_len);
+        rx.period = static_cast<uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+            time_now - rx.last_execution).count());
+        rx.count++;
     }
-    m_rxData[frame_id]->last_execution = time_now;
 
-    auto log_it = m_RxLogLevels.find(frame_id);
-    m_rxData[frame_id]->log_level = (log_it != m_RxLogLevels.end()) ? log_it->second : 1;
+    CanRxData& rx = *entry->second;
+    rx.last_execution = time_now;
+
+    const auto log_it = m_RxLogLevels.find(frame_id);
+    rx.log_level = (log_it != m_RxLogLevels.end()) ? log_it->second : 1;
     m_RxFrameCount++;
 
-    if(m_Log.IsRecording() && m_rxData[frame_id]->log_level >= m_RecordingLogLevel)
-        m_Log.Append(std::make_unique<CanLogEntry>(CAN_LOG_DIR_RX, frame_id, data, data_len, m_rxData[frame_id]->last_execution));
+    if(m_Log.IsRecording() && rx.log_level >= m_RecordingLogLevel)
+        m_Log.Append(std::make_unique<CanLogEntry>(CAN_LOG_DIR_RX, frame_id, data, data_len, rx.last_execution));
 
     if(frame_id == m_IsoTp.ResponseId())
     {
