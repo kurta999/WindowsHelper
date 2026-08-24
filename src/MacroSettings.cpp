@@ -57,25 +57,18 @@ void MacroSettings::LoadSettings(SettingsReader& reader)
 
 void MacroSettings::SaveMacroConfig(SettingsWriter& writer) const
 {
-    /* Phase 4 links this list to the kMacroKeywords table it restates by hand;
-       until then it is sixteen comment lines like any other. */
-    writer.Comment("Possible macro keywords: ")
-        .Comment("BIND_NAME[binding name] = Set the name if macro. Should be used as first")
-        .Comment("KEY_TYPE[text] = Press & release given keys in sequence to type a text")
-        .Comment("KEY_SEQ[CTRL+C] = Press all given keys after each other and release it when each was pressed - ideal for key shortcats")
-        .Comment("DELAY[time in ms] = Waits for given milliseconds")
-        .Comment("DELAY[min ms - max ms] = Waits randomly between min ms and max ms")
-        .Comment("MOUSE_MOVE[x,y] = Move mouse to given coordinates")
-        .Comment("MOUSE_INTERPOLATE[x,y] = Move mouse with interpolation to given coordinates")
-        .Comment("MOUSE_PRESS[key] = Press given mouse key")
-        .Comment("MOUSE_RELEASE[key] = Release given mouse key")
-        .Comment("MOUSE_CLICK[key] = Click (press and release) with mouse")
-        .Comment("BASH[key] = Execute specified command(s) with command line and keeps terminal shown")
-        .Comment("CMD[key] = Execute specified command(s) with command line without terminal")
-        .Comment("CMD_XML[PageName+CommandName] = Execute predefined command from Cmds.xml")
-        .Comment("CMD_FG[app_name.exe,Window title name] = Bring specified app with given title to the foreground")
-        .Comment("CMD_IMG[path_to_image,offset x,offset y] = Scan for given image on screen and clicks on it if found")
-        .Blank();
+    /* Written from the same table the parser reads, so a new keyword is one
+       row rather than a row here and a comment line there. The order follows
+       the table, which is ordered to match what settings.example.ini
+       already ships. */
+    writer.Comment("Possible macro keywords: ");
+    for(const macro_keywords::Keyword& keyword : macro_keywords::kAll)
+    {
+        writer.Comment(std::string(keyword.help));
+        if(!keyword.help_alternate.empty())
+            writer.Comment(std::string(keyword.help_alternate));
+    }
+    writer.Blank();
 
     writer.Section("Macro_Config")
         .Comment("Use per-application macros. AppName is searched in active window title, so window name must contain AppName")

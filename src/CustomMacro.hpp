@@ -304,6 +304,77 @@ private:
     POINT offset = {};
 };
 
+namespace macro_keywords
+{
+// !\brief One row per keyword the macro language understands.
+//
+// This lived in CustomMacro.cpp as a token-and-factory pair, while
+// MacroSettings restated the same fourteen keywords by hand as sixteen ini
+// comment lines - a list whose own comment said it was waiting to be linked to
+// this one. Adding a keyword was two edits in two files with nothing checking
+// they agreed. It is one row now.
+//
+// The order is the order the ini help is written in, which is why KEY_TYPE
+// comes before KEY_SEQ: it is the order settings.example.ini already ships.
+// Parsing does not depend on it - every token is distinct, and a line that
+// matches none or more than one is rejected either way.
+struct Keyword
+{
+    // !\brief The bracketed token that introduces this keyword.
+    std::string_view token;
+
+    // !\brief Builds the action. Null for BIND_NAME, which names the macro
+    // rather than adding an action to it.
+    std::unique_ptr<IKey> (*create)(std::string&&);
+
+    // !\brief The help line written into settings.ini.
+    std::string_view help;
+
+    // !\brief A second help line, for the one keyword that takes two forms.
+    std::string_view help_alternate = {};
+};
+
+template<class T>
+std::unique_ptr<IKey> MakeAction(std::string&& text)
+{
+    return std::make_unique<T>(std::move(text));
+}
+
+inline constexpr std::string_view kBindNameToken = "BIND_NAME[";
+
+inline constexpr std::array kAll{
+    Keyword{ kBindNameToken, nullptr,
+        "BIND_NAME[binding name] = Set the name if macro. Should be used as first" },
+    Keyword{ "KEY_TYPE[", &MakeAction<KeyText>,
+        "KEY_TYPE[text] = Press & release given keys in sequence to type a text" },
+    Keyword{ "KEY_SEQ[", &MakeAction<KeyCombination>,
+        "KEY_SEQ[CTRL+C] = Press all given keys after each other and release it when each was pressed - ideal for key shortcats" },
+    Keyword{ "DELAY[", &MakeAction<KeyDelay>,
+        "DELAY[time in ms] = Waits for given milliseconds",
+        "DELAY[min ms - max ms] = Waits randomly between min ms and max ms" },
+    Keyword{ "MOUSE_MOVE[", &MakeAction<MouseMovement>,
+        "MOUSE_MOVE[x,y] = Move mouse to given coordinates" },
+    Keyword{ "MOUSE_INTERPOLATE[", &MakeAction<MouseInterpolate>,
+        "MOUSE_INTERPOLATE[x,y] = Move mouse with interpolation to given coordinates" },
+    Keyword{ "MOUSE_PRESS[", &MakeAction<MousePress>,
+        "MOUSE_PRESS[key] = Press given mouse key" },
+    Keyword{ "MOUSE_RELEASE[", &MakeAction<MouseRelease>,
+        "MOUSE_RELEASE[key] = Release given mouse key" },
+    Keyword{ "MOUSE_CLICK[", &MakeAction<MouseClick>,
+        "MOUSE_CLICK[key] = Click (press and release) with mouse" },
+    Keyword{ "BASH[", &MakeAction<BashCommand>,
+        "BASH[key] = Execute specified command(s) with command line and keeps terminal shown" },
+    Keyword{ "CMD[", &MakeAction<CommandExecute>,
+        "CMD[key] = Execute specified command(s) with command line without terminal" },
+    Keyword{ "CMD_XML[", &MakeAction<CommandXml>,
+        "CMD_XML[PageName+CommandName] = Execute predefined command from Cmds.xml" },
+    Keyword{ "CMD_FG[", &MakeAction<KeyBringAppToForeground>,
+        "CMD_FG[app_name.exe,Window title name] = Bring specified app with given title to the foreground" },
+    Keyword{ "CMD_IMG[", &MakeAction<KeyFindImageOnScreen>,
+        "CMD_IMG[path_to_image,offset x,offset y] = Scan for given image on screen and clicks on it if found" },
+};
+}
+
 enum class MacroFlags
 {
     None,

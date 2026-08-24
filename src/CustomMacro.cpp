@@ -31,45 +31,6 @@ bool CustomMacro::IsKeyReserved(const std::string& key_code) const
     return true;
 }
 
-namespace
-{
-/* One row per macro keyword: the token that introduces it and how to build it.
-   This used to be two arrays indexed by the same enum, kept in step by hand,
-   with a nullptr hole where BIND_NAME sat. A new keyword is now one row, and
-   the enum stopped being load-bearing. */
-struct MacroKeyword
-{
-    std::string_view token;
-    /* Null for BIND_NAME, which names the macro rather than adding an action. */
-    std::unique_ptr<IKey> (*create)(std::string&&);
-};
-
-template<class T>
-std::unique_ptr<IKey> MakeAction(std::string&& text)
-{
-    return std::make_unique<T>(std::move(text));
-}
-
-constexpr std::string_view kBindNameToken = "BIND_NAME[";
-
-const std::array kMacroKeywords{
-    MacroKeyword{ kBindNameToken,          nullptr },
-    MacroKeyword{ "KEY_SEQ[",              &MakeAction<KeyCombination> },
-    MacroKeyword{ "KEY_TYPE[",             &MakeAction<KeyText> },
-    MacroKeyword{ "DELAY[",                &MakeAction<KeyDelay> },
-    MacroKeyword{ "MOUSE_MOVE[",           &MakeAction<MouseMovement> },
-    MacroKeyword{ "MOUSE_INTERPOLATE[",    &MakeAction<MouseInterpolate> },
-    MacroKeyword{ "MOUSE_PRESS[",          &MakeAction<MousePress> },
-    MacroKeyword{ "MOUSE_RELEASE[",        &MakeAction<MouseRelease> },
-    MacroKeyword{ "MOUSE_CLICK[",          &MakeAction<MouseClick> },
-    MacroKeyword{ "BASH[",                 &MakeAction<BashCommand> },
-    MacroKeyword{ "CMD[",                  &MakeAction<CommandExecute> },
-    MacroKeyword{ "CMD_XML[",              &MakeAction<CommandXml> },
-    MacroKeyword{ "CMD_FG[",               &MakeAction<KeyBringAppToForeground> },
-    MacroKeyword{ "CMD_IMG[",              &MakeAction<KeyFindImageOnScreen> },
-};
-}
-
 void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::string& str, std::unique_ptr<MacroAppProfile>& c, MacroFlags flags)
 {
     if(IsKeyReserved(key_code))
@@ -83,10 +44,10 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
 
         /* Exactly one keyword may introduce this element; two means the line is
            ambiguous and none means it is malformed. */
-        const MacroKeyword* matched = nullptr;
+        const macro_keywords::Keyword* matched = nullptr;
         size_t matched_pos = std::string::npos;
         size_t match_count = 0;
-        for(const MacroKeyword& keyword : kMacroKeywords)
+        for(const macro_keywords::Keyword& keyword : macro_keywords::kAll)
         {
             const size_t found = head.find(keyword.token, pos - 1);
             if(found == std::string::npos)
@@ -105,7 +66,7 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
         pos = first_end;
         std::string sequence = utils::extract_string(str, matched_pos, first_end, matched->token.size());
 
-        if(matched->token == kBindNameToken)
+        if(matched->token == macro_keywords::kBindNameToken)
         {
             c->bind_name[key_code] = std::move(sequence);
             continue;
