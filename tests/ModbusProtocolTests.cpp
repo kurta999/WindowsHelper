@@ -214,4 +214,100 @@ TEST(ModbusProtocol, ParsesRtuFrameAfterSerialLayerAlreadyRemovedCrc)
     EXPECT_EQ(parsed.registers, (std::vector<uint16_t>{ 0xBEEF }));
 }
 
+/* The write builders and the response-length logic lived inside
+   ModbusMasterSerialPort, where exercising them meant driving a port. */
+
+TEST(ModbusProtocol, BuildsRtuWriteCoilFrameWithTheTwoMagicValues)
+{
+    const auto on = modbus::BuildWriteCoilRequest(modbus::Transport::Rtu, 0, kUnit, 0x0013, true);
+    ASSERT_TRUE(on.Ok());
+    EXPECT_EQ(on.frame, WithCrc({ kUnit, 0x05, 0x00, 0x13, 0xFF, 0x00 }));
+
+    const auto off = modbus::BuildWriteCoilRequest(modbus::Transport::Rtu, 0, kUnit, 0x0013, false);
+    ASSERT_TRUE(off.Ok());
+    EXPECT_EQ(off.frame, WithCrc({ kUnit, 0x05, 0x00, 0x13, 0x00, 0x00 }));
+}
+
+TEST(ModbusProtocol, BuildsTcpWriteCoilFrameWithMbapHeaderAndNoCrc)
+{
+    const auto frame = modbus::BuildWriteCoilRequest(modbus::Transport::Tcp, 0xABCD, kUnit, 0x0013, true);
+    ASSERT_TRUE(frame.Ok());
+    EXPECT_EQ(frame.frame, (std::vector<uint8_t>{
+        0xAB, 0xCD, 0x00, 0x00, 0x00, 0x06, kUnit, 0x05, 0x00, 0x13, 0xFF, 0x00 }));
+}
+
+TEST(ModbusProtocol, OneRegisterBecomesAWriteSingleFrame)
+{
+    const auto frame = modbus::BuildWriteRegistersRequest(modbus::Transport::Rtu, 0, kUnit,
+        0x0010, { 0xBEEF });
+    ASSERT_TRUE(frame.Ok());
+    EXPECT_EQ(frame.frame, WithCrc({ kUnit, 0x06, 0x00, 0x10, 0xBE, 0xEF }));
+}
+
+TEST(ModbusProtocol, SeveralRegistersBecomeAWriteMultipleFrame)
+{
+    const auto frame = modbus::BuildWriteRegistersRequest(modbus::Transport::Tcp, 0x0001, kUnit,
+        0x0010, { 0x1122, 0x3344 });
+    ASSERT_TRUE(frame.Ok());
+    /* MBAP length is unit + fc + offset + count + byte count + 4 payload bytes. */
+    EXPECT_EQ(frame.frame, (std::vector<uint8_t>{
+        0x00, 0x01, 0x00, 0x00, 0x00, 0x0B,
+        kUnit, 0x10, 0x00, 0x10, 0x00, 0x02, 0x04, 0x11, 0x22, 0x33, 0x44 }));
+}
+
+TEST(ModbusProtocol, RejectsWritesTheProtocolCannotCarry)
+{
+    using modbus::Transport;
+    EXPECT_EQ(modbus::BuildWriteRegistersRequest(Transport::Rtu, 0, kUnit, 0, {}).error,
+        modbus::ProtocolError::InvalidRequestRange);
+    EXPECT_EQ(modbus::BuildWriteRegistersRequest(Transport::Rtu, 0, kUnit, 0,
+        std::vector<uint16_t>(124, 0)).error, modbus::ProtocolError::InvalidRequestRange);
+    EXPECT_EQ(modbus::BuildWriteRegistersRequest(Transport::Rtu, 0, kUnit, 0xFFFF,
+        { 1, 2 }).error, modbus::ProtocolError::InvalidRequestRange);
+
+    EXPECT_TRUE(modbus::BuildWriteRegistersRequest(Transport::Rtu, 0, kUnit, 0,
+        std::vector<uint16_t>(123, 0)).Ok());
+    EXPECT_TRUE(modbus::BuildWriteRegistersRequest(Transport::Rtu, 0, kUnit, 0xFFFF, { 1 }).Ok());
+}
+
+TEST(ModbusProtocol, RtuResponseLengthFollowsTheFunctionCode)
+{
+    using modbus::ExpectedResponseLength;
+    using enum modbus::Transport;
+
+    /* Not decidable yet. */
+    EXPECT_EQ(ExpectedResponseLength(Rtu, {}), 0u);
+    EXPECT_EQ(ExpectedResponseLength(Rtu, { kUnit }), 0u);
+
+    /* An exception is always five bytes; a read announces its byte count at
+       offset 2 and needs that byte before it can answer. */
+    EXPECT_EQ(ExpectedResponseLength(Rtu, { kUnit, 0x83 }), 5u);
+    EXPECT_EQ(ExpectedResponseLength(Rtu, { kUnit, 0x03 }), 0u);
+    EXPECT_EQ(ExpectedResponseLength(Rtu, { kUnit, 0x03, 0x04 }), 9u);
+
+    /* The three writes echo eight bytes. */
+    EXPECT_EQ(ExpectedResponseLength(Rtu, { kUnit, 0x05 }), 8u);
+    EXPECT_EQ(ExpectedResponseLength(Rtu, { kUnit, 0x06 }), 8u);
+    EXPECT_EQ(ExpectedResponseLength(Rtu, { kUnit, 0x10 }), 8u);
+
+    /* A custom function code has no length field: the first CRC-bearing chunk
+       is delivered as it stands, once it could hold one. */
+    EXPECT_EQ(ExpectedResponseLength(Rtu, { kUnit, 0x41, 0x01 }), 0u);
+    EXPECT_EQ(ExpectedResponseLength(Rtu, { kUnit, 0x41, 0x01, 0x02, 0x03 }), 5u);
+    EXPECT_EQ(ExpectedResponseLength(Rtu, { kUnit, 0x41, 0x01, 0x02, 0x03, 0x04 }), 6u);
+}
+
+TEST(ModbusProtocol, TcpResponseLengthComesFromTheMbapHeader)
+{
+    using modbus::ExpectedResponseLength;
+    using enum modbus::Transport;
+
+    EXPECT_EQ(ExpectedResponseLength(Tcp, { 0x00, 0x01, 0x00, 0x00, 0x00 }), 0u);
+    EXPECT_EQ(ExpectedResponseLength(Tcp, { 0x00, 0x01, 0x00, 0x00, 0x00, 0x06 }), 12u);
+
+    /* A length no real frame can have stops framing and delivers the buffer
+       as it stands rather than waiting for bytes that will never come. */
+    const std::vector<uint8_t> insane{ 0x00, 0x01, 0x00, 0x00, 0xFF, 0xFF, 0xAA };
+    EXPECT_EQ(ExpectedResponseLength(Tcp, insane), insane.size());
+}
 

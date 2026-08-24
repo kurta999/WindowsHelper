@@ -146,31 +146,6 @@ ModbusMasterSerialPort::ResponseStatus ModbusMasterSerialPort::NotifyAndWaitForR
     return ret;
 }
 
-void ModbusMasterSerialPort::AddCrcToFrame(std::vector<uint8_t>& vec)
-{
-    if (!IsTcp())
-    {
-        modbus::AppendCrc(vec);
-    }
-}
-
-void ModbusMasterSerialPort::SetupHeader(std::vector<uint8_t>& vec, uint8_t slave_id, uint16_t fcode, uint16_t len)
-{
-    if (IsTcp())
-    {
-        WriteToByteBuffer<uint16_t>(vec, sequence_id);
-        WriteToByteBuffer<uint16_t>(vec, 0x0);
-        WriteToByteBuffer<uint16_t>(vec, static_cast<uint16_t>(len + 2));
-        WriteToByteBuffer<uint8_t>(vec, slave_id);
-        WriteToByteBuffer<uint8_t>(vec, static_cast<uint8_t>(fcode));
-        sequence_id++;
-    }
-    else
-    {
-        WriteToByteBuffer<uint8_t>(vec, static_cast<uint8_t>(slave_id));
-        WriteToByteBuffer<uint8_t>(vec, static_cast<uint8_t>(fcode));
-    }
-}
 
 ModbusMasterSerialPort::TransactionId ModbusMasterSerialPort::TransactionOf(
     const std::vector<uint8_t>& frame) const
@@ -200,12 +175,10 @@ std::expected<ModbusMasterSerialPort::TransactionId, ModbusError>
 ModbusMasterSerialPort::SendReadRequest(uint8_t slave_id, uint8_t function_code,
     uint16_t read_offset, uint16_t read_count)
 {
-    const auto frame = modbus::BuildReadRequest(ToTransport(IsTcp()), sequence_id, slave_id,
-        function_code, read_offset, read_count);
+    const auto frame = modbus::BuildReadRequest(ToTransport(IsTcp()), ConsumeSequenceId(),
+        slave_id, function_code, read_offset, read_count);
     if(!frame.Ok())
         return std::unexpected(ToModbusError(frame.error));
-    if(IsTcp())
-        ++sequence_id;
 
     return SendAndAwait(frame.frame);
 }
@@ -228,12 +201,11 @@ std::expected<std::vector<uint8_t>, ModbusError> ModbusMasterSerialPort::ReadCoi
 std::expected<std::vector<uint8_t>, ModbusError> ModbusMasterSerialPort::ForceSingleCoil(uint8_t slave_id, uint16_t write_offset, bool status)
 {
     const std::scoped_lock request_lock(m_RequestMutex);
-    std::vector<uint8_t> vec;
-    SetupHeader(vec, slave_id, FC_ForceSingleCoil, 4);
-    WriteToByteBuffer(vec, write_offset);
-    vec.push_back(status ? 0xFF : 0x0);
-    vec.push_back(0x0);
-    AddCrcToFrame(vec);
+    auto frame = modbus::BuildWriteCoilRequest(ToTransport(IsTcp()), ConsumeSequenceId(),
+        slave_id, write_offset, status);
+    if(!frame.Ok())
+        return std::unexpected(ToModbusError(frame.error));
+    std::vector<uint8_t>& vec = frame.frame;
 
     const auto transaction = SendAndAwait(vec);
     if(!transaction)
@@ -290,28 +262,15 @@ std::expected<std::vector<uint16_t>, ModbusError> ModbusMasterSerialPort::ReadHo
 std::expected<std::vector<uint8_t>, ModbusError> ModbusMasterSerialPort::WriteHoldingRegister(uint8_t slave_id, uint16_t write_offset, uint16_t write_count, std::vector<uint16_t> buffer)
 {
     const std::scoped_lock request_lock(m_RequestMutex);
-    if(write_count == 0 || write_count != buffer.size() || write_count > 123 ||
-        static_cast<uint32_t>(write_offset) + write_count > 0x10000)
+    /* The count/size mismatch check stays here: it is about this API's two
+       parameters describing one buffer, not about the wire. */
+    if(write_count != buffer.size())
         return std::unexpected(ModbusError::InvalidRequest);
-    std::vector<uint8_t> vec;
-    if(write_count == 1)
-    {
-        SetupHeader(vec, slave_id, FC_WriteSingleRegister, 4);
-        vec.push_back(write_offset >> 8 & 0xFF);
-        vec.push_back(write_offset & 0xFF);
-        vec.push_back(buffer[0] >> 8 & 0xFF);
-        vec.push_back(buffer[0] & 0xFF);
-    }
-    else
-    {
-        size_t buffer_size = buffer.size() * 2;
-        SetupHeader(vec, slave_id, FC_WriteMultipleRegister, 5 + static_cast<uint16_t>(buffer_size));
-        WriteToByteBuffer(vec, write_offset);
-        WriteToByteBuffer(vec, write_count);
-        vec.push_back(static_cast<uint8_t>(buffer_size));
-        for(auto& reg : buffer) { vec.push_back(reg >> 8 & 0xFF); vec.push_back(reg & 0xFF); }
-    }
-    AddCrcToFrame(vec);
+    auto frame = modbus::BuildWriteRegistersRequest(ToTransport(IsTcp()), ConsumeSequenceId(),
+        slave_id, write_offset, buffer);
+    if(!frame.Ok())
+        return std::unexpected(ToModbusError(frame.error));
+    std::vector<uint8_t>& vec = frame.frame;
 
     const auto transaction = SendAndAwait(vec);
     if(!transaction)
@@ -395,39 +354,10 @@ void ModbusMasterSerialPort::OnUartDataReceived(const char* data, unsigned int l
     m_RawRecvData.insert(m_RawRecvData.end(),
         reinterpret_cast<const uint8_t*>(data), reinterpret_cast<const uint8_t*>(data) + len);
 
-    size_t expected_size = 0;
-    if(IsTcp())
-    {
-        if(m_RawRecvData.size() >= 6)
-        {
-            const uint16_t mbap_length = static_cast<uint16_t>((m_RawRecvData[4] << 8) | m_RawRecvData[5]);
-            expected_size = 6 + mbap_length;
-            if(expected_size > 260)
-                expected_size = m_RawRecvData.size();
-        }
-    }
-    else if(m_RawRecvData.size() >= 2)
-    {
-        const uint8_t function_code = m_RawRecvData[1];
-        if((function_code & 0x80) != 0)
-            expected_size = 5;
-        else if(function_code >= FC_ReadCoilStatus && function_code <= FC_ReadInputRegister)
-        {
-            if(m_RawRecvData.size() >= 3)
-                expected_size = 5 + m_RawRecvData[2];
-        }
-        else if(function_code == FC_ForceSingleCoil || function_code == FC_WriteSingleRegister ||
-            function_code == FC_WriteMultipleRegister)
-        {
-            expected_size = 8;
-        }
-        else if(m_RawRecvData.size() >= 5)
-        {
-            // Custom function codes have no general length field. Deliver the
-            // first complete CRC-bearing callback and let the caller inspect it.
-            expected_size = m_RawRecvData.size();
-        }
-    }
+    /* Was a six-branch chain here, where the only way to exercise it was to
+       drive a port. The decisions are modbus::ExpectedResponseLength now,
+       tested next to the builders whose frames it measures. */
+    const size_t expected_size = modbus::ExpectedResponseLength(ToTransport(IsTcp()), m_RawRecvData);
 
     if(expected_size == 0 || m_RawRecvData.size() < expected_size)
         return;

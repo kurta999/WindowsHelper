@@ -67,16 +67,11 @@ public:
     void ResetTimeoutPackets() { timeout_packets = 0; }
 
 private:
-    enum ModbusFunctionCodes : uint8_t
-    {
-        FC_ReadCoilStatus      = 1,
-        FC_ReadInputStatus     = 2,
-        FC_ReadHoldingRegister = 3,
-        FC_ReadInputRegister   = 4,
-        FC_ForceSingleCoil     = 5,
-        FC_WriteSingleRegister = 6,
-        FC_WriteMultipleRegister = 16,
-    };
+    /* The function codes moved to modbus:: in ModbusProtocol.hpp, where the
+       builders and the response-length logic that dispatch on them live. The
+       using-declaration keeps every FC_ name in this file meaning what it
+       meant. */
+    using enum modbus::ModbusFunctionCodes;
 
     enum ResponseStatus : uint8_t
     {
@@ -91,6 +86,14 @@ private:
     using TransactionId = std::optional<uint16_t>;
 
     [[nodiscard]] TransactionId TransactionOf(const std::vector<uint8_t>& frame) const;
+
+    // !\brief The transaction id for the next request. TCP burns one per
+    // exchange; RTU has none to burn. Was `if(IsTcp()) ++sequence_id;`
+    // written out after every build call.
+    [[nodiscard]] uint16_t ConsumeSequenceId()
+    {
+        return IsTcp() ? sequence_id++ : sequence_id;
+    }
 
     // !\brief Send a framed request and wait for its answer.
     //
@@ -140,8 +143,6 @@ private:
     // holding.
     static constexpr size_t kMaxRegistersPerRequest = 120;
 
-    void SetupHeader(std::vector<uint8_t>& vec, uint8_t slave_id, uint16_t fcode, uint16_t len);
-    void AddCrcToFrame(std::vector<uint8_t>& vec);
     ResponseStatus NotifyAndWaitForResponse(const std::vector<uint8_t>& vec);
     bool WaitForResponse();
     uint8_t ExtractFunctionCode(const std::vector<uint8_t>& data) const;
