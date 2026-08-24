@@ -80,12 +80,6 @@ private:
 	void OnHelp(wxCommandEvent& event);
 	void OnAbout(wxCommandEvent& event);
 	void OnQuit(wxCommandEvent& event);
-	void OnCanLoadTxList(wxCommandEvent& event);
-	void OnCanSaveTxList(wxCommandEvent& event);
-	void OnCanLoadRxList(wxCommandEvent& event);
-	void OnCanSaveRxList(wxCommandEvent& event);
-	void OnCanLoadMapping(wxCommandEvent& event);
-	void OnCanSaveMapping(wxCommandEvent& event);
 	void OnCanSaveAll(wxCommandEvent& event);
 	void OnSaveCmdExecutor(wxCommandEvent& event);
 	void OnSaveBsecCache(wxCommandEvent& event);

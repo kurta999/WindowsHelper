@@ -141,6 +141,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
     add_library(windowshelper_platform STATIC
         src/platform/StandardBackupFileSystem.cpp
         src/platform/StandardFileSystem.cpp
+        src/platform/KeyboardInput.cpp
         src/platform/SystemClock.cpp
         src/platform/SystemCommandRunner.cpp
     )

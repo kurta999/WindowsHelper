@@ -965,6 +965,7 @@
     <ClInclude Include="src\ModbusClient.hpp" />
     <ClInclude Include="src\platform\StandardFileSystem.hpp" />
     <ClInclude Include="src\platform\SystemClock.hpp" />
+    <ClInclude Include="src\platform\KeyboardInput.hpp" />
     <ClInclude Include="src\platform\SystemCommandRunner.hpp" />
     <ClInclude Include="src\SensorDataParser.hpp" />
     <ClInclude Include="src\TimeTrackerLogic.hpp" />
@@ -995,6 +996,9 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\platform\SystemClock.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\platform\KeyboardInput.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\platform\SystemCommandRunner.cpp">

@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "platform/KeyboardInput.hpp"
 
 #include "SettingsDialog.hpp"
 
@@ -31,12 +32,6 @@ wxBEGIN_EVENT_TABLE(MyFrame, wxFrame)
 EVT_MENU(ID_Help, MyFrame::OnHelp)
 EVT_MENU(ID_About, MyFrame::OnAbout)
 EVT_MENU(ID_Quit, MyFrame::OnQuit)
-EVT_MENU(ID_CanLoadTxList, MyFrame::OnCanLoadTxList)
-EVT_MENU(ID_CanSaveTxList, MyFrame::OnCanSaveTxList)
-EVT_MENU(ID_CanLoadRxList, MyFrame::OnCanLoadRxList)
-EVT_MENU(ID_CanSaveRxList, MyFrame::OnCanSaveRxList)
-EVT_MENU(ID_CanLoadMapping, MyFrame::OnCanLoadMapping)
-EVT_MENU(ID_CanSaveMapping, MyFrame::OnCanSaveMapping)
 EVT_MENU(ID_CmdExecutorSave, MyFrame::OnSaveCmdExecutor)
 EVT_MENU(ID_BsecSaveCache, MyFrame::OnSaveBsecCache)
 EVT_MENU(ID_SaveEverything, MyFrame::OnSaveEverything)
@@ -143,42 +138,6 @@ void MyFrame::OnSize(wxSizeEvent& event)
 	event.Skip(true);
 }
 
-
-void MyFrame::OnCanLoadTxList(wxCommandEvent& event)
-{
-	if(can_panel)
-		can_panel->LoadTxList();
-}
-
-void MyFrame::OnCanSaveTxList(wxCommandEvent& event)
-{
-	if(can_panel)
-		can_panel->SaveTxList();
-}
-
-void MyFrame::OnCanLoadRxList(wxCommandEvent& event)
-{
-	if(can_panel)
-		can_panel->LoadRxList();
-}
-
-void MyFrame::OnCanSaveRxList(wxCommandEvent& event)
-{
-	if(can_panel)
-		can_panel->SaveRxList();
-}
-
-void MyFrame::OnCanLoadMapping(wxCommandEvent& event)
-{
-	if(can_panel)
-		can_panel->LoadMapping();
-}
-
-void MyFrame::OnCanSaveMapping(wxCommandEvent& event)
-{
-	if(can_panel)
-		can_panel->SaveMapping();
-}
 
 void MyFrame::OnSaveCmdExecutor(wxCommandEvent& event)
 {
@@ -301,16 +260,11 @@ void MyFrame::HandleDebugPanelUpdate()
 void MyFrame::HandleAlwaysOnNumlock()
 {
 #ifdef _WIN32
-	if(m_Settings.always_on_numlock && !wxGetKeyState(WXK_NUMLOCK))  /* WXK_NUMLOCK causes assert failure on linux */
-	{
-		INPUT input = { 0 };
-		input.type = INPUT_KEYBOARD;
-		input.ki.wVk = VK_NUMLOCK;
-		input.ki.dwFlags = 0;
-		SendInput(1, &input, sizeof(input));
-		input.ki.dwFlags = KEYEVENTF_KEYUP;
-		SendInput(1, &input, sizeof(input));
-	}
+	/* The frame decides (a setting and a wx key-state read); pressing the key
+	   is the desktop's business. WXK_NUMLOCK asserts on linux, hence the
+	   guard around the whole decision. */
+	if(m_Settings.always_on_numlock && !wxGetKeyState(WXK_NUMLOCK))
+		platform::TapNumlock();
 #endif
 }
 
@@ -403,6 +357,24 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	menuCan->Append(ID_CanSaveRxList, "&Save RX List", "Save CAN RX List")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	menuCan->Append(ID_CanLoadMapping, "&Load CAN mapping", "Load CAN mapping")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	menuCan->Append(ID_CanSaveMapping, "&Save CAN mapping", "Save CAN mapping")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
+
+	/* Six menu items, one page, nothing of the frame's in between. These
+	   were six named one-line forwarders plus six event-table rows and six
+	   declarations. */
+	const auto bind_can_menu = [this](int id, void (CanPanel::*action)())
+	{
+		Bind(wxEVT_MENU, [this, action](wxCommandEvent&)
+		{
+			if(can_panel)
+				(can_panel->*action)();
+		}, id);
+	};
+	bind_can_menu(ID_CanLoadTxList, &CanPanel::LoadTxList);
+	bind_can_menu(ID_CanSaveTxList, &CanPanel::SaveTxList);
+	bind_can_menu(ID_CanLoadRxList, &CanPanel::LoadRxList);
+	bind_can_menu(ID_CanSaveRxList, &CanPanel::SaveRxList);
+	bind_can_menu(ID_CanLoadMapping, &CanPanel::LoadMapping);
+	bind_can_menu(ID_CanSaveMapping, &CanPanel::SaveMapping);
 	menuCan->Append(ID_CanSaveAll, "&Save all CAN", "Save TX,RX List & CAN mapping")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	menuCan->Append(ID_CmdExecutorSave, "&Save CMDs", "Save commands from CMD Executor")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	menuCan->Append(ID_BsecSaveCache, "&Save BSEC", "Save BSEC Cache")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
