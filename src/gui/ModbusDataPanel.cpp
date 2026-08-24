@@ -647,15 +647,14 @@ void ModbusDataPanel::ApplyHoldingEdit(ModbusItemPanel& panel, int row, size_t i
     {
         if(const auto display = utils::TryParse<double>(value_text))
         {
-            const double slope = (scaling.y2 - scaling.y1) / (scaling.x2 - scaling.x1);
-            const double raw = ((*display - scaling.y1) / slope) + scaling.x1;
+            const double raw = GetModbusRawFromDisplayValue(scaling, *display);
             m_handler.EditHolding(index, static_cast<uint64_t>(std::llround(raw)));
             accepted = true;
         }
     }
     else
     {
-        const int base = format == MVF_HEX ? 16 : format == MVF_BIN ? 2 : 10;
+        const int base = GetModbusNumericBase(format);
         if(const auto parsed = utils::TryParse<uint64_t>(value_text, utils::ParseMode::Whole, base))
         {
             m_handler.EditHolding(index, *parsed);

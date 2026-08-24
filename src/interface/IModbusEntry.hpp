@@ -344,6 +344,22 @@ inline double GetModbusItemDisplayNumericValue(const ModbusItem& item)
     return slope * (raw_value - scaling.x1) + scaling.y1;
 }
 
+// !\brief The raw register value that displays as `display` under `scaling` -
+// the inverse of the formula directly above, kept next to it so the two
+// cannot drift. It lived hand-derived in the holding-register edit path
+// of ModbusDataPanel, a file away from the formula it inverts.
+inline double GetModbusRawFromDisplayValue(const ModbusValueScaling& scaling, double display)
+{
+    const double slope = (scaling.y2 - scaling.y1) / (scaling.x2 - scaling.x1);
+    return ((display - scaling.y1) / slope) + scaling.x1;
+}
+
+// !\brief The numeric base a register's text parses and renders in.
+inline int GetModbusNumericBase(ModbusValueFormat format)
+{
+    return format == MVF_HEX ? 16 : format == MVF_BIN ? 2 : 10;
+}
+
 // !\brief A layout that holds more than one device, and can switch between them.
 //
 // Only the multi-device JSON format has this; the XML format does not, which is
