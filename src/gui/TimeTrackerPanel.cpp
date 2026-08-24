@@ -2,6 +2,7 @@
 #include "MenuCommand.hpp"
 #include "GridBuilder.hpp"
 #include "MainFrameAccess.hpp"
+#include "TimeTrackerLogic.hpp"
 
 wxBEGIN_EVENT_TABLE(TimeTrackerPanel, wxPanel)
 EVT_GRID_CELL_CHANGED(TimeTrackerPanel::OnCellValueChanged)
@@ -135,11 +136,8 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry, int hourly_rate)
         m_grid->SetCellBackgroundColour(cnt, col, rowColor);
     }
 
-    if (totalDuration.hours() < 0)
-		totalDuration = boost::posix_time::time_duration(0, 0, 0);
-
     m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_TotalWork,
-        wxString::Format("%lld [h] / %lld�", totalDuration.hours(), totalDuration.hours() * hourly_rate));
+        time_tracker_logic::FormatTotalWorkLabel(totalDuration.total_seconds(), hourly_rate));
 
     // Map the entry to the grid row
     grid_to_entry_id[static_cast<int>(cnt)] = entry->sql_id;
@@ -713,7 +711,8 @@ void TimeTrackerPanel::HandleElapsedTime()
         saved = m_tracker.EditEntry(*lastTimeEntryId, entry_start, midnight, comment);
         if(saved)
         {
-            TimeEntry* next_entry = m_tracker.AddEntry(midnight, now, comment + " #2");
+            TimeEntry* next_entry = m_tracker.AddEntry(midnight, now,
+                time_tracker_logic::ContinuationName(comment));
             if(next_entry)
             {
                 lastTimeEntryId = next_entry->sql_id;
@@ -767,10 +766,9 @@ void TimeTrackerPanel::HandleInit()
 		}
 	}
 
-	float hours = it->second->total_worktime / 3600.0f;
-    wxString total_work = wxString::Format("%.2f / %.2f", hours, hours * m_tracker.GetHourlyRate());
-	is_inited = true;  
-    tracker_grid->m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_TotalWork, total_work);
+	is_inited = true;
+    tracker_grid->m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_TotalWork,
+        time_tracker_logic::FormatTotalWorkLabel(it->second->total_worktime, m_tracker.GetHourlyRate()));
 
     AdjustColumns();
 }
