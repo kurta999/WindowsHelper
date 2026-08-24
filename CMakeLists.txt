@@ -874,6 +874,7 @@ if(BUILD_TESTING)
     add_executable(WindowsHelperAppTests
         tests/app/AppTestMain.cpp
         tests/app/AlarmTests.cpp
+        tests/app/MacroExecutorLockTests.cpp
         tests/app/CmdExecutorTests.cpp
         tests/app/CryptoPriceTests.cpp
         tests/app/DirectoryBackupWrapperTests.cpp
@@ -887,6 +888,13 @@ if(BUILD_TESTING)
         src/BackupSettings.cpp
         src/CanXmlLoaders.cpp
         src/CmdExecutor.cpp
+        src/CustomMacro.cpp
+        src/MacroActions.cpp
+        src/KeyScanCodes.cpp
+        src/MacroSettings.cpp
+        src/MacroKeyFrame.cpp
+        src/ScriptLauncher.cpp
+        src/HotkeyRegistry.cpp
         src/CryptoPrice.cpp
         src/DatabaseImpl.cpp
         src/DatabaseLogic.cpp

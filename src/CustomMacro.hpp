@@ -379,16 +379,29 @@ public:
 private:
     bool IsKeyReserved(const std::string& key_code) const;
 
-    // !\brief Run whatever pressed_keys names. Caller must hold executor_mtx.
-    // !\return The key whose alarm the caller should arm after releasing
-    //          executor_mtx, or empty when the press was fully handled here.
-    [[nodiscard]] std::string ExecuteKeypresses(bool directly_execute_alarm = false);
+    // !\brief Run the macro bound to `keys`.
+    //
+    // Takes the key rather than reading the pressed_keys accumulator, and must
+    // NOT be called with executor_mtx held. A macro's actions include DELAY[]
+    // sleeps of up to several seconds and CreateProcess; running them under the
+    // lock that guards the accumulator made a keypress from one device wait for
+    // a macro started by another.
+    // !\return The key whose alarm the caller should arm, or empty when the press
+    //          was fully handled here. Arming blocks on a modal dialog and
+    //          reaches the alarm handler's own lock, so it stays with the caller.
+    [[nodiscard]] std::string ExecuteKeypresses(const std::string& keys,
+        bool directly_execute_alarm = false);
     void ExecuteForegroundKeypress();
 
     HotkeyRegistry* m_Hotkeys = nullptr;
     MacroContext m_Context;
     AlarmHandler m_AlarmHandler;
     ForegroundToggle m_ForegroundToggle;
+    // !\brief The keys held down, accumulated across keypad frames.
+    //
+    // Guarded by executor_mtx, which the keypad's serial thread and the Corsair
+    // HID thread both reach. That is all executor_mtx guards: `macros` is
+    // published through GetMacros/ResetMacros/AddMacroProfile without it.
     std::string pressed_keys;
     std::mutex executor_mtx;
     std::vector<std::unique_ptr<MacroAppProfile>> macros;

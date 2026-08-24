@@ -130,13 +130,11 @@ void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::st
 }
 void CustomMacro::SimulateKeypress(const std::string& key, bool directly_execute_alarm)
 {
-    std::string alarm_key;
-    {
-        std::scoped_lock lock(executor_mtx);
-        pressed_keys = key;
-        alarm_key = ExecuteKeypresses(directly_execute_alarm);
-        pressed_keys.clear();
-    }
+    /* A simulated press is already a whole key, so it does not go through the
+       accumulator - which also stops it destroying a keypad combination that
+       happens to be half-built. It used to assign pressed_keys, run under the
+       lock, and clear. */
+    const std::string alarm_key = ExecuteKeypresses(key, directly_execute_alarm);
 
     if(!alarm_key.empty() && m_AlarmHandler)
         m_AlarmHandler(alarm_key);
@@ -170,13 +168,17 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
         return;
     }
 
-    /* pressed_keys is accumulated here and consumed by ExecuteKeypresses, which
-       used to be the only place that locked. The keypad's serial thread and the
-       Corsair HID thread both arrive here, so the two halves have to be one
-       critical section rather than an unlocked build-up followed by a locked
-       read. Taken after the measurement and length checks, which touch nothing
-       shared, and released before any alarm is armed. */
-    const std::string alarm_key = [&]() -> std::string
+    /* The accumulator is shared - the keypad's serial thread and the Corsair
+       HID thread both arrive here - so building it up is a critical section.
+       Running what it names is not, and used to be inside the same one: a macro
+       can hold DELAY[3000] and a CreateProcess, so a keypress from one device
+       waited on a macro started from the other. The lock now covers the
+       accumulation and hands out a snapshot.
+
+       nullopt means there is nothing to run, which is what the early exits below
+       used to say by returning an empty alarm key. An empty *string* still runs,
+       because that is what the old code did when no scan code matched. */
+    const std::optional<std::string> keys_to_run = [&]() -> std::optional<std::string>
     {
         std::scoped_lock lock(executor_mtx);
 
@@ -191,14 +193,14 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
             LOG(LogLevel::Verbose, "CRC mismatch, received {:X} != {:X}",
                 parsed.received_crc, parsed.computed_crc);
             log_buffer();
-            return {};
+            return std::nullopt;
         }
 
         const auto& k = parsed.frame;
         if(macro_key_frame::IsAllReleased(k))
         {
             pressed_keys.clear();
-            return {};
+            return std::nullopt;
         }
 
         if(!pressed_keys.empty() && pressed_keys[pressed_keys.length() - 1] != '+')
@@ -208,7 +210,7 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
         {
             /* stop when only modifier keys are pressed */
             if(std::ranges::all_of(k.keys, [](std::uint8_t key) { return key == 0; }))
-                return {};
+                return std::nullopt;
         }
 
         if(k.lshift)
@@ -238,9 +240,13 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
                 pressed_keys += key_str->second;
             }
         }
-        return ExecuteKeypresses();
+        return pressed_keys;
     }();
 
+    if(!keys_to_run)
+        return;
+
+    const std::string alarm_key = ExecuteKeypresses(*keys_to_run);
     if(!alarm_key.empty() && m_AlarmHandler)
         m_AlarmHandler(alarm_key);
 }
@@ -257,17 +263,16 @@ std::string CustomMacro::GetKeyStringFromScanCode(int scancode)
     return it != scan_codes.end() ? it->first : "INVALID";
 }
 
-std::string CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
+std::string CustomMacro::ExecuteKeypresses(const std::string& keys, bool directly_execute_alarm)
 {
-    /* The caller holds executor_mtx: pressed_keys is built up by the caller and
-       read here, so the lock has to span both. */
+    /* Runs without executor_mtx, from a snapshot the caller took under it. */
 
     /* Features get first refusal on the key. This used to be an if-chain naming
        six services; the chain is now a registry the composition root fills. */
-    if(m_Hotkeys && m_Hotkeys->Dispatch(pressed_keys))
+    if(m_Hotkeys && m_Hotkeys->Dispatch(keys))
         return {};
 
-    if(pressed_keys == bring_to_foreground_key)
+    if(keys == bring_to_foreground_key)
     {
         ExecuteForegroundKeypress();
         return {};
@@ -279,17 +284,17 @@ std::string CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
        one. */
     std::string alarm_key;
 
-    auto ExecuteGlobalMacro = [this, &directly_execute_alarm, &alarm_key]()
+    auto ExecuteGlobalMacro = [this, &keys, &directly_execute_alarm, &alarm_key]()
     {
         if(macros.empty())
             return;
 
-        const auto it = macros[0]->key_vec.find(pressed_keys);
+        const auto it = macros[0]->key_vec.find(keys);
         if(it != macros[0]->key_vec.end())
         {
-            if(macros[0]->flags[pressed_keys] == MacroFlags::Alarm && !directly_execute_alarm)
+            if(macros[0]->flags[keys] == MacroFlags::Alarm && !directly_execute_alarm)
             {
-                alarm_key = pressed_keys;
+                alarm_key = keys;
                 return;
             }
             for(const auto& i : it->second)
@@ -311,7 +316,7 @@ std::string CustomMacro::ExecuteKeypresses(bool directly_execute_alarm)
             {
                 if(m->app_name.length() > 2 && title.find(m->app_name) != std::string_view::npos)
                 {
-                    const auto it = m->key_vec.find(pressed_keys);
+                    const auto it = m->key_vec.find(keys);
                     if(it != m->key_vec.end())
                     {
                         for(const auto& i : it->second)
