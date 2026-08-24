@@ -592,6 +592,7 @@
     <ClInclude Include="src\gui\StatusLabel.hpp" />
     <ClInclude Include="src\gui\Prompts.hpp" />
     <ClInclude Include="src\gui\LogRecordingBar.hpp" />
+    <ClInclude Include="src\gui\NotificationPresenter.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="libs\bitfield\8byte.c">
@@ -822,6 +823,7 @@
     <ClCompile Include="src\gui\StatusLabel.cpp" />
     <ClCompile Include="src\gui\Prompts.cpp" />
     <ClCompile Include="src\gui\LogRecordingBar.cpp" />
+    <ClCompile Include="src\gui\NotificationPresenter.cpp" />
     <ClCompile Include="src\gui\MenuCommand.cpp" />
     <ClCompile Include="src\gui\ModbusDataPanel.cpp" />
     <ClCompile Include="src\gui\CanPanel\CanGrids.cpp" />

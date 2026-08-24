@@ -11,6 +11,7 @@
 #include "AlarmPanel.hpp"
 #include "TimeTrackerPanel.hpp"
 #include "AppNotification.hpp"
+#include "gui/NotificationPresenter.hpp"
 #include "BackupProgressDialog.hpp"
 #include "TickRegistry.hpp"
 #include "interface/INotificationSink.hpp"
@@ -154,18 +155,8 @@ private:
 private:
 	// !\brief Handles notifications
 	void HandleNotifications();
-	void HandleNotification(const SimpleNotification& notification);
-	void HandleNotification(const FileSavedNotification& notification);
-	void HandleNotification(const PathSeparatorsReplacedNotification& notification);
-	void HandleNotification(const BackupCompletedNotification& notification);
-	void HandleNotification(const BackupFailedNotification& notification);
-	void HandleNotification(const AlarmSetupNotification& notification);
-	void HandleNotification(const AlarmTriggeredNotification& notification);
-	void HandleNotification(const AntiLockToggledNotification& notification);
-	void HandleNotification(const WorktimeToggledNotification& notification);
 
 	// !\brief Show notification
-	template<typename T> void ShowNotificaiton(const wxString& title, const wxString& message, int timeout, int flags, T&& fptr);
 
 	// !\brief Application icon
 	wxIcon applicationIcon;
@@ -182,6 +173,7 @@ private:
 	// !\brief Main frame timer
 	wxTimer* m_100msTimer = nullptr;
 
+	gui::NotificationPresenter m_NotificationPresenter{ this };
 	std::mutex m_notificationMutex;
 	std::deque<AppNotification> m_pendingNotifications;
 };
