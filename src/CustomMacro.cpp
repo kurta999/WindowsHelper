@@ -253,12 +253,13 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
                 AppendKeyToken(pressed_keys, name);
         }
 
-        for(int i = 0; i != 1; i++) // TODO: k.keys.size()
-        {   /* only 1 addon key supported for now — still allows 700+ macros per application */
-            auto key_str = hid_scan_codes.find(k.keys[i]);
-            if(key_str != hid_scan_codes.end())
-                AppendKeyToken(pressed_keys, key_str->second);
-        }
+        /* One addon key, not k.keys.size() of them: 700+ macros per
+           application is enough and nothing has asked for more. This was a
+           for(int i = 0; i != 1; i++) loop, which said the same thing by
+           running exactly once. */
+        const auto key_str = hid_scan_codes.find(k.keys[0]);
+        if(key_str != hid_scan_codes.end())
+            AppendKeyToken(pressed_keys, key_str->second);
         return pressed_keys;
     }();
 
@@ -321,45 +322,55 @@ std::string CustomMacro::ExecuteKeypresses(const std::string& keys, bool directl
         }
     };
 
-    if(use_per_app_macro)
+    /* True when an application profile claimed the key, which is the only
+       case where the global macros are not consulted. */
+    auto RunPerAppMacro = [this, &keys]() -> bool
     {
+        if(!use_per_app_macro)
+            return false;
+
 #ifdef _WIN32
         HWND foreground = GetForegroundWindow();
-        if(foreground)
+        if(!foreground)
+            return false;
+
+        std::array<char, 256> window_title{};
+        GetWindowTextA(foreground, window_title.data(), static_cast<int>(window_title.size()));
+        const std::string_view title{ window_title.data() };
+
+        for(auto& m : macros)
         {
-            std::array<char, 256> window_title{};
-            GetWindowTextA(foreground, window_title.data(), static_cast<int>(window_title.size()));
-            std::string_view title{window_title.data()};
-            bool app_found = false;
-            for(auto& m : macros)
+            if(m->app_name.length() <= 2 || title.find(m->app_name) == std::string_view::npos)
+                continue;
+
+            /* Unlike the global path below, this does not consult flags, so an
+               alarm bound inside an application profile executes immediately
+               instead of being handed back to be armed. That is what it did
+               before this was untangled; it does not look deliberate. */
+            const auto it = m->key_vec.find(keys);
+            if(it != m->key_vec.end())
             {
-                if(m->app_name.length() > 2 && title.find(m->app_name) != std::string_view::npos)
-                {
-                    const auto it = m->key_vec.find(keys);
-                    if(it != m->key_vec.end())
-                    {
-                        for(const auto& i : it->second)
-                            i->Execute(m_Context);
-                    }
-                    app_found = true;
-                    break;
-                }
+                for(const auto& i : it->second)
+                    i->Execute(m_Context);
             }
-            if(!app_found)
-                ExecuteGlobalMacro();
+
+            /* Claimed by matching the window, whether or not this key was
+               bound in it - which is what the app_found flag meant. */
+            return true;
         }
-        else
-        {
-            ExecuteGlobalMacro();
-        }
+        return false;
 #else
-        ExecuteGlobalMacro();
+        return false;
 #endif
-    }
-    else
-    {
+    };
+
+    /* ExecuteGlobalMacro used to be called from four places, all of them
+       meaning the same thing: no application profile claimed this key. They
+       were reached when no profile matched the foreground window, when there
+       was no foreground window, when the platform is not Windows, and when
+       per-application macros are switched off. */
+    if(!RunPerAppMacro())
         ExecuteGlobalMacro();
-    }
 
     return alarm_key;
 }

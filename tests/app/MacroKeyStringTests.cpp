@@ -143,3 +143,17 @@ TEST(MacroKeyStringTest, AnAddonKeyAloneCarriesNoSeparator)
 
     EXPECT_EQ(engine.fired, "F1");
 }
+
+TEST(MacroKeyStringTest, TheGlobalMacrosRunWithPerApplicationMatchingSwitchedOff)
+{
+    /* One of the four ways the global macros used to be reached. The other
+       three - no profile matched the foreground window, no foreground window,
+       not Windows - are what the tests above go through, since
+       use_per_app_macro defaults on and these profiles carry no app name. */
+    Engine engine{ "F1" };
+    engine.macro.use_per_app_macro = false;
+
+    engine.macro.OnKeypadData(FrameWith(Held({}), { 0x3A }));
+
+    EXPECT_EQ(engine.fired, "F1");
+}
