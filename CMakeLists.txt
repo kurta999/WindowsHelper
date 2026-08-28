@@ -630,46 +630,30 @@ if(WIN32)
     )
 endif()
 
-find_package(Git QUIET)
-set(WINDOWSHELPER_COMMIT_TAG "${PROJECT_VERSION}")
-set(WINDOWSHELPER_COMMIT_ID "unknown")
-set(WINDOWSHELPER_COMMIT_DIRTY "")
-if(Git_FOUND)
-    execute_process(
-        COMMAND "${GIT_EXECUTABLE}" describe --tags --abbrev=0
-        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-        OUTPUT_VARIABLE WINDOWSHELPER_COMMIT_TAG
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        ERROR_QUIET
-    )
-    execute_process(
-        COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
-        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-        OUTPUT_VARIABLE WINDOWSHELPER_COMMIT_ID
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        ERROR_QUIET
-    )
-    execute_process(
-        COMMAND "${GIT_EXECUTABLE}" diff --shortstat
-        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-        OUTPUT_VARIABLE WINDOWSHELPER_COMMIT_DIRTY
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-        ERROR_QUIET
-    )
-endif()
-if(NOT WINDOWSHELPER_COMMIT_TAG)
-    set(WINDOWSHELPER_COMMIT_TAG "${PROJECT_VERSION}")
-endif()
-if(NOT WINDOWSHELPER_COMMIT_ID)
-    set(WINDOWSHELPER_COMMIT_ID "unknown")
-endif()
-
 set(WINDOWSHELPER_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${WINDOWSHELPER_GENERATED_DIR}")
-configure_file(
-    cmake/commitid.h.in
-    "${WINDOWSHELPER_GENERATED_DIR}/commitid.h"
-    @ONLY
+
+# commitid.h is regenerated on every build, not at configure time: the old
+# execute_process block froze the id at whatever HEAD was when CMake last
+# ran, so incremental builds carried a stale commit id until the next
+# reconfigure. The script only rewrites the header when its content changes,
+# so ordinary rebuilds recompile nothing.
+set(WINDOWSHELPER_COMMITID_ARGS
+    -DCOMMITID_TEMPLATE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/commitid.h.in
+    -DCOMMITID_OUTPUT=${WINDOWSHELPER_GENERATED_DIR}/commitid.h
+    -DCOMMITID_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+    -DCOMMITID_FALLBACK_TAG=${PROJECT_VERSION}
+    -DCOMMITID_PREFIX=WINDOWSHELPER
+)
+# Once at configure time, so the header exists before the first build...
+execute_process(COMMAND "${CMAKE_COMMAND}" ${WINDOWSHELPER_COMMITID_ARGS}
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateCommitId.cmake")
+# ...and again before every build of the targets that include it.
+add_custom_target(windowshelper_commitid
+    COMMAND "${CMAKE_COMMAND}" ${WINDOWSHELPER_COMMITID_ARGS}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateCommitId.cmake"
+    COMMENT "Refreshing commitid.h"
+    VERBATIM
 )
 
 add_library(windowshelper_gui STATIC ${WINDOWSHELPER_GUI_SOURCES})
@@ -678,12 +662,16 @@ add_executable(WindowsHelper WIN32 ${WINDOWSHELPER_SOURCES})
 
 set(WINDOWSHELPER_APP_TARGETS WindowsHelper windowshelper_gui)
 foreach(target IN LISTS WINDOWSHELPER_APP_TARGETS)
+    add_dependencies(${target} windowshelper_commitid)
     target_precompile_headers(${target} PRIVATE src/pch.hpp)
+    # The generated dir sits before src/: the MSBuild pre-build event writes
+    # its own commitid.h into src/, and with src/ first that stale copy
+    # silently shadowed the one this build just generated.
     target_include_directories(${target} PRIVATE
+        "${WINDOWSHELPER_GENERATED_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/libs"
         "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/interface"
-        "${WINDOWSHELPER_GENERATED_DIR}"
     )
     target_compile_definitions(${target} PRIVATE
         WINDOWSHELPER_CMAKE_BUILD
