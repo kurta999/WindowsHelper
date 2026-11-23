@@ -11,6 +11,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "WindowsHelperModbus", "Wind
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "WindowsHelperMqtt", "WindowsHelperMqtt.vcxproj", "{CDF2324B-C1C6-436E-A948-F45A1BCA7CA9}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "WindowsHelperProtocolServers", "WindowsHelperProtocolServers.vcxproj", "{FA7EC8FB-C51B-4261-8441-BA0679645105}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -23,6 +25,22 @@ Global
 		Static Release|x86 = Static Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Debug|x64.ActiveCfg = Debug|x64
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Debug|x64.Build.0 = Debug|x64
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Debug|x86.ActiveCfg = Debug|Win32
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Debug|x86.Build.0 = Debug|Win32
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Release_Bsec|x64.ActiveCfg = Release_Bsec|x64
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Release_Bsec|x64.Build.0 = Release_Bsec|x64
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Release_Bsec|x86.ActiveCfg = Release_Bsec|Win32
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Release_Bsec|x86.Build.0 = Release_Bsec|Win32
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Release|x64.ActiveCfg = Release|x64
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Release|x64.Build.0 = Release|x64
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Release|x86.ActiveCfg = Release|Win32
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Release|x86.Build.0 = Release|Win32
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Static Release|x64.ActiveCfg = Static Release|x64
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Static Release|x64.Build.0 = Static Release|x64
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Static Release|x86.ActiveCfg = Static Release|Win32
+		{FA7EC8FB-C51B-4261-8441-BA0679645105}.Static Release|x86.Build.0 = Static Release|Win32
 		{CDF2324B-C1C6-436E-A948-F45A1BCA7CA9}.Debug|x64.ActiveCfg = Debug|x64
 		{CDF2324B-C1C6-436E-A948-F45A1BCA7CA9}.Debug|x64.Build.0 = Debug|x64
 		{CDF2324B-C1C6-436E-A948-F45A1BCA7CA9}.Debug|x86.ActiveCfg = Debug|Win32

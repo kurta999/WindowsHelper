@@ -437,6 +437,8 @@
     <ClInclude Include="src\MqttBroker.hpp" />
     <ClInclude Include="src\ModbusSlave.hpp" />
     <ClInclude Include="src\ModbusSlaveService.hpp" />
+    <ClInclude Include="src\gui\ProtocolServersPanel.hpp" />
+    <ClInclude Include="src\gui\ProtocolServersWorkspace.hpp" />
     <ClInclude Include="src\MqttConfig.hpp" />
     <ClInclude Include="src\gui\MqttPanel.hpp" />
     <ClInclude Include="src\gui\MqttWorkspace.hpp" />

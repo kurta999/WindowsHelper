@@ -175,6 +175,6 @@ python tests/e2e/run_mqtt_broker_tests.py --mosquitto /path/to/mosquitto \
 
 The runner chooses loopback ports, creates temporary test certificates, and
 restarts its own broker to verify reconnects and subscription recovery.
-The same runner also exercises the broker process manager with an isolated
+The same runner also exercises the plugin's process manager with an isolated
 broker. Use Mosquitto 2.1 or later on Windows and place `mosquitto_signal.exe`
 next to the broker to test graceful shutdown and persistence.

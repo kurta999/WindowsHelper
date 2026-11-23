@@ -1,0 +1,42 @@
+name: Feature request
+description: Suggest an improvement or a new tool
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the workflow you want to speed up, not only the UI change — there may already be a feature that gets close.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: How would you like it to work?
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+    validations:
+      required: false
+
+  - type: input
+    id: hardware
+    attributes:
+      label: Does it need extra hardware?
+      placeholder: "No / a specific CAN adapter / a specific keyboard"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would be willing to open a pull request for this
+          required: false

@@ -13,6 +13,10 @@
       <Project>{CDF2324B-C1C6-436E-A948-F45A1BCA7CA9}</Project>
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
+    <ProjectReference Include="WindowsHelperProtocolServers.vcxproj">
+      <Project>{FA7EC8FB-C51B-4261-8441-BA0679645105}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
   </ItemGroup>
 
   <PropertyGroup Condition="'$(WindowsHelperPlugin)' != ''">
@@ -80,4 +84,30 @@
     </ClCompile>
     <ClCompile Include="src\plugins\MqttPlugin.cpp;src\gui\MqttPanel.cpp;src\gui\MqttWorkspace.cpp" />
   </ItemGroup>
+  <ItemGroup Condition="'$(WindowsHelperPlugin)' == 'ProtocolServers'">
+    <ClCompile Remove="@(ClCompile)" />
+    <ClCompile Include="src\pch.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\ModbusSlave.cpp;src\ModbusSlaveService.cpp;src\MqttBroker.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\plugins\ProtocolServersPlugin.cpp;src\gui\ProtocolServersPanel.cpp;src\gui\ProtocolServersWorkspace.cpp" />
+  </ItemGroup>
+  <ItemDefinitionGroup Condition="'$(WindowsHelperPlugin)' == 'ProtocolServers'">
+    <Link>
+      <AdditionalDependencies>ws2_32.lib;mswsock.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <Target Name="StageMosquittoRuntime" AfterTargets="Link"
+          Condition="'$(WindowsHelperPlugin)' == 'ProtocolServers' And '$(WindowsHelperMosquittoDir)' != ''">
+    <Error Condition="!Exists('$(WindowsHelperMosquittoDir)\mosquitto.exe') Or !Exists('$(WindowsHelperMosquittoDir)\mosquitto_signal.exe')"
+           Text="WindowsHelperMosquittoDir must contain the Mosquitto 2.1.4 Windows runtime." />
+    <ItemGroup>
+      <MosquittoRuntime Include="$(WindowsHelperMosquittoDir)\*.dll;$(WindowsHelperMosquittoDir)\mosquitto.exe;
+                                 $(WindowsHelperMosquittoDir)\mosquitto_signal.exe;$(WindowsHelperMosquittoDir)\mosquitto_passwd.exe;
+                                 $(WindowsHelperMosquittoDir)\NOTICE.md;$(WindowsHelperMosquittoDir)\epl-v20;$(WindowsHelperMosquittoDir)\edl-v10" />
+    </ItemGroup>
+    <Copy SourceFiles="@(MosquittoRuntime)" DestinationFolder="$(OutDir)mosquitto" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

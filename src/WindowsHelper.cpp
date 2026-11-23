@@ -1,5 +1,6 @@
 #include "pch.hpp"
 #include "gui/MainFrameAccess.hpp"
+#include <wx/apptrait.h>
 
 IMPLEMENT_APP(MyApp)
 
@@ -35,6 +36,7 @@ void MyApp::RegisterSettingsBindings(Settings& settings)
     settings.RegisterPanelBinding("CANSender", nullptr);
     settings.RegisterPanelBinding("ModbusMaster", nullptr);
     settings.RegisterPanelBinding("MqttClient", nullptr);
+    settings.RegisterPanelBinding("ProtocolServers", nullptr);
     settings.RegisterBinding(settings);
     settings.RegisterBinding(*corsair_hid);
     settings.RegisterBinding(*corsair_lighting);
@@ -66,6 +68,8 @@ void MyApp::LoadPanelPlugins(Settings& settings, Logger& logger, UsedPages pages
         ? m_ModbusPlugin.Load("WindowsHelperModbus", host, *this) : nullptr;
     MqttPlugin* mqtt = pages.mqtt_client()
         ? m_MqttPlugin.Load("WindowsHelperMqtt", host) : nullptr;
+    ProtocolServersPlugin* protocol_servers = pages.protocol_servers()
+        ? m_ProtocolServersPlugin.Load("WindowsHelperProtocolServers", host, GetTraits()->GetStandardPaths()) : nullptr;
 
     if(can)
         settings.RegisterPanelBinding("CANSender", &can->GetSettings());
@@ -73,6 +77,8 @@ void MyApp::LoadPanelPlugins(Settings& settings, Logger& logger, UsedPages pages
         settings.RegisterPanelBinding("ModbusMaster", &modbus->GetSettings());
     if(mqtt)
         settings.RegisterPanelBinding("MqttClient", &mqtt->GetSettings());
+    if(protocol_servers)
+        settings.RegisterPanelBinding("ProtocolServers", &protocol_servers->GetSettings());
 }
 
 // !\brief Fill the global hotkey chain, in priority order.
@@ -228,6 +234,8 @@ bool MyApp::OnInit()
         modbus->Initialize();
     if(auto* mqtt = GetMqttPlugin())
         mqtt->Initialize();
+    if(auto* servers = GetProtocolServersPlugin())
+        servers->Initialize();
     alarm_entry->Init();
     time_tracker->Init();
 
@@ -238,6 +246,8 @@ bool MyApp::OnInit()
     SetTopWindow(frame);
     ConnectGuiPorts(*frame);
     is_init_finished = true;
+    if(auto* servers = GetProtocolServersPlugin())
+        servers->Start();
     if(auto* modbus = GetModbusPlugin())
         modbus->Start();
     if(auto* mqtt = GetMqttPlugin())
@@ -253,6 +263,8 @@ int MyApp::OnExit()
         modbus->Stop();
     if(auto* mqtt = GetMqttPlugin())
         mqtt->Stop();
+    if(auto* servers = GetProtocolServersPlugin())
+        servers->Stop();
 
     anti_lock->SetNotificationSink(nullptr);
     screenshots->SetNotificationSink(nullptr);
@@ -272,6 +284,7 @@ int MyApp::OnExit()
     m_CanPlugin.Reset();
     m_ModbusPlugin.Reset();
     m_MqttPlugin.Reset();
+    m_ProtocolServersPlugin.Reset();
     cmd_executor.reset();
     script_launcher.reset();
     time_tracker.reset();

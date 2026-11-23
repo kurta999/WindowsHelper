@@ -11,6 +11,7 @@ class ICanEventSink;
 class IClock;
 class IModbusEventSink;
 class Logger;
+class wxStandardPaths;
 class wxWindow;
 
 struct BusPluginHost
@@ -68,6 +69,16 @@ class MqttPlugin : public BusPlugin
 public:
     static constexpr auto EntryPoint = "WindowsHelperCreateMqttPluginV1";
     using Factory = MqttPlugin* (*)(const BusPluginHost&);
+    virtual PluginPage CreatePage(wxWindow& parent, const wxSize& size) = 0;
+    virtual void Start() = 0;
+    virtual void Stop() = 0;
+};
+
+class ProtocolServersPlugin : public BusPlugin
+{
+public:
+    static constexpr auto EntryPoint = "WindowsHelperCreateProtocolServersPluginV1";
+    using Factory = ProtocolServersPlugin* (*)(const BusPluginHost&, const wxStandardPaths&);
     virtual PluginPage CreatePage(wxWindow& parent, const wxSize& size) = 0;
     virtual void Start() = 0;
     virtual void Stop() = 0;

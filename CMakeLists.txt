@@ -716,7 +716,12 @@ add_library(WindowsHelperMqtt MODULE
     src/gui/MqttPanel.cpp
     src/gui/MqttWorkspace.cpp
 )
-set(WINDOWSHELPER_PANEL_PLUGINS WindowsHelperCan WindowsHelperModbus WindowsHelperMqtt)
+add_library(WindowsHelperProtocolServers MODULE
+    src/plugins/ProtocolServersPlugin.cpp
+    src/gui/ProtocolServersPanel.cpp
+    src/gui/ProtocolServersWorkspace.cpp
+)
+set(WINDOWSHELPER_PANEL_PLUGINS WindowsHelperCan WindowsHelperModbus WindowsHelperMqtt WindowsHelperProtocolServers)
 add_dependencies(WindowsHelper ${WINDOWSHELPER_PANEL_PLUGINS})
 set_target_properties(${WINDOWSHELPER_PANEL_PLUGINS} PROPERTIES
     PREFIX ""
@@ -781,6 +786,8 @@ target_link_libraries(WindowsHelperCan PRIVATE windowshelper_can ${WINDOWSHELPER
 target_link_libraries(WindowsHelperModbus PRIVATE windowshelper_modbus ${WINDOWSHELPER_APP_LIBRARIES})
 target_link_libraries(WindowsHelperMqtt PRIVATE windowshelper_mqtt windowshelper_core
     nlohmann_json::nlohmann_json ${WINDOWSHELPER_APP_LIBRARIES})
+target_link_libraries(WindowsHelperProtocolServers PRIVATE windowshelper_protocol_servers
+    nlohmann_json::nlohmann_json ${WINDOWSHELPER_APP_LIBRARIES})
 if(WIN32)
     target_link_libraries(WindowsHelperMqtt PRIVATE Advapi32)
 endif()
@@ -840,6 +847,28 @@ install(TARGETS WindowsHelper ${WINDOWSHELPER_PANEL_PLUGINS}
     LIBRARY DESTINATION bin
 )
 set(WINDOWSHELPER_MOSQUITTO_DIR "" CACHE PATH "Directory containing the official Mosquitto 2.1.4 Windows runtime")
+if(WIN32 AND WINDOWSHELPER_MOSQUITTO_DIR)
+    file(STRINGS "${WINDOWSHELPER_MOSQUITTO_DIR}/ChangeLog.txt" WINDOWSHELPER_MOSQUITTO_RELEASE LIMIT_COUNT 1)
+    if(NOT WINDOWSHELPER_MOSQUITTO_RELEASE MATCHES "^2[.]1[.]4 - ")
+        message(FATAL_ERROR "WINDOWSHELPER_MOSQUITTO_DIR must point to the Mosquitto 2.1.4 Windows runtime.")
+    endif()
+    set(WINDOWSHELPER_MOSQUITTO_FILES)
+    foreach(file mosquitto.exe mosquitto_signal.exe mosquitto_passwd.exe NOTICE.md epl-v20 edl-v10)
+        if(NOT EXISTS "${WINDOWSHELPER_MOSQUITTO_DIR}/${file}")
+            message(FATAL_ERROR "Missing Mosquitto runtime file: ${file}")
+        endif()
+        list(APPEND WINDOWSHELPER_MOSQUITTO_FILES "${WINDOWSHELPER_MOSQUITTO_DIR}/${file}")
+    endforeach()
+    file(GLOB WINDOWSHELPER_MOSQUITTO_DLLS CONFIGURE_DEPENDS "${WINDOWSHELPER_MOSQUITTO_DIR}/*.dll")
+    list(APPEND WINDOWSHELPER_MOSQUITTO_FILES ${WINDOWSHELPER_MOSQUITTO_DLLS})
+    add_custom_command(TARGET WindowsHelperProtocolServers POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:WindowsHelperProtocolServers>/mosquitto"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${WINDOWSHELPER_MOSQUITTO_FILES}
+            "$<TARGET_FILE_DIR:WindowsHelperProtocolServers>/mosquitto"
+        VERBATIM
+    )
+    install(FILES ${WINDOWSHELPER_MOSQUITTO_FILES} DESTINATION bin/mosquitto)
+endif()
 if(WIN32)
     get_target_property(WINDOWSHELPER_PAHO_TYPE eclipse-paho-mqtt-c::paho-mqtt3as TYPE)
     if(WINDOWSHELPER_PAHO_TYPE STREQUAL "SHARED_LIBRARY")

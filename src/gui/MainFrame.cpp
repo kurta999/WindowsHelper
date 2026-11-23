@@ -370,6 +370,7 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	CanPlugin* can = app.GetCanPlugin();
 	ModbusPlugin* modbus = app.GetModbusPlugin();
 	MqttPlugin* mqtt = app.GetMqttPlugin();
+	ProtocolServersPlugin* protocol_servers = app.GetProtocolServersPlugin();
 	tray = std::make_unique<TrayIcon>(m_AntiLock, m_Screenshots, m_Backups, m_Settings);
 	tray->SetMainFrame(this);
 	SetIconTooltip(wxT("No measurements"));
@@ -492,6 +493,8 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 		AddPluginPage(modbus->CreatePage(*this, notebook_size), "ModbusMaster", wxART_PRINT);
 	if(mqtt && used_pages.mqtt_client())
 		AddPluginPage(mqtt->CreatePage(*this, notebook_size), "MQTT Client", wxART_NORMAL_FILE);
+	if(protocol_servers)
+		AddPluginPage(protocol_servers->CreatePage(*this, notebook_size), "Protocol Servers", wxART_NORMAL_FILE);
 	for(int id : {ID_CanLoadTxList, ID_CanSaveTxList, ID_CanLoadRxList, ID_CanSaveRxList,
 		ID_CanLoadMapping, ID_CanSaveMapping})
 		menuCan->Enable(id, can_panel.get() != nullptr);

@@ -1,0 +1,3 @@
+# Shows a "Sponsor" button on the repository page.
+# Replace the custom URL with your paypal.me link if you have one.
+custom: ["https://www.paypal.com/donate/?business=nmsstulaj%40gmail.com"]

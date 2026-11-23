@@ -27,6 +27,7 @@ constexpr std::array PAGE_NAMES{
     PageName{ "Log", settings_schema::Page_Log },
     PageName{ "Backup", settings_schema::Page_Backup },
     PageName{ "MqttClient", settings_schema::Page_MqttClient },
+    PageName{ "ProtocolServers", settings_schema::Page_ProtocolServers },
 };
 
 [[nodiscard]] char Lower(char value)
@@ -180,6 +181,7 @@ const std::vector<SettingName>& ConditionalSettings()
         { "Sensors", "ListeningIp" },
         { "ModbusMaster", "Device" },
         { "MqttClient", "ProfileFile" },
+        { "ProtocolServers", "ConfigFile" },
         { "CorsairLighting", "Enable" },
         { "CorsairLighting", "Effect" },
         { "CorsairLighting", "Direction" },

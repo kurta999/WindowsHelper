@@ -128,6 +128,7 @@ public:
     [[nodiscard]] CanPlugin* GetCanPlugin() const { return m_CanPlugin.Get(); }
     [[nodiscard]] ModbusPlugin* GetModbusPlugin() const { return m_ModbusPlugin.Get(); }
     [[nodiscard]] MqttPlugin* GetMqttPlugin() const { return m_MqttPlugin.Get(); }
+    [[nodiscard]] ProtocolServersPlugin* GetProtocolServersPlugin() const { return m_ProtocolServersPlugin.Get(); }
 
 private:
     // !\brief Register every subsystem's settings block with Settings.
@@ -153,6 +154,7 @@ private:
     PanelPlugin<CanPlugin> m_CanPlugin;
     PanelPlugin<ModbusPlugin> m_ModbusPlugin;
     PanelPlugin<MqttPlugin> m_MqttPlugin;
+    PanelPlugin<ProtocolServersPlugin> m_ProtocolServersPlugin;
 };
 
 DECLARE_APP(MyApp);

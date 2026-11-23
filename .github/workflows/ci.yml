@@ -349,4 +349,5 @@ jobs:
           path: |
             build/full/Release/WindowsHelper.exe
             build/full/Release/*.dll
+            build/full/Release/mosquitto/
           if-no-files-found: error

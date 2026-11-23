@@ -54,6 +54,7 @@ public:
     [[nodiscard]] bool did() const           { return Has(settings_schema::Page_Did); }
     [[nodiscard]] bool modbus_master() const { return Has(settings_schema::Page_ModbusMaster); }
     [[nodiscard]] bool mqtt_client() const { return Has(settings_schema::Page_MqttClient); }
+    [[nodiscard]] bool protocol_servers() const { return Has(settings_schema::Page_ProtocolServers); }
     [[nodiscard]] bool alarm_panel() const   { return Has(settings_schema::Page_AlarmPanel); }
     [[nodiscard]] bool time_tracker() const  { return Has(settings_schema::Page_TimeTracker); }
     [[nodiscard]] bool log() const           { return Has(settings_schema::Page_Log); }

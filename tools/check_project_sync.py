@@ -57,9 +57,10 @@ APP_LIBRARIES = (
     "windowshelper_can",
     "windowshelper_modbus",
     "windowshelper_mqtt",
+    "windowshelper_protocol_servers",
     "windowshelper_persistence",
 )
-APP_MODULES = ("WindowsHelperCan", "WindowsHelperModbus", "WindowsHelperMqtt")
+APP_MODULES = ("WindowsHelperCan", "WindowsHelperModbus", "WindowsHelperMqtt", "WindowsHelperProtocolServers")
 
 # Source lists CMake keeps in variables rather than in the add_library() call.
 APP_SOURCE_VARIABLES = (

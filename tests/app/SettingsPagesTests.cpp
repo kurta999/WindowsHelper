@@ -36,6 +36,7 @@ constexpr PagePin PAGE_PINS[] = {
     { &UsedPages::log, settings_schema::Page_Log, "Log" },
     { &UsedPages::backup, settings_schema::Page_Backup, "Backup" },
     { &UsedPages::mqtt_client, settings_schema::Page_MqttClient, "MqttClient" },
+    { &UsedPages::protocol_servers, settings_schema::Page_ProtocolServers, "ProtocolServers" },
 };
 }
 

@@ -1,0 +1,94 @@
+name: Bug report
+description: Something does not work as expected
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please fill in what you can — a partial report is better than none.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Opened the Modbus Master panel
+        2. Clicked ...
+        3. Expected ..., but ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - CAN-USB Transceiver / ISO-TP
+        - CAN scripts
+        - UDS DID Reader & Writer
+        - Modbus Master
+        - Command Executor
+        - TimeTracker
+        - CustomMacro / second keyboard
+        - Corsair G keys
+        - Sensors / graphs
+        - DirectoryBackup
+        - TCP backend / File Explorer Opener
+        - Settings / configuration files
+        - Build system
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows (x64)
+        - Windows (x86)
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The version shown in the title bar, or the commit hash you built.
+      placeholder: "1.7 / a1b2c3d"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build
+    attributes:
+      label: How did you build it?
+      options:
+        - Downloaded a release binary
+        - CMake + vcpkg
+        - Visual Studio solution (MSBuild)
+        - CMake on Linux
+    validations:
+      required: false
+
+  - type: input
+    id: hardware
+    attributes:
+      label: Hardware involved
+      description: Relevant for CAN, second keyboard, sensors and Corsair features.
+      placeholder: "Lawicel CAN USB / NUCLEO-G474RE / K95 RGB Platinum"
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and configuration
+      description: >
+        Paste the relevant part of `logfile.txt` and the configuration involved
+        (`settings.ini`, `Modbus.xml`, `TxList.xml`, ...). Remove anything private first.
+      render: shell
+    validations:
+      required: false

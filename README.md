@@ -72,6 +72,7 @@ An unfinished Qt port of this application is available at [QustomKeyboard](https
 | --- | --- |
 | **Modbus Master** | Modbus RTU/TCP master for coils, discrete inputs, holding and input registers, with XML or multi-device JSON layouts, sparse grouped reads, runtime register editing, byte-order selection, scaling, conditional colors, custom frames and live graphs |
 | **MQTT Client** | MQTT 3.1.1 and 5.0 client with multiple broker profiles, wildcard and shared subscriptions, a topic browser, publish templates, scheduled publishes, request/reply, traffic recording, and live watches |
+| **Protocol Servers** | Modbus TCP and RTU slave with an editable register map, plus a managed MQTT broker with TCP, TLS, and WebSocket listeners |
 | **Command Executor** | Bind commands to GUI buttons with parameter support, executed on button click |
 | **TerminalHotkey** | System-wide terminal hotkey, similar to Linux. Launchable from Windows Explorer using the current path, or from the Desktop |
 | **File Explorer Opener** | Open a file explorer window by sending a specific TCP packet to the application |
@@ -83,6 +84,8 @@ An unfinished Qt port of this application is available at [QustomKeyboard](https
 **Modbus Master** — Registers can be configured in `Modbus.xml` or a multi-device JSON file selected through `[ModbusMaster] Device` in `settings.ini`. JSON layouts can be switched and edited at runtime; layout/style changes are persisted with a backup. The GUI supports typed and scaled values, byte-order changes, conditional colors, custom RTU/TCP commands, live value graphs, and CSV communication-log export. Register types include `(u)int16_t`, `(u)int32_t`, `(u)int64_t`, `float` and `double`.
 
 **MQTT Client** — Add `MqttClient` to `[App] UsedPages` in `settings.ini` and restart. In **Connections**, create a profile with a URI such as `tcp://localhost:1883`, `ssl://broker:8883`, or `wss://broker/mqtt`. Select a profile in the toolbar to direct publishing and subscriptions to that broker. Use **Subscriptions** to add topic filters and browse topics that have delivered messages. **Publish** accepts text, JSON, hex, and binary files. **Log** records traffic and exports JSON Lines or CSV. **Watch** graphs numeric payloads or fields selected by a JSON Pointer such as `/sensor/temperature`.
+
+**Protocol Servers** — Add `ProtocolServers` to `[App] UsedPages` and restart. Start either service from its tab. The initial Modbus endpoint is `127.0.0.1:1502` with unit 1 and address 0 in each table. The initial MQTT endpoint is `tcp://127.0.0.1:1883`. [Setup and protocol coverage](docs/protocol-servers.md)
 
 Profiles are stored in `mqtt-profiles.json`. Set `[MqttClient] ProfileFile` to use another workspace, then restart. Remembered passwords, private key passphrases, and WebSocket headers use Windows Credential Manager or the system secret store on supported Linux builds. Profile exports omit those credentials and disable startup connections when imported. TLS verifies the certificate and host. Select a PEM CA bundle for private brokers or when OpenSSL has no trust bundle configured. The optional offline publish queue is held in memory and expires messages by age.
 
@@ -281,6 +284,8 @@ ctest --test-dir build -C Release --output-on-failure
 The executable is generated as `build/Release/WindowsHelper.exe` with a Visual Studio generator, or `build/WindowsHelper.exe` with a single-configuration generator such as Ninja.
 
 Keep `WindowsHelperCan.dll`, `WindowsHelperModbus.dll`, and `WindowsHelperMqtt.dll` next to the executable. WindowsHelper loads each plugin when `[App] UsedPages` includes its associated page (`CanSender` or `Did`, `ModbusMaster`, or `MqttClient`). Restart WindowsHelper after changing that list. The plugins use the same shared wxWidgets build as the executable. The MQTT plugin also needs the Eclipse Paho and OpenSSL runtime DLLs, copied to the build output by vcpkg.
+
+Keep `WindowsHelperProtocolServers.dll` next to the executable to enable `ProtocolServers`. Windows release packages place the MQTT broker runtime in the adjacent `mosquitto` directory. [Protocol Servers packaging](docs/protocol-servers.md#build-and-package)
 
 To build and run only the dependency-free core unit tests:
 
