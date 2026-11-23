@@ -63,7 +63,10 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         set(WINDOWSHELPER_SQLITE_TARGET unofficial::sqlite3::sqlite3)
     else()
         find_package(SQLite3 REQUIRED)
-        set(WINDOWSHELPER_SQLITE_TARGET SQLite::SQLite3)
+        if(NOT TARGET SQLite3::SQLite3)
+            add_library(SQLite3::SQLite3 ALIAS SQLite::SQLite3)
+        endif()
+        set(WINDOWSHELPER_SQLITE_TARGET SQLite3::SQLite3)
     endif()
 endif()
 
@@ -362,7 +365,7 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         src/TimeTrackerStorage.cpp
     )
     target_include_directories(windowshelper_persistence PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-    target_link_libraries(windowshelper_persistence PUBLIC ${WINDOWSHELPER_SQLITE_TARGET})
+    target_link_libraries(windowshelper_persistence PUBLIC Boost::headers ${WINDOWSHELPER_SQLITE_TARGET})
     windowshelper_configure_own_target(windowshelper_persistence)
     add_library(WindowsHelper::Persistence ALIAS windowshelper_persistence)
 endif()
@@ -548,6 +551,8 @@ if(NOT WIN32)
     set(WINDOWSHELPER_FMT_LIBRARY fmt::fmt)
 endif()
 find_package(Threads REQUIRED)
+# Some Paho packages reference OpenSSL targets without loading the dependency.
+find_package(OpenSSL REQUIRED COMPONENTS SSL)
 find_package(eclipse-paho-mqtt-c CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 

@@ -90,13 +90,13 @@ wxMenu* TrayIcon::CreatePopupMenu()
 	std::unique_ptr<AlarmEntryHandler>& alarm_entry = wxGetApp().alarm_entry;
 	max_alarms = 0;
 	/* Names out under the lock, menu items appended outside it. */
-	std::vector<wxString> alarm_names;
+	std::vector<std::string> alarm_names;
 	alarm_entry->WithModel([&](AlarmEntryHandler::Model& model)
 	{
 		for(const auto& entry : model.entries)
 			alarm_names.push_back(entry->name);
 	});
-	for(const wxString& name : alarm_names)
+	for(const std::string& name : alarm_names)
 	{
 		wxMenuItem* item = popup->Append(TrayIcon::ID::DoAlarm + max_alarms++, name);
 		item->SetBitmap(wxArtProvider::GetBitmap(wxART_TICK_MARK, wxART_OTHER, mainFrame->GetMainWindowOfCompositeControl()->FromDIP(wxSize(14, 14))));

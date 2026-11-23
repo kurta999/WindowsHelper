@@ -3,33 +3,44 @@
   "name": "windows-helper",
   "version-string": "1.7",
   "builtin-baseline": "89dd0f4d241136b843fb55813b2f0fa6448c204d",
+  "default-features": ["boost", "wxwidgets"],
   "dependencies": [
-    "boost-algorithm",
-    "boost-asio",
-    "boost-circular-buffer",
-    "boost-crc",
-    "boost-date-time",
-    "boost-endian",
-    "boost-foreach",
-    "boost-lexical-cast",
-    "boost-multiprecision",
-    "boost-optional",
-    "boost-predef",
-    "boost-program-options",
-    "boost-property-tree",
-    "boost-range",
-    "boost-smart-ptr",
-    "boost-stacktrace",
-    "boost-system",
-    "boost-tokenizer",
-    "boost-utility",
     "fmt",
     "gtest",
     "hidapi",
     "lodepng",
     "nlohmann-json",
     "paho-mqtt",
-    "sqlite3",
-    "wxwidgets"
-  ]
+    "sqlite3"
+  ],
+  "features": {
+    "boost": {
+      "description": "Install Boost through vcpkg for local builds",
+      "dependencies": [
+        "boost-algorithm",
+        "boost-asio",
+        "boost-circular-buffer",
+        "boost-crc",
+        "boost-date-time",
+        "boost-endian",
+        "boost-foreach",
+        "boost-lexical-cast",
+        "boost-multiprecision",
+        "boost-optional",
+        "boost-predef",
+        "boost-program-options",
+        "boost-property-tree",
+        "boost-range",
+        "boost-smart-ptr",
+        "boost-stacktrace",
+        "boost-system",
+        "boost-tokenizer",
+        "boost-utility"
+      ]
+    },
+    "wxwidgets": {
+      "description": "Install wxWidgets through vcpkg for local builds",
+      "dependencies": ["wxwidgets"]
+    }
+  }
 }

@@ -12,6 +12,7 @@
 #include <charconv>
 #include <cmath>
 #include <deque>
+#include <initializer_list>
 #include <map>
 #include <stdexcept>
 
@@ -32,6 +33,12 @@ std::string Utf8(const wxString& value)
 {
     const auto bytes = value.ToUTF8();
     return bytes.length() ? std::string(bytes.data(), bytes.length()) : std::string{};
+}
+
+wxArrayString ChoiceLabels(std::initializer_list<wxString> labels)
+{
+    // Use the exported constructor so the prebuilt DLL owns the array construction.
+    return wxArrayString(labels.size(), labels.begin());
 }
 
 const char* StateName(State state)
@@ -131,9 +138,9 @@ public:
         m_grid->Append(new wxIntProperty(name, wxPG_LABEL, value));
     }
 
-    void Choose(const char* name, const wxArrayString& options, int value)
+    void Choose(const char* name, std::initializer_list<wxString> options, int value)
     {
-        m_grid->Append(new wxEnumProperty(name, wxPG_LABEL, options, wxArrayInt{}, value));
+        m_grid->Append(new wxEnumProperty(name, wxPG_LABEL, ChoiceLabels(options), wxArrayInt{}, value));
     }
 
     void Flag(const char* name, bool value)
@@ -814,7 +821,7 @@ struct Panel::Impl
         publishTopic = new wxTextCtrl(page, wxID_ANY);
         row->Add(publishTopic, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
         row->Add(new wxStaticText(page, wxID_ANY, "QoS"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 4);
-        publishQos = new wxChoice(page, wxID_ANY, wxDefaultPosition, wxDefaultSize, {"0", "1", "2"});
+        publishQos = new wxChoice(page, wxID_ANY, wxDefaultPosition, wxDefaultSize, ChoiceLabels({"0", "1", "2"}));
         publishQos->SetSelection(0);
         row->Add(publishQos, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
         retain = new wxCheckBox(page, wxID_ANY, "Retain");
@@ -823,7 +830,7 @@ struct Panel::Impl
 
         row = new wxBoxSizer(wxHORIZONTAL);
         row->Add(new wxStaticText(page, wxID_ANY, "Payload"), 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 8);
-        encoding = new wxChoice(page, wxID_ANY, wxDefaultPosition, wxDefaultSize, {"UTF-8", "JSON", "Hex"});
+        encoding = new wxChoice(page, wxID_ANY, wxDefaultPosition, wxDefaultSize, ChoiceLabels({"UTF-8", "JSON", "Hex"}));
         encoding->SetSelection(0);
         row->Add(encoding, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 6);
         Button(page, row, "Load file", [this] { LoadPayload(); });
@@ -903,10 +910,11 @@ struct Panel::Impl
         logFilter->SetDescriptiveText("Filter by topic or result");
         row->Add(logFilter, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, 5);
         directionFilter = new wxChoice(page, wxID_ANY, wxDefaultPosition, wxDefaultSize,
-            {"All directions", "RX", "TX", "Connection", "Subscription"});
+            ChoiceLabels({"All directions", "RX", "TX", "Connection", "Subscription"}));
         directionFilter->SetSelection(0);
         row->Add(directionFilter, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 5);
-        qosFilter = new wxChoice(page, wxID_ANY, wxDefaultPosition, wxDefaultSize, {"All QoS", "QoS 0", "QoS 1", "QoS 2"});
+        qosFilter = new wxChoice(page, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+            ChoiceLabels({"All QoS", "QoS 0", "QoS 1", "QoS 2"}));
         qosFilter->SetSelection(0);
         row->Add(qosFilter, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 5);
         onlyActiveLog = new wxCheckBox(page, wxID_ANY, "Active profile only");

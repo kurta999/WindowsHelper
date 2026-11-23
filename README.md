@@ -302,7 +302,7 @@ ctest --test-dir build-tests -C Release --output-on-failure
 
 Use a recent compiler — GCC 13+ or Clang 17+ recommended.
 
-1. Install development packages for Boost, wxWidgets, fmt, SQLite, LodePNG, HIDAPI, Eclipse Paho MQTT C with TLS, and nlohmann JSON.
+1. Install development packages for Boost, wxWidgets, fmt, SQLite, LodePNG, HIDAPI, Eclipse Paho MQTT C with TLS, OpenSSL, and nlohmann JSON.
 2. Run the following from the project root:
 
 ```bash

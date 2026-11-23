@@ -50,6 +50,14 @@ jobs:
         shell: pwsh
         run: .\vcpkg\bootstrap-vcpkg.bat -disableMetrics
 
+      - name: Install prebuilt Boost
+        shell: pwsh
+        run: .\.github\scripts\install-boost.ps1
+
+      - name: Install prebuilt wxWidgets
+        shell: pwsh
+        run: .\.github\scripts\install-wxwidgets.ps1
+
       # Configure first so dependency builds are not traced into the CodeQL database.
       - name: Configure application
         shell: pwsh
@@ -59,6 +67,11 @@ jobs:
           -A x64
           -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake"
           -DVCPKG_TARGET_TRIPLET=x64-windows
+          -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON
+          -DBoost_DIR="$env:WINDOWSHELPER_BOOST_DIR"
+          -DBoost_USE_STATIC_LIBS=ON
+          -DwxWidgets_ROOT_DIR="$env:WINDOWSHELPER_WX_ROOT"
+          -DwxWidgets_LIB_DIR="$env:WINDOWSHELPER_WX_LIB_DIR"
           -DWINDOWSHELPER_BUILD_APP=ON
           -DWINDOWSHELPER_WARNINGS_AS_ERRORS=ON
           -DBUILD_TESTING=OFF

@@ -114,6 +114,7 @@ jobs:
             libpaho-mqtt-dev \
             nlohmann-json3-dev \
             libsqlite3-dev \
+            libssl-dev \
             libwxgtk3.2-dev
 
       # WARNINGS_AS_ERRORS stays off: the legacy GUI sources still produce
@@ -132,11 +133,8 @@ jobs:
           -DWINDOWSHELPER_ENABLE_SANITIZERS=ON
           -DBUILD_TESTING=ON
 
-      - name: Build test targets
-        run: >-
-          cmake --build build/app-sanitizers --parallel
-          --target WindowsHelperCoreTests WindowsHelperExternalTests WindowsHelperModbusTests
-          WindowsHelperE2ETests WindowsHelperAppTests WindowsHelperProtocolServersTests WindowsHelperMqttTests
+      - name: Build application, plugins and tests
+        run: cmake --build build/app-sanitizers --parallel
 
       - name: Test
         env:
@@ -216,6 +214,7 @@ jobs:
             libpaho-mqtt-dev \
             nlohmann-json3-dev \
             libsqlite3-dev \
+            libssl-dev \
             libwxgtk3.2-dev
 
       - name: Configure coverage
@@ -296,6 +295,14 @@ jobs:
         shell: pwsh
         run: .\vcpkg\bootstrap-vcpkg.bat -disableMetrics
 
+      - name: Install prebuilt Boost
+        shell: pwsh
+        run: .\.github\scripts\install-boost.ps1
+
+      - name: Install prebuilt wxWidgets
+        shell: pwsh
+        run: .\.github\scripts\install-wxwidgets.ps1
+
       - name: Stage pinned Mosquitto runtime
         shell: pwsh
         run: |
@@ -318,6 +325,11 @@ jobs:
           -A x64
           -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake"
           -DVCPKG_TARGET_TRIPLET=x64-windows
+          -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON
+          -DBoost_DIR="$env:WINDOWSHELPER_BOOST_DIR"
+          -DBoost_USE_STATIC_LIBS=ON
+          -DwxWidgets_ROOT_DIR="$env:WINDOWSHELPER_WX_ROOT"
+          -DwxWidgets_LIB_DIR="$env:WINDOWSHELPER_WX_LIB_DIR"
           -DWINDOWSHELPER_BUILD_APP=ON
           -DWINDOWSHELPER_BUILD_EXTERNAL_TESTS=ON
           -DWINDOWSHELPER_WARNINGS_AS_ERRORS=ON
@@ -327,6 +339,14 @@ jobs:
 
       - name: Build Release
         run: cmake --build build/full --config Release --parallel
+
+      - name: Stage wxWidgets runtime DLLs
+        shell: pwsh
+        run: |
+          $dlls = Get-ChildItem -LiteralPath $env:WINDOWSHELPER_WX_LIB_DIR -Filter '*.dll' |
+            Where-Object Name -NotMatch '\d+ud(?:_|\.)'
+          if (-not $dlls) { throw 'No wxWidgets release DLLs found' }
+          $dlls | Copy-Item -Destination build/full/Release
 
       - name: Test Release
         run: >-

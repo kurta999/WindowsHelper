@@ -66,10 +66,11 @@ ModbusConditionalColorsDialog::ModbusConditionalColorsDialog(wxWindow* parent)
 void ModbusConditionalColorsDialog::CreateRuleControls(wxSizer* parent, size_t index)
 {
     auto* box = new wxStaticBoxSizer(wxVERTICAL, this, wxString::Format("Rule %zu", index + 1));
-    const wxArrayString comparisons{ "Not used", "Equal to", "Greater than", "Less than",
+    const wxString comparisons[]{ "Not used", "Equal to", "Greater than", "Less than",
         "Greater than or equal", "Less than or equal" };
     auto& controls = m_controls[index];
-    controls.comparison = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, comparisons);
+    controls.comparison = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+        static_cast<int>(std::size(comparisons)), comparisons);
     controls.value = new wxSpinCtrlDouble(this, wxID_ANY, "0", wxDefaultPosition, wxDefaultSize,
         wxSP_ARROW_KEYS, -1.0e12, 1.0e12, 0, 0.1);
     controls.useColor = new wxCheckBox(this, wxID_ANY, "Text color");
