@@ -464,7 +464,7 @@ void ModbusDataPanel::BuildActionToolbar(wxSizer& parent)
     m_GraphButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
     {
         if(!m_GraphFrame)
-            m_GraphFrame = new ModbusGraphFrame(this);
+            m_GraphFrame = new ModbusGraphFrame(this, m_handler);
         m_GraphFrame->Show();
         m_GraphFrame->Raise();
     });
@@ -865,7 +865,7 @@ void ModbusDataPanel::WatchItemInGraph(ModbusItemPanel* item_panel, size_t item_
     }
 
     if(!m_GraphFrame)
-        m_GraphFrame = new ModbusGraphFrame(this);
+        m_GraphFrame = new ModbusGraphFrame(this, m_handler);
     if(!m_GraphFrame->AddItem(table, item_index, name))
     {
         wxMessageBox("This item is already watched or the graph is full.", "Modbus graph",

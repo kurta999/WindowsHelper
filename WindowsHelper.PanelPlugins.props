@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Condition="'$(WindowsHelperPlugin)' == ''">
+    <ProjectReference Include="WindowsHelperCan.vcxproj">
+      <Project>{D2037C4C-AEEA-46E6-B0B7-90E5EE1EE8F3}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="WindowsHelperModbus.vcxproj">
+      <Project>{9A348B12-4E83-47E9-8738-C5506131CED1}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+    <ProjectReference Include="WindowsHelperMqtt.vcxproj">
+      <Project>{CDF2324B-C1C6-436E-A948-F45A1BCA7CA9}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+    </ProjectReference>
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(WindowsHelperPlugin)' != ''">
+    <TargetName>$(MSBuildProjectName)</TargetName>
+    <IntDir>$(Platform)\$(Configuration)\$(MSBuildProjectName)\obj\</IntDir>
+    <WxConfiguration>u</WxConfiguration>
+    <WxConfiguration Condition="'$(Configuration)' == 'Debug'">ud</WxConfiguration>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup Condition="'$(WindowsHelperPlugin)' != ''">
+    <Link>
+      <AdditionalDependencies>wxbase$(WxLibraryVersion)$(WxConfiguration).lib;wxmsw$(WxLibraryVersion)$(WxConfiguration)_core.lib;wxmsw$(WxLibraryVersion)$(WxConfiguration)_aui.lib;Shlwapi.lib;Urlmon.lib;Wlanapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <OutputFile>$(OutDir)$(TargetName).dll</OutputFile>
+    </Link>
+    <PreBuildEvent>
+      <Command />
+    </PreBuildEvent>
+  </ItemDefinitionGroup>
+
+  <ItemGroup Condition="'$(WindowsHelperPlugin)' != ''">
+    <ClCompile Remove="@(ClCompile)" />
+    <ResourceCompile Remove="@(ResourceCompile)" />
+    <ClCompile Include="src\pch.cpp">
+      <PrecompiledHeader>Create</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="libs\bitfield\8byte.c;libs\bitfield\bitarray.c;libs\bitfield\bitfield.c;libs\bitfield\read.c;libs\bitfield\write.c;
+                        src\Logger.cpp;src\SerialPortBase.cpp;src\SettingsSchema.cpp;src\Utils.cpp;
+                        src\utils\AsyncSerial.cpp;src\utils\TextStyleXml.cpp;src\utils\WindowsCommand.cpp;src\utils\XmlDocument.cpp;
+                        src\CanCodecs.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\plugins\BusPluginSupport.cpp;src\gui\BitFieldEditorDialog.cpp;src\gui\GridBuilder.cpp;
+                        src\gui\LogRecordingBar.cpp;src\gui\MenuCommand.cpp;src\gui\Prompts.cpp;src\gui\StatusLabel.cpp;
+                        src\gui\TextStylePanel.cpp;src\gui\WxClipboard.cpp" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(WindowsHelperPlugin)' == 'Can'">
+    <ClCompile Include="libs\isotp\isotp.c;src\CanDeviceFactory.cpp;src\CanDeviceLawicel.cpp;src\CanDeviceStm32.cpp;
+                        src\CanEntryHandler.cpp;src\CanFrameLog.cpp;src\CanIsoTpEndpoint.cpp;src\CanScriptHandler.cpp;
+                        src\CanSerialPort.cpp;src\CanXmlLoaders.cpp;src\DidHandler.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\plugins\CanPlugin.cpp;src\gui\CanPanel\CanGrids.cpp;src\gui\CanPanel\CanLogPanel.cpp;
+                        src\gui\CanPanel\CanPanel.cpp;src\gui\CanPanel\CanScriptPanel.cpp;src\gui\CanPanel\CanSenderPanel.cpp;
+                        src\gui\CanPanel\CanUdsRawDialog.cpp;src\gui\DidPanel.cpp" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(WindowsHelperPlugin)' == 'Modbus'">
+    <ClCompile Include="src\ModbusClient.cpp;src\ModbusFrameLog.cpp;src\ModbusHandler.cpp;src\ModbusItemRender.cpp;
+                        src\ModbusJsonPersistence.cpp;src\ModbusMasterSerialPort.cpp;src\ModbusValueIo.cpp;src\ModbusXmlLoaders.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\plugins\ModbusPlugin.cpp;src\gui\ModbusDataPanel.cpp;src\gui\ModbusDialogs.cpp;
+                        src\gui\ModbusGraphView.cpp;src\gui\ModbusMasterPanel.cpp" />
+  </ItemGroup>
+  <ItemDefinitionGroup Condition="'$(WindowsHelperPlugin)' == 'Mqtt'">
+    <Link>
+      <AdditionalDependencies>paho-mqtt3as.lib;Advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+
+  <ItemGroup Condition="'$(WindowsHelperPlugin)' == 'Mqtt'">
+    <ClCompile Include="src\MqttClient.cpp;src\MqttConfig.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\plugins\MqttPlugin.cpp;src\gui\MqttPanel.cpp;src\gui\MqttWorkspace.cpp" />
+  </ItemGroup>
+</Project>

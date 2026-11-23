@@ -137,16 +137,18 @@ void TrayIcon::OnReload(wxCommandEvent& WXUNUSED(event))
 	LOG(LogLevel::Verbose, "reload 1");
 	m_Settings.LoadFile();
 	LOG(LogLevel::Verbose, "reload 2");
-	std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-	can_handler->LoadFiles();
+	if(auto* can = wxGetApp().GetCanPlugin())
+		can->ReloadFiles(mainFrame->can_panel.get());
 	LOG(LogLevel::Verbose, "reload 3");
-	mainFrame->main_panel->UpdateKeybindings();
+	if(mainFrame->main_panel)
+		mainFrame->main_panel->UpdateKeybindings();
 	LOG(LogLevel::Verbose, "reload 3-2");
-	mainFrame->timesheet_panel->UpdateWorkingDays();
+	if(mainFrame->timesheet_panel)
+		mainFrame->timesheet_panel->UpdateWorkingDays();
 	LOG(LogLevel::Verbose, "reload 4");
-	mainFrame->can_panel->RefreshSubpanels();
 	LOG(LogLevel::Verbose, "reload 6");
-	mainFrame->cmd_panel->ReloadCommands();
+	if(mainFrame->cmd_panel)
+		mainFrame->cmd_panel->ReloadCommands();
 	LOG(LogLevel::Normal, "Settings has been reloaded");
 	mainFrame->SetCurrentPage(m_Settings.default_page);
 }

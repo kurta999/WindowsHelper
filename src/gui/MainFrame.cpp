@@ -7,6 +7,9 @@
 
 MyFrame::~MyFrame()
 {
+	m_10msTimer.Stop();
+	m_100msTimer.Stop();
+	tray.reset();
 #ifdef _WIN32
 	if(m_RazerMouse)
 		m_RazerMouse->StopButtonInput();
@@ -186,23 +189,32 @@ void MyFrame::OnSaveBsecCache(wxCommandEvent& event)
 void MyFrame::OnSaveEverything(wxCommandEvent& event)
 {
 	m_Settings.SaveFile(false);
-	std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
+	MyApp& app = wxGetApp();
+	if(auto* can = app.GetCanPlugin())
+		can->SaveFiles();
 
-	if(can_handler)
-	{
-		std::filesystem::path path = "TxList.xml";
-		can_handler->SaveTxList(path);
-		path = "RxList.xml";
-		can_handler->SaveRxList(path);
-		path = "FrameMapping.xml";
-		can_handler->SaveMapping(path);
-	}
-
-	std::unique_ptr<CmdExecutor>& cmd_executor = wxGetApp().cmd_executor;
+	std::unique_ptr<CmdExecutor>& cmd_executor = app.cmd_executor;
 	if(cmd_executor)
 		cmd_executor->Save();
 
 	PostAppNotification(SimpleNotification{SimpleNotificationKind::EverythingSaved});
+}
+
+void MyFrame::AddPluginPage(PluginPage page, const char* title, const wxArtID& icon)
+{
+	m_pendingPages.push_back({page.window, title, icon});
+	const wxWeakRef<wxWindow> window(page.window);
+	if(page.tick)
+		m_tick10ms.Register([window, tick = page.tick]
+		{
+			if(window)
+				tick(*window.get());
+		});
+	m_resizeTargets.push_back([window, resize = page.resize](const wxSize& size)
+	{
+		if(window)
+			resize(*window.get(), size);
+	});
 }
 
 void MyFrame::OnEditSettings(wxCommandEvent& WXUNUSED(event))
@@ -354,7 +366,11 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	: wxFrame(NULL, wxID_ANY, title), m_AntiLock(anti_lock), m_Screenshots(screenshots),
 	  m_Backups(backups), m_Settings(settings), backup_progress(this, backups)
 {
-	tray = new TrayIcon(m_AntiLock, m_Screenshots, m_Backups, m_Settings);
+	MyApp& app = wxGetApp();
+	CanPlugin* can = app.GetCanPlugin();
+	ModbusPlugin* modbus = app.GetModbusPlugin();
+	MqttPlugin* mqtt = app.GetMqttPlugin();
+	tray = std::make_unique<TrayIcon>(m_AntiLock, m_Screenshots, m_Backups, m_Settings);
 	tray->SetMainFrame(this);
 	SetIconTooltip(wxT("No measurements"));
 	
@@ -379,20 +395,20 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	/* Six menu items, one page, nothing of the frame's in between. These
 	   were six named one-line forwarders plus six event-table rows and six
 	   declarations. */
-	const auto bind_can_menu = [this](int id, void (CanPanel::*action)())
+	const auto bind_can_menu = [this, can](int id, CanFileAction action)
 	{
-		Bind(wxEVT_MENU, [this, action](wxCommandEvent&)
+		Bind(wxEVT_MENU, [this, can, action](wxCommandEvent&)
 		{
 			if(can_panel)
-				(can_panel->*action)();
+				can->RunFileAction(*can_panel.get(), action);
 		}, id);
 	};
-	bind_can_menu(ID_CanLoadTxList, &CanPanel::LoadTxList);
-	bind_can_menu(ID_CanSaveTxList, &CanPanel::SaveTxList);
-	bind_can_menu(ID_CanLoadRxList, &CanPanel::LoadRxList);
-	bind_can_menu(ID_CanSaveRxList, &CanPanel::SaveRxList);
-	bind_can_menu(ID_CanLoadMapping, &CanPanel::LoadMapping);
-	bind_can_menu(ID_CanSaveMapping, &CanPanel::SaveMapping);
+	bind_can_menu(ID_CanLoadTxList, CanFileAction::LoadTx);
+	bind_can_menu(ID_CanSaveTxList, CanFileAction::SaveTx);
+	bind_can_menu(ID_CanLoadRxList, CanFileAction::LoadRx);
+	bind_can_menu(ID_CanSaveRxList, CanFileAction::SaveRx);
+	bind_can_menu(ID_CanLoadMapping, CanFileAction::LoadMapping);
+	bind_can_menu(ID_CanSaveMapping, CanFileAction::SaveMapping);
 	menuCan->Append(ID_CanSaveAll, "&Save all CAN", "Save TX,RX List & CAN mapping")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	menuCan->Append(ID_CmdExecutorSave, "&Save CMDs", "Save commands from CMD Executor")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
 	menuCan->Append(ID_BsecSaveCache, "&Save BSEC", "Save BSEC Cache")->SetBitmap(wxArtProvider::GetBitmap(wxART_FILE_SAVE, wxART_OTHER, FromDIP(wxSize(16, 16))));
@@ -435,9 +451,9 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	CustomMacro* macros = CustomMacro::Get();
 	Sensors* sensors = Sensors::Get();
 
-	/* One lookup for the whole list. Nine of them stood here, and the moment a
-	   page needed two services the line asked twice. */
-	MyApp& app = wxGetApp();
+	if((!can && (used_pages.can() || used_pages.did())) || (!modbus && used_pages.modbus_master())
+		|| (!mqtt && used_pages.mqtt_client()))
+		used_pages.Enable(settings_schema::Page_Log);
 	/* Named rather than positional: thirteen references in a row is a list
 	   nobody can check by eye, and two of the same type in the wrong order
 	   would compile. */
@@ -448,7 +464,9 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 			.anti_lock = m_AntiLock,
 			.screenshots = m_Screenshots,
 			.corsair_hid = *app.corsair_hid,
-			.can_port = *app.can_port,
+			.can = can,
+			.modbus = modbus,
+			.mqtt = mqtt,
 			.sensors = *sensors,
 			.database = *DatabaseLogic::Get(),
 			.bsec = *BsecHandler::Get(),
@@ -462,9 +480,23 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 		m_Screenshots, *app.idle_power_saver, *macros);
 	file_panel          = CreatePage<FilePanel>(used_pages.file_browser(), "File Browser", wxART_FILE_OPEN, this);
 	cmd_panel           = CreatePage<CmdExecutorPanelBase>(used_pages.cmd_executor(), "CMD Executor", wxART_FILE_OPEN, this, *app.cmd_executor, notebook_size);
-	can_panel           = CreatePage<CanPanel>(used_pages.can(), "CAN Sender", wxART_REMOVABLE, this, *app.can_entry, *app.can_port, notebook_size);
-	did_panel           = CreatePage<DidPanel>(used_pages.did(), "DID", wxART_FIND, this, *app.can_entry, *app.did_handler);
-	modbus_master_panel = CreatePage<ModbusMasterPanel>(used_pages.modbus_master(), "ModbusMaster", wxART_PRINT, this, *app.modbus_handler, notebook_size);
+	if(can && used_pages.can())
+	{
+		const PluginPage page = can->CreateSenderPage(*this, notebook_size);
+		can_panel = page.window;
+		AddPluginPage(page, "CAN Sender", wxART_REMOVABLE);
+	}
+	if(can && used_pages.did())
+		AddPluginPage(can->CreateDidPage(*this), "DID", wxART_FIND);
+	if(modbus && used_pages.modbus_master())
+		AddPluginPage(modbus->CreatePage(*this, notebook_size), "ModbusMaster", wxART_PRINT);
+	if(mqtt && used_pages.mqtt_client())
+		AddPluginPage(mqtt->CreatePage(*this, notebook_size), "MQTT Client", wxART_NORMAL_FILE);
+	for(int id : {ID_CanLoadTxList, ID_CanSaveTxList, ID_CanLoadRxList, ID_CanSaveRxList,
+		ID_CanLoadMapping, ID_CanSaveMapping})
+		menuCan->Enable(id, can_panel.get() != nullptr);
+	menuCan->Enable(ID_CanSaveAll, can != nullptr);
+	Bind(wxEVT_MENU, [can](wxCommandEvent&) { if(can) can->SaveFiles(); }, ID_CanSaveAll);
 	alarm_panel         = CreatePage<AlarmPanel>(used_pages.alarm_panel(), "AlarmPanel", wxART_TICK_MARK, this, *app.alarm_entry);
 	timesheet_panel     = CreatePage<TimeTrackerPanel>(used_pages.time_tracker(), "Timesheet", wxART_PLUS, this,
 		*app.time_tracker, *app.working_days);
@@ -504,12 +536,12 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	SetCurrentPage(m_Settings.default_page);
 	Show(!m_Settings.minimize_on_startup);
 
-	m_10msTimer = new wxTimer(this, ID_10msTimer);
-	Connect(m_10msTimer->GetId(), wxEVT_TIMER, wxTimerEventHandler(MyFrame::On10msTimer), NULL, this);
-	m_10msTimer->Start(100, false);	
-	m_100msTimer = new wxTimer(this, ID_100msTimer);
-	Connect(m_100msTimer->GetId(), wxEVT_TIMER, wxTimerEventHandler(MyFrame::On100msTimer), NULL, this);
-	m_100msTimer->Start(100, false);
+	m_10msTimer.SetOwner(this, ID_10msTimer);
+	Bind(wxEVT_TIMER, &MyFrame::On10msTimer, this, ID_10msTimer);
+	m_10msTimer.Start(100);
+	m_100msTimer.SetOwner(this, ID_100msTimer);
+	Bind(wxEVT_TIMER, &MyFrame::On100msTimer, this, ID_100msTimer);
+	m_100msTimer.Start(100);
 
 	//wxWindow::RegisterHotKey(HOTKEY_ID_NUM_LOCK, wxMOD_NONE, VK_NUMLOCK);
 	//SetClientSize(800, 600);

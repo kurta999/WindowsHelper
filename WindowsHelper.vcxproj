@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -37,7 +37,7 @@
   <PropertyGroup Label="Globals">
     <VCProjectVersion>16.0</VCProjectVersion>
     <Keyword>Win32Proj</Keyword>
-    <ProjectGuid>{ade7b13d-6e35-430f-a5d4-84bca4fc4f9d}</ProjectGuid>
+    <ProjectGuid Condition="'$(WindowsHelperPlugin)' == ''">{ade7b13d-6e35-430f-a5d4-84bca4fc4f9d}</ProjectGuid>
     <RootNamespace>WindowsHelper</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
     <WxLibraryVersion Condition="'$(WxLibraryVersion)'==''">33</WxLibraryVersion>
@@ -100,6 +100,9 @@
     <PlatformToolset>v145</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(WindowsHelperPlugin)' != ''" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings">
@@ -167,9 +170,8 @@
     <LinkIncremental>false</LinkIncremental>
     <IntDir>$(Platform)\$(Configuration)\$(ProjectName)\obj\</IntDir>
   </PropertyGroup>
-  <PropertyGroup Label="Vcpkg" Condition="'$(Configuration)|$(Platform)'=='Static Release|x64'">
-    <VcpkgUseStatic>true</VcpkgUseStatic>
-    <VcpkgUseMD>true</VcpkgUseMD>
+  <PropertyGroup>
+    <OutDir Condition="'$(SolutionDir)' != ''">$(SolutionDir)$(Platform)\$(Configuration)\</OutDir>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
@@ -272,10 +274,10 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>false</SDLCheck>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;_CRT_SECURE_NO_WARNINGS;__WXMSW__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WXUSINGDLL=1;WIN32;NDEBUG;_WINDOWS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;_CRT_SECURE_NO_WARNINGS;__WXMSW__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_lib\mswud;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\boost\boost_1_83_0;.\libs;.\src;.\src\interface;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll\mswud;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\boost\boost_1_83_0;.\libs;.\src;.\src\interface;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <PrecompiledHeader>Use</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.hpp</PrecompiledHeaderFile>
@@ -286,11 +288,11 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
-      <AdditionalLibraryDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_lib;Z:\libs\boost\boost_1_83_0\stage\lib;C:\hidapi</AdditionalLibraryDirectories>
-      <AdditionalDependencies>wxbase$(WxLibraryVersion)u.lib;wxmsw$(WxLibraryVersion)u_core.lib;wxmsw$(WxLibraryVersion)u_stc.lib;wxmsw$(WxLibraryVersion)u_aui.lib;wxmsw$(WxLibraryVersion)u_propgrid.lib;wxtiff.lib;wxjpeg.lib;wxpng.lib;wxzlib.lib;wxregexu.lib;wxexpat.lib;wxscintilla.lib;comctl32.lib;Rpcrt4.lib;ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;hidapi.lib;PowrProf.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll;Z:\libs\boost\boost_1_83_0\stage\lib;C:\hidapi</AdditionalLibraryDirectories>
+      <AdditionalDependencies>wxbase$(WxLibraryVersion)u.lib;wxmsw$(WxLibraryVersion)u_core.lib;wxmsw$(WxLibraryVersion)u_stc.lib;wxmsw$(WxLibraryVersion)u_aui.lib;wxmsw$(WxLibraryVersion)u_propgrid.lib;comctl32.lib;Rpcrt4.lib;ShlwApi.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;comdlg32.lib;advapi32.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;odbc32.lib;odbccp32.lib;hidapi.lib;PowrProf.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <ResourceCompile>
-      <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll\mswud;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\wxWidgets-3.2.4\lib\vc_lib;</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_dll\mswud;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\wxWidgets-3.2.4\lib\vc_dll;</AdditionalIncludeDirectories>
     </ResourceCompile>
     <PreBuildEvent>
       <Command>commitid.bat  commitid.h  ./src</Command>
@@ -400,7 +402,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>false</SDLCheck>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;_CRT_SECURE_NO_WARNINGS;__WXMSW__;USE_HIDAPI;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WXUSINGDLL=1;WIN32;NDEBUG;_WINDOWS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;_CRT_SECURE_NO_WARNINGS;__WXMSW__;USE_HIDAPI;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpplatest</LanguageStandard>
       <AdditionalIncludeDirectories>.\libs;.\src;.\src\interface;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -419,7 +421,7 @@
       <OutputFile>$(OutputPath)$(TargetName)$(TargetExt)</OutputFile>
     </Link>
     <ResourceCompile>
-      <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_x64_dll\mswu;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\wxWidgets-3.2.4\lib\vc_x64_lib</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>Z:\libs\wxWidgets-3.2.4\lib\vc_x64_dll\mswu;Z:\libs\wxWidgets-3.2.4\include;Z:\libs\wxWidgets-3.2.4\include\msvc;Z:\libs\wxWidgets-3.2.4\lib\vc_x64_dll</AdditionalIncludeDirectories>
     </ResourceCompile>
     <PreBuildEvent>
       <Command>commitid.bat  commitid.h  ./src</Command>
@@ -430,6 +432,13 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="libs\bitfield\8byte.h" />
+    <ClInclude Include="src\plugins\BusPlugin.hpp" />
+    <ClInclude Include="src\MqttClient.hpp" />
+    <ClInclude Include="src\MqttConfig.hpp" />
+    <ClInclude Include="src\gui\MqttPanel.hpp" />
+    <ClInclude Include="src\gui\MqttWorkspace.hpp" />
+    <ClInclude Include="src\plugins\BusPluginSupport.hpp" />
+    <ClInclude Include="src\plugins\PanelPlugin.hpp" />
     <ClInclude Include="libs\bitfield\bitfield.h" />
     <ClInclude Include="libs\bitfield\read.h" />
     <ClInclude Include="libs\bitfield\write.h" />
@@ -667,16 +676,6 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Static Release|Win32'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="libs\isotp\isotp.c">
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Static Release|x64'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release_Bsec|x64'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Static Release|Win32'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">NotUsing</PrecompiledHeader>
-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release_Bsec|Win32'">NotUsing</PrecompiledHeader>
-    </ClCompile>
     <ClCompile Include="libs\sha256\sha256.c">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Static Release|Win32'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
@@ -704,34 +703,7 @@
     <ClCompile Include="src\BsecHandler.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\CanEntryHandler.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\CanFrameLog.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\CanIsoTpEndpoint.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\CanDeviceLawicel.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\CanDeviceFactory.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
     <ClCompile Include="src\automation\CommandTextResolver.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\CanScriptHandler.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\CanSerialPort.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\CanDeviceStm32.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\CanXmlLoaders.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\CmdExecutor.cpp">
@@ -793,9 +765,6 @@
     <ClCompile Include="src\DatabaseLogic.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\DidHandler.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
     <ClCompile Include="src\BackupSettings.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -806,22 +775,15 @@
     <ClCompile Include="src\gui\AlarmPanel.cpp" />
     <ClCompile Include="src\gui\BitFieldEditorDialog.cpp" />
     <ClCompile Include="src\gui\TextStylePanel.cpp" />
-    <ClCompile Include="src\gui\CanPanel\CanLogPanel.cpp" />
-    <ClCompile Include="src\gui\CanPanel\CanPanel.cpp" />
-    <ClCompile Include="src\gui\CanPanel\CanScriptPanel.cpp" />
-    <ClCompile Include="src\gui\CanPanel\CanSenderPanel.cpp" />
-    <ClCompile Include="src\gui\CanPanel\CanUdsRawDialog.cpp" />
     <ClCompile Include="src\gui\CmdExecutorPanel.cpp" />
     <ClCompile Include="src\gui\ConfigurationBackup.cpp" />
     <ClCompile Include="src\gui\DebugPanel.cpp" />
-    <ClCompile Include="src\gui\DidPanel.cpp" />
     <ClCompile Include="src\gui\EscaperPanel.cpp" />
     <ClCompile Include="src\gui\FilePanel.cpp" />
     <ClCompile Include="src\gui\LogPanel.cpp" />
     <ClCompile Include="src\gui\MainPanel.cpp" />
     <ClCompile Include="src\gui\MainFrame.cpp" />
     <ClCompile Include="src\gui\SettingsDialog.cpp" />
-    <ClCompile Include="src\gui\ModbusMasterPanel.cpp" />
     <ClCompile Include="src\gui\TrayIcon.cpp" />
     <ClCompile Include="src\IdlePowerSaver.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -835,35 +797,15 @@
     <ClCompile Include="src\HotkeyRegistry.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\ModbusFrameLog.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
     <ClCompile Include="src\gui\MainFrameAccess.cpp" />
-    <ClCompile Include="src\gui\ModbusDialogs.cpp" />
-    <ClCompile Include="src\gui\ModbusGraphView.cpp" />
     <ClCompile Include="src\gui\WxClipboard.cpp" />
     <ClCompile Include="src\gui\BackupProgressDialog.cpp" />
     <ClCompile Include="src\gui\GridBuilder.cpp" />
     <ClCompile Include="src\gui\StatusLabel.cpp" />
     <ClCompile Include="src\gui\Prompts.cpp" />
-    <ClCompile Include="src\gui\LogRecordingBar.cpp" />
     <ClCompile Include="src\gui\NotificationPresenter.cpp" />
     <ClCompile Include="src\gui\MenuCommand.cpp" />
-    <ClCompile Include="src\gui\ModbusDataPanel.cpp" />
-    <ClCompile Include="src\gui\CanPanel\CanGrids.cpp" />
     <ClCompile Include="src\platform\StandardBackupFileSystem.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\ModbusHandler.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\ModbusJsonPersistence.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\ModbusXmlLoaders.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\ModbusMasterSerialPort.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\PathSeparator.cpp">
@@ -933,12 +875,6 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release_Bsec|x64'">NotUsing</PrecompiledHeader>
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Static Release|x64'">NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\ModbusItemRender.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\ModbusValueIo.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\platform\ScreenAutomation.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -1010,13 +946,7 @@
     <ClCompile Include="src\MacroKeyFrame.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="src\CanCodecs.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
     <ClCompile Include="src\DirectoryBackupCore.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
-    <ClCompile Include="src\ModbusClient.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\platform\StandardFileSystem.cpp">
@@ -1084,6 +1014,7 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Static Release|x64'">true</ExcludedFromBuild>
     </Xml>
   </ItemGroup>
+  <Import Project="WindowsHelper.PanelPlugins.props" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

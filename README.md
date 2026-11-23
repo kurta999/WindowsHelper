@@ -71,6 +71,7 @@ An unfinished Qt port of this application is available at [QustomKeyboard](https
 | Feature | Description |
 | --- | --- |
 | **Modbus Master** | Modbus RTU/TCP master for coils, discrete inputs, holding and input registers, with XML or multi-device JSON layouts, sparse grouped reads, runtime register editing, byte-order selection, scaling, conditional colors, custom frames and live graphs |
+| **MQTT Client** | MQTT 3.1.1 and 5.0 client with multiple broker profiles, wildcard and shared subscriptions, a topic browser, publish templates, scheduled publishes, request/reply, traffic recording, and live watches |
 | **Command Executor** | Bind commands to GUI buttons with parameter support, executed on button click |
 | **TerminalHotkey** | System-wide terminal hotkey, similar to Linux. Launchable from Windows Explorer using the current path, or from the Desktop |
 | **File Explorer Opener** | Open a file explorer window by sending a specific TCP packet to the application |
@@ -80,6 +81,10 @@ An unfinished Qt port of this application is available at [QustomKeyboard](https
 <summary><b>In-depth details</b></summary>
 
 **Modbus Master** — Registers can be configured in `Modbus.xml` or a multi-device JSON file selected through `[ModbusMaster] Device` in `settings.ini`. JSON layouts can be switched and edited at runtime; layout/style changes are persisted with a backup. The GUI supports typed and scaled values, byte-order changes, conditional colors, custom RTU/TCP commands, live value graphs, and CSV communication-log export. Register types include `(u)int16_t`, `(u)int32_t`, `(u)int64_t`, `float` and `double`.
+
+**MQTT Client** — Add `MqttClient` to `[App] UsedPages` in `settings.ini` and restart. In **Connections**, create a profile with a URI such as `tcp://localhost:1883`, `ssl://broker:8883`, or `wss://broker/mqtt`. Select a profile in the toolbar to direct publishing and subscriptions to that broker. Use **Subscriptions** to add topic filters and browse topics that have delivered messages. **Publish** accepts text, JSON, hex, and binary files. **Log** records traffic and exports JSON Lines or CSV. **Watch** graphs numeric payloads or fields selected by a JSON Pointer such as `/sensor/temperature`.
+
+Profiles are stored in `mqtt-profiles.json`. Set `[MqttClient] ProfileFile` to use another workspace, then restart. Remembered passwords, private key passphrases, and WebSocket headers use Windows Credential Manager or the system secret store on supported Linux builds. Profile exports omit those credentials and disable startup connections when imported. TLS verifies the certificate and host. Select a PEM CA bundle for private brokers or when OpenSSL has no trust bundle configured. The optional offline publish queue is held in memory and expires messages by age.
 
 **Command Executor** — Commands are configured in `Cmds.xml` or directly in the "CMD Executor" panel. Each command is executed via Windows `CreateProcess` when its button is clicked. This is particularly useful for frequently used command-line calls — no more copy-pasting or remembering aliases. Each command supports up to 16 variable parameters, which can be edited before execution by middle-clicking the button. Button appearance (font, color, bold) and duplication are fully configurable via the GUI.
 
@@ -275,6 +280,8 @@ ctest --test-dir build -C Release --output-on-failure
 
 The executable is generated as `build/Release/WindowsHelper.exe` with a Visual Studio generator, or `build/WindowsHelper.exe` with a single-configuration generator such as Ninja.
 
+Keep `WindowsHelperCan.dll`, `WindowsHelperModbus.dll`, and `WindowsHelperMqtt.dll` next to the executable. WindowsHelper loads each plugin when `[App] UsedPages` includes its associated page (`CanSender` or `Did`, `ModbusMaster`, or `MqttClient`). Restart WindowsHelper after changing that list. The plugins use the same shared wxWidgets build as the executable. The MQTT plugin also needs the Eclipse Paho and OpenSSL runtime DLLs, copied to the build output by vcpkg.
+
 To build and run only the dependency-free core unit tests:
 
 ```powershell
@@ -290,7 +297,7 @@ ctest --test-dir build-tests -C Release --output-on-failure
 
 Use a recent compiler — GCC 13+ or Clang 17+ recommended.
 
-1. Install development packages for Boost, wxWidgets, fmt, SQLite, LodePNG and HIDAPI.
+1. Install development packages for Boost, wxWidgets, fmt, SQLite, LodePNG, HIDAPI, Eclipse Paho MQTT C with TLS, and nlohmann JSON.
 2. Run the following from the project root:
 
 ```bash
@@ -306,7 +313,7 @@ To build without HIDAPI support, pass `-DWINDOWSHELPER_USE_HIDAPI=OFF` to CMake.
 <details>
 <summary><b>Visual Studio solution (MSBuild)</b></summary>
 
-The Visual Studio solution remains available as `WindowsHelper.sln` for MSBuild-based development. Run `vcpkg integrate install` first; the project defaults to wxWidgets 3.3 library names. Set the `WxLibraryVersion` MSBuild property to `32` when using a manual wxWidgets 3.2 installation.
+The Visual Studio solution remains available as `WindowsHelper.sln` for MSBuild-based development. Run `vcpkg integrate install` first. The solution defaults to wxWidgets 3.3 library names. Set the `WxLibraryVersion` MSBuild property to `32` when using a manual wxWidgets 3.2 installation. The `Static Release` configurations also use shared wxWidgets so the application and plugins can create windows in the same process.
 
 For its `Release_Bsec|x64` configuration, set the `BSEC_LIBRARY_DIR` environment or MSBuild property to the directory containing your separately obtained `BSECLibrary64.lib`.
 

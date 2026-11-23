@@ -1,4 +1,5 @@
 #include "pch.hpp"
+#include "gui/MainFrameAccess.hpp"
 
 IMPLEMENT_APP(MyApp)
 
@@ -22,38 +23,56 @@ constexpr size_t EVENTLOG_ENTRY_SIZE = sizeof(EventlogEntry_t);
 // This is the only place that knows which subsystems have settings. What each
 // one stores is the subsystem's own business, which is why Settings no longer
 // carries a 580-line load/save switchboard.
-void MyApp::RegisterSettingsBindings()
+void MyApp::RegisterSettingsBindings(Settings& settings)
 {
     m_MacroSettings = std::make_unique<MacroSettings>(*CustomMacro::Get(), *script_launcher);
-    m_CanSenderSettings = std::make_unique<CanSenderSettings>(*can_port, *can_entry);
 
-    Settings* settings = Settings::Get();
-    settings->ClearBindings();
-    settings->RegisterBinding(*m_MacroSettings);
-    settings->RegisterBinding(*Sensors::Get());
-    settings->RegisterBinding(*SerialPort::Get());
-    settings->RegisterBinding(*SerialTcpBackend::Get());
-    settings->RegisterBinding(*m_CanSenderSettings);
-    settings->RegisterBinding(*modbus_handler);
-    settings->RegisterBinding(*settings);
-    settings->RegisterBinding(*corsair_hid);
-    settings->RegisterBinding(*corsair_lighting);
-    settings->RegisterBinding(*razer_mouse);
-    settings->RegisterBinding(*screenshots);
-    settings->RegisterBinding(*path_separator);
-    settings->RegisterBinding(*anti_lock);
-    settings->RegisterBinding(*TerminalHotkey::Get());
-    settings->RegisterBinding(*idle_power_saver);
-    settings->RegisterBinding(*directory_backup);
-    settings->RegisterBinding(*DatabaseLogic::Get());
-    settings->RegisterBinding(*time_tracker);
+    settings.ClearBindings();
+    settings.RegisterBinding(*m_MacroSettings);
+    settings.RegisterBinding(*Sensors::Get());
+    settings.RegisterBinding(*SerialPort::Get());
+    settings.RegisterBinding(*SerialTcpBackend::Get());
+    settings.RegisterPanelBinding("CANSender", nullptr);
+    settings.RegisterPanelBinding("ModbusMaster", nullptr);
+    settings.RegisterPanelBinding("MqttClient", nullptr);
+    settings.RegisterBinding(settings);
+    settings.RegisterBinding(*corsair_hid);
+    settings.RegisterBinding(*corsair_lighting);
+    settings.RegisterBinding(*razer_mouse);
+    settings.RegisterBinding(*screenshots);
+    settings.RegisterBinding(*path_separator);
+    settings.RegisterBinding(*anti_lock);
+    settings.RegisterBinding(*TerminalHotkey::Get());
+    settings.RegisterBinding(*idle_power_saver);
+    settings.RegisterBinding(*directory_backup);
+    settings.RegisterBinding(*DatabaseLogic::Get());
+    settings.RegisterBinding(*time_tracker);
 
-    settings->SetWindowSizeProvider([]() -> LogicalSize
+    settings.SetWindowSizeProvider([]() -> LogicalSize
     {
         if(auto* frame = dynamic_cast<wxTopLevelWindow*>(wxGetApp().GetTopWindow()))
             return LogicalSize{ frame->GetSize().x, frame->GetSize().y };
         return {};
     });
+}
+
+void MyApp::LoadPanelPlugins(Settings& settings, Logger& logger, UsedPages pages)
+{
+    const BusPluginHost host{logger, &PostAppNotification};
+    const bool did_enabled = pages.did();
+    CanPlugin* can = pages.can() || did_enabled
+        ? m_CanPlugin.Load("WindowsHelperCan", host, clock, *this, did_enabled) : nullptr;
+    ModbusPlugin* modbus = pages.modbus_master()
+        ? m_ModbusPlugin.Load("WindowsHelperModbus", host, *this) : nullptr;
+    MqttPlugin* mqtt = pages.mqtt_client()
+        ? m_MqttPlugin.Load("WindowsHelperMqtt", host) : nullptr;
+
+    if(can)
+        settings.RegisterPanelBinding("CANSender", &can->GetSettings());
+    if(modbus)
+        settings.RegisterPanelBinding("ModbusMaster", &modbus->GetSettings());
+    if(mqtt)
+        settings.RegisterPanelBinding("MqttClient", &mqtt->GetSettings());
 }
 
 // !\brief Fill the global hotkey chain, in priority order.
@@ -133,15 +152,11 @@ bool MyApp::OnInit()
 
     ExceptionHandler::Register();
 
-    can_port = std::make_unique<CanSerialPort>();
     corsair_hid = std::make_unique<CorsairHid>();
     corsair_lighting = std::make_unique<corsair_lighting::Controller>();
     razer_mouse = std::make_unique<razer_mouse::Controller>();
     directory_backup = std::make_unique<DirectoryBackup>();
-    can_entry = std::make_unique<CanEntryHandler>(xml, rx_xml, mapping_xml, *can_port, clock, this);
     cmd_executor = std::make_unique<CmdExecutor>(command_runner, command_text_resolver);
-    did_handler = std::make_unique<DidHandler>(did_xml_loader, did_xml_chace_loader, can_entry.get());
-    modbus_handler = std::make_unique<ModbusEntryHandler>(modbus_entry_loader, this);
     alarm_entry = std::make_unique<AlarmEntryHandler>(alarm_entry_loader, this, this);
     time_tracker = std::make_unique<TimeTracker>(
         std::make_unique<TimeTrackerStorage>("time_db.db"),
@@ -160,18 +175,21 @@ bool MyApp::OnInit()
 
     directory_backup->SetEventSink(this);
 
-    RegisterSettingsBindings();
+    RegisterSettingsBindings(*settings_service);
     RegisterHotkeyHandlers();
 
     /* The two log keys in [App] belong to the logger, which reads and
        writes them itself. */
-    settings_service->SetLogger(*Logger::Get());
-    settings_service->Init();
+    Logger& logger = *Logger::Get();
+    settings_service->SetLogger(logger);
+    settings_service->Init([this, settings_service, &logger](UsedPages pages)
+    {
+        LoadPanelPlugins(*settings_service, logger, pages);
+    });
     corsair_lighting->StartConfiguredEffect();
     if(razer_mouse->GetOptions().startOnLaunch)
         razer_mouse->ApplyLighting();
     SerialPort::Get()->Init();
-    can_port->Init();
     /* The sensor coordinator is the sink for anything the TCP server
        accepts; Round 3 unpicks the rest of this pair. */
     Server* server = Server::Get();
@@ -203,10 +221,13 @@ bool MyApp::OnInit()
     BsecHandler::Get()->Init();
     working_days->Update();
 
-    can_entry->Init();
     cmd_executor->Init();
-    did_handler->Init();
-    modbus_handler->Init();
+    if(auto* can = GetCanPlugin())
+        can->Initialize();
+    if(auto* modbus = GetModbusPlugin())
+        modbus->Initialize();
+    if(auto* mqtt = GetMqttPlugin())
+        mqtt->Initialize();
     alarm_entry->Init();
     time_tracker->Init();
 
@@ -217,8 +238,10 @@ bool MyApp::OnInit()
     SetTopWindow(frame);
     ConnectGuiPorts(*frame);
     is_init_finished = true;
-    modbus_handler->SetReady(true);
-    modbus_handler->Start();
+    if(auto* modbus = GetModbusPlugin())
+        modbus->Start();
+    if(auto* mqtt = GetMqttPlugin())
+        mqtt->Start();
     TerminalHotkey::Get()->UpdateHotkeyRegistration();
     return true;
 }
@@ -226,16 +249,29 @@ bool MyApp::OnInit()
 int MyApp::OnExit()
 {
     is_init_finished = false;
-    if(modbus_handler)
-        modbus_handler->SetReady(false);
+    if(auto* modbus = GetModbusPlugin())
+        modbus->Stop();
+    if(auto* mqtt = GetMqttPlugin())
+        mqtt->Stop();
+
+    anti_lock->SetNotificationSink(nullptr);
+    screenshots->SetNotificationSink(nullptr);
+    path_separator->SetNotificationSink(nullptr);
+    if(auto* hotkey = TerminalHotkey::TryGet())
+        hotkey->SetHotkeyRegistrar({});
+
+    // wxExit() ends the event loop while the frame is still alive. Destroy
+    // windows now so their destructors can still use the injected services.
+    DeletePendingObjects();
+    DeleteAllTLWs();
 
     // Release injected services before the adapters they reference.
     alarm_entry.reset();
-    did_handler.reset();
-    can_entry.reset();
-    if(modbus_handler)
-        modbus_handler->Shutdown();
-    modbus_handler.reset();
+    if(auto* settings = Settings::TryGet())
+        settings->ClearBindings();
+    m_CanPlugin.Reset();
+    m_ModbusPlugin.Reset();
+    m_MqttPlugin.Reset();
     cmd_executor.reset();
     script_launcher.reset();
     time_tracker.reset();
@@ -251,9 +287,6 @@ int MyApp::OnExit()
        that worker cannot call back into an app that is mid-teardown. */
     directory_backup->SetEventSink(nullptr);
     directory_backup.reset();
-
-    /* After can_entry, which holds a reference to it. */
-    can_port.reset();
 
     // Stop producers before their consumers. These are legacy service-locator
     // instances; new services are owned directly above and injected.
@@ -272,7 +305,7 @@ int MyApp::OnExit()
     // before the logger, which m_LoggerLifetime releases after OnExit returns.
     idle_power_saver.reset();
     Settings::CSingleton::Destroy();
-    return true;
+    return wxApp::OnExit();
 }
 
 LoggerLifetime::~LoggerLifetime()
@@ -307,8 +340,8 @@ void MyApp::OnCanFrameTransmitted(std::uint32_t frame_id, std::size_t count)
         if(!is_init_finished)
             return;
         auto* frame = dynamic_cast<MyFrame*>(GetTopWindow());
-        if(frame && frame->is_initialized && frame->can_panel && frame->can_panel->sender)
-            frame->can_panel->sender->can_grid_tx->UpdateTxCounter(frame_id, count);
+        if(frame && frame->is_initialized && frame->can_panel)
+            GetCanPlugin()->UpdateTxCounter(*frame->can_panel.get(), frame_id, count);
     });
 }
 

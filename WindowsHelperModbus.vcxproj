@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{9A348B12-4E83-47E9-8738-C5506131CED1}</ProjectGuid>
+    <WindowsHelperPlugin>Modbus</WindowsHelperPlugin>
+  </PropertyGroup>
+  <Import Project="WindowsHelper.vcxproj" />
+</Project>

@@ -138,6 +138,7 @@ public:
     void ApplyEditingOnHolding(size_t id, std::vector<std::string> new_data);
 
     ModbusMasterSerialPort& GetSerial() { return *m_Serial; }
+    const ModbusMasterSerialPort& GetSerial() const { return *m_Serial; }
     size_t GetTxFrameCount() const { return tx_frame_cnt.load(std::memory_order_relaxed); }
     size_t GetRxFrameCount() const { return rx_frame_cnt.load(std::memory_order_relaxed); }
     size_t GetErrFrameCount() const { return err_frame_cnt.load(std::memory_order_relaxed); }

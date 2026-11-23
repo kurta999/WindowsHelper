@@ -6,8 +6,9 @@ wxBEGIN_EVENT_TABLE(CanUdsRawDialog, wxDialog)
 EVT_BUTTON(wxID_APPLY, CanUdsRawDialog::OnApply)
 wxEND_EVENT_TABLE()
 
-CanUdsRawDialog::CanUdsRawDialog(wxWindow* parent)
-    : wxDialog(parent, wxID_ANY, "CAN UDS Raw", wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
+CanUdsRawDialog::CanUdsRawDialog(wxWindow* parent, CanEntryHandler& handler)
+    : wxDialog(parent, wxID_ANY, "CAN UDS Raw", wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
+      m_Handler(handler)
 {
     sizerTop = new wxBoxSizer(wxVERTICAL);
     wxStaticBoxSizer* sizerMsgs_sender = new wxStaticBoxSizer(wxVERTICAL, this, "&Send");
@@ -121,11 +122,10 @@ CanUdsRawDialog::~CanUdsRawDialog()
 
 void CanUdsRawDialog::ShowDialog()
 {
-    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
     if(m_LastUdsSenderId == 0)
     {
-        m_LastUdsSenderId = can_handler->GetDefaultEcuId();
-        m_LastUdsReceiverId = can_handler->GetIsoTpResponseFrameId();
+        m_LastUdsSenderId = m_Handler.GetDefaultEcuId();
+        m_LastUdsReceiverId = m_Handler.GetIsoTpResponseFrameId();
         m_LastDelayBetweenFrames = 100;
         m_LastRecvWaitingTime = 350;
         m_LastUdsInput.clear();
@@ -174,26 +174,17 @@ void CanUdsRawDialog::OnApply(wxCommandEvent& WXUNUSED(event))
     Close();
 }
 
-bool SendIsoTpFrameGlobal(uint32_t sender_id, std::vector<uint8_t> arr_to_send)
-{
-    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-    can_handler->SendIsoTpFrame(sender_id, arr_to_send.data(), static_cast<uint16_t>(arr_to_send.size()));
-    return true;
-}
-
 void CanUdsRawDialog::HandleFrameSending()
 {
-    std::unique_ptr<CanEntryHandler>& can_handler = wxGetApp().can_entry;
-
     m_LastUdsSenderId = GetSenderId();
     m_LastUdsReceiverId = GetReceiverId();
     m_LastUdsInput = GetSentData();
     m_LastDelayBetweenFrames = GetDelayBetweenFrames();
     m_LastRecvWaitingTime = GetWaitingTimeForFrames();
 
-    can_handler->ClearUdsRawFrames();  /* Clear every older request */
+    m_Handler.ClearUdsRawFrames();  /* Clear every older request */
 
-    uint32_t old_recv_frame_id = can_handler->GetIsoTpResponseFrameId();
+    uint32_t old_recv_frame_id = m_Handler.GetIsoTpResponseFrameId();
 
     /* The syntax is uds_raw::Parse, where it has tests; this loop only sends
        and sleeps - and it does still sleep on purpose: blocking between
@@ -220,8 +211,12 @@ void CanUdsRawDialog::HandleFrameSending()
 
         /* The task owns its payload. Passing a pointer to a loop-local array
            let the next iteration overwrite the bytes mid-send. */
-        m_isotp_future = std::async(&SendIsoTpFrameGlobal, m_LastUdsSenderId, std::move(step.payload));
-        LOG(LogLevel::Notification, "Sending ISO-TP Frame, FrameID: {:X}, ResponseFrameID: {:X}, Len: {}", m_LastUdsSenderId, can_handler->GetIsoTpResponseFrameId(), len);
+        m_isotp_future = std::async([this, senderId = m_LastUdsSenderId, payload = std::move(step.payload)]
+        {
+            m_Handler.SendIsoTpFrame(senderId, payload.data(), static_cast<uint16_t>(payload.size()));
+            return true;
+        });
+        LOG(LogLevel::Notification, "Sending ISO-TP Frame, FrameID: {:X}, ResponseFrameID: {:X}, Len: {}", m_LastUdsSenderId, m_Handler.GetIsoTpResponseFrameId(), len);
 
         std::this_thread::sleep_for(std::chrono::milliseconds(m_LastDelayBetweenFrames));
     }
@@ -229,7 +224,7 @@ void CanUdsRawDialog::HandleFrameSending()
     std::this_thread::sleep_for(std::chrono::milliseconds(m_LastRecvWaitingTime));  /* TODO: use semaphore or something else */
     LOG(LogLevel::Warning, "Sending complete 1");
 
-    while(can_handler->GetElapsedTimeSinceLastUdsFrame() < m_LastRecvWaitingTime)
+    while(m_Handler.GetElapsedTimeSinceLastUdsFrame() < m_LastRecvWaitingTime)
     {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
@@ -239,7 +234,7 @@ void CanUdsRawDialog::HandleFrameSending()
        lock. This used to iterate a reference to the vector that the receive
        thread was appending to. */
     std::string response;
-    for(const auto& i : can_handler->TakeUdsRawFrames())
+    for(const auto& i : m_Handler.TakeUdsRawFrames())
     {
         std::string tmp;
         utils::ConvertHexBufferToString(i.c_str(), i.length(), tmp);
@@ -248,5 +243,5 @@ void CanUdsRawDialog::HandleFrameSending()
     m_DataRecv->SetValue(response);
 
     if(old_recv_frame_id != m_LastUdsReceiverId)
-        can_handler->SetIsoTpResponseFrame(old_recv_frame_id);
+        m_Handler.SetIsoTpResponseFrame(old_recv_frame_id);
 }

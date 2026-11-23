@@ -2,7 +2,7 @@
 """Fail the build when the two build systems disagree about the source list.
 
 ADR-0004 keeps CMake and MSBuild as equal citizens: CMake drives CI and the
-headless test targets, WindowsHelper.vcxproj is what opens in Visual Studio.
+headless test targets, WindowsHelper.sln opens the host and plugins in Visual Studio.
 Only CMake was ever built by CI, so the project file was free to drift, and it
 did - nine sources reached CMake targets without ever being added to MSBuild, so
 the native build ADR-0004 promises had not linked since Phase 5. A convention no
@@ -40,10 +40,11 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CMAKELISTS = REPO_ROOT / "CMakeLists.txt"
 LIBS_CMAKELISTS = REPO_ROOT / "libs" / "CMakeLists.txt"
 VCXPROJ = REPO_ROOT / "WindowsHelper.vcxproj"
+PLUGIN_PROPS = REPO_ROOT / "WindowsHelper.PanelPlugins.props"
 FILTERS = REPO_ROOT / "WindowsHelper.vcxproj.filters"
 
-# The CMake targets that add up to what WindowsHelper.vcxproj builds: the
-# executable, the GUI library, the nine headless libraries and the vendored C
+# The CMake targets that add up to what the Visual Studio solution builds: the
+# executable, the plugins, the GUI library, the headless libraries and the vendored C
 # under libs/. Test-only targets are deliberately absent - MSBuild builds the
 # application, and the test suites are CMake's alone.
 APP_LIBRARIES = (
@@ -55,13 +56,16 @@ APP_LIBRARIES = (
     "windowshelper_io",
     "windowshelper_can",
     "windowshelper_modbus",
+    "windowshelper_mqtt",
     "windowshelper_persistence",
 )
+APP_MODULES = ("WindowsHelperCan", "WindowsHelperModbus", "WindowsHelperMqtt")
 
 # Source lists CMake keeps in variables rather than in the add_library() call.
 APP_SOURCE_VARIABLES = (
     "WINDOWSHELPER_SOURCES",
     "WINDOWSHELPER_GUI_SOURCES",
+    "WINDOWSHELPER_PLUGIN_GUI_SOURCES",
 )
 
 # The vendored third-party target, declared in libs/CMakeLists.txt with paths
@@ -97,16 +101,17 @@ def cmake_sources() -> set[str]:
     text = read(CMAKELISTS)
     sources: set[str] = set()
 
-    for target in APP_LIBRARIES:
+    targets = [(name, "STATIC") for name in APP_LIBRARIES]
+    targets += [(name, "MODULE") for name in APP_MODULES]
+    for target, kind in targets:
         match = re.search(
-            r"add_library\s*\(\s*" + re.escape(target) + r"\s+STATIC(.*?)\)",
+            rf"add_library\s*\(\s*{re.escape(target)}\s+{kind}(.*?)\)",
             text,
             re.DOTALL,
         )
         if not match:
             sys.exit(
-                f"error: no 'add_library({target} STATIC ...)' in CMakeLists.txt. "
-                "Update APP_LIBRARIES in this script if the target was renamed."
+                f"error: no 'add_library({target} {kind} ...)' in CMakeLists.txt."
             )
         sources |= sources_in_block(match.group(1))
 
@@ -143,18 +148,19 @@ def cmake_sources() -> set[str]:
     return sources
 
 
-def vcxproj_compile_items() -> dict[str, str]:
-    """Each ClCompile in the project file, mapped to its element body.
+def vcxproj_compile_items(path: Path) -> dict[str, str]:
+    """Each ClCompile source in an MSBuild file, mapped to its metadata.
 
     The body is what carries <PrecompiledHeader>, so the two rules that need the
     project file read it once between them.
     """
-    text = read(VCXPROJ)
+    text = read(path)
     items: dict[str, str] = {}
     for match in re.finditer(
         r'<ClCompile\s+Include="([^"]+)"\s*(?:/>|>(.*?)</ClCompile>)', text, re.DOTALL
     ):
-        items[match.group(1).replace("\\", "/")] = match.group(2) or ""
+        for source in match.group(1).split(";"):
+            items[source.strip().replace("\\", "/")] = match.group(2) or ""
     return items
 
 
@@ -188,19 +194,18 @@ def tracked_headers() -> set[str]:
     return set(result.stdout.split())
 
 
-def check_sources(compile_items: dict[str, str]) -> list[str]:
+def check_sources(compile_items: set[str]) -> list[str]:
     cmake = cmake_sources()
-    msbuild = set(compile_items) - VCXPROJ_ONLY_SOURCES
+    msbuild = compile_items - VCXPROJ_ONLY_SOURCES
 
     findings = []
     for path in sorted(cmake - msbuild):
         findings.append(
-            f"{path}: CMake compiles it, WindowsHelper.vcxproj does not - "
-            "add a <ClCompile> entry (and a filters entry)"
+            f"{path}: CMake compiles it, MSBuild does not - add a <ClCompile> entry"
         )
     for path in sorted(msbuild - cmake):
         findings.append(
-            f"{path}: WindowsHelper.vcxproj compiles it, CMake does not - "
+            f"{path}: MSBuild compiles it, CMake does not - "
             "add it to the matching target in CMakeLists.txt"
         )
     return findings
@@ -236,7 +241,7 @@ def check_precompiled_headers(compile_items: dict[str, str]) -> list[str]:
     return findings
 
 
-def check_listing(compile_items: dict[str, str]) -> list[str]:
+def check_listing() -> list[str]:
     listed = project_items(read(VCXPROJ))
     filtered = project_items(read(FILTERS))
 
@@ -255,19 +260,18 @@ def check_listing(compile_items: dict[str, str]) -> list[str]:
         findings.append(
             f"{path}: filed in WindowsHelper.vcxproj.filters but not in WindowsHelper.vcxproj"
         )
-    # compile_items is the parsed form of half of `listed`; taking it as a
-    # parameter keeps every rule reading the project file exactly once.
-    del compile_items
     return findings
 
 
 def main() -> int:
-    compile_items = vcxproj_compile_items()
+    host_items = vcxproj_compile_items(VCXPROJ)
+    plugin_items = vcxproj_compile_items(PLUGIN_PROPS)
+    compile_items = host_items.keys() | plugin_items.keys()
 
     groups = (
         ("Source lists", check_sources(compile_items)),
-        ("Precompiled header", check_precompiled_headers(compile_items)),
-        ("Project listing", check_listing(compile_items)),
+        ("Precompiled header", check_precompiled_headers(host_items) + check_precompiled_headers(plugin_items)),
+        ("Project listing", check_listing()),
     )
 
     total = sum(len(findings) for _, findings in groups)

@@ -8,7 +8,7 @@ wxEND_EVENT_TABLE()
 CanScriptPanel::CanScriptPanel(wxWindow* parent, CanEntryHandler& handler)
     : wxPanel(parent, wxID_ANY), m_handler(handler)
 {
-    m_Script = std::make_unique<CanScriptHandler>(*this, *wxGetApp().can_entry);
+    m_Script = std::make_unique<CanScriptHandler>(*this, handler);
 
     wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 

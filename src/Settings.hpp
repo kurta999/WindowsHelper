@@ -7,7 +7,9 @@
 
 #include <functional>
 #include <iosfwd>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // !\brief Smallest main-frame size, and the default when none is remembered.
@@ -51,6 +53,7 @@ public:
     [[nodiscard]] bool can() const           { return Has(settings_schema::Page_CanSender); }
     [[nodiscard]] bool did() const           { return Has(settings_schema::Page_Did); }
     [[nodiscard]] bool modbus_master() const { return Has(settings_schema::Page_ModbusMaster); }
+    [[nodiscard]] bool mqtt_client() const { return Has(settings_schema::Page_MqttClient); }
     [[nodiscard]] bool alarm_panel() const   { return Has(settings_schema::Page_AlarmPanel); }
     [[nodiscard]] bool time_tracker() const  { return Has(settings_schema::Page_TimeTracker); }
     [[nodiscard]] bool log() const           { return Has(settings_schema::Page_Log); }
@@ -68,7 +71,8 @@ public:
     ~Settings() = default;
 
     // !\brief Initialize settings
-    void Init();
+    using PanelBindingSetup = std::function<void(UsedPages)>;
+    void Init(const PanelBindingSetup& setup_panel_bindings = {});
 
     // !\brief Load application settings from settings.ini file
     void LoadFile();
@@ -83,6 +87,9 @@ public:
     // composition root registers everything before Init() runs, so Settings
     // itself no longer needs to know which subsystems exist or what they store.
     void RegisterBinding(ISettingsBinding& binding);
+
+    // Preserve the section on save even when its plugin could not be loaded.
+    void RegisterPanelBinding(std::string_view section, ISettingsBinding* binding);
 
     // !\brief Drop every registered binding.
     void ClearBindings();
@@ -148,6 +155,15 @@ public:
     }
 
 private:
+    void LoadFile(const PanelBindingSetup& setup_panel_bindings);
+
+    struct InactivePanelSection
+    {
+        std::string name;
+        std::vector<std::pair<std::string, std::string>> values;
+    };
+    std::vector<InactivePanelSection> m_InactivePanelSections;
+
     Logger* m_Logger = nullptr;
     std::vector<ISettingsBinding*> m_Bindings;
     WindowSizeProvider m_WindowSizeProvider;

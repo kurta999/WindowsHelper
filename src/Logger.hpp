@@ -142,6 +142,18 @@ public:
     Logger();
     ~Logger() = default;
 
+    [[nodiscard]] static Logger* GetForLogging()
+    {
+        return s_HostLogger ? s_HostLogger : CSingleton<Logger>::Get();
+    }
+
+    static void SetHostLogger(Logger& logger) noexcept { s_HostLogger = &logger; }
+
+private:
+    static inline Logger* s_HostLogger = nullptr;
+
+public:
+
     void SetLogHelper(ILogHelper* helper);
 
     // !\brief Set default log level
@@ -333,7 +345,7 @@ struct LOG
 {
     LOG(LogLevel lvl, Ts&&... ts, const std::source_location& loc = std::source_location::current())
     {
-        Logger::Get()->Log(lvl, loc, std::forward<Ts>(ts)...);
+        Logger::GetForLogging()->Log(lvl, loc, std::forward<Ts>(ts)...);
     }
     ~LOG() = default;
 };

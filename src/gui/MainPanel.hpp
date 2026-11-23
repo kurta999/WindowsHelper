@@ -11,7 +11,9 @@ class PathSeparator;
 class AntiLock;
 class PrintScreenSaver;
 class CorsairHid;
-class CanSerialPort;
+class CanPlugin;
+class ModbusPlugin;
+class MqttPlugin;
 class CustomMacro;
 class DatabaseLogic;
 class Server;
@@ -33,7 +35,9 @@ struct MainPanelPorts
 	AntiLock& anti_lock;
 	PrintScreenSaver& screenshots;
 	CorsairHid& corsair_hid;
-	CanSerialPort& can_port;
+	CanPlugin* can;
+	ModbusPlugin* modbus;
+	MqttPlugin* mqtt;
 
 	/* The measurement half of the page: the sensor readings, the graph window,
 	   the crypto refresh interval and the air-quality index. */
@@ -100,5 +104,6 @@ private:
 	wxStaticText* m_KeyboardStatus = nullptr;
 	wxStaticText* m_CanStatus = nullptr;
 	wxStaticText* m_ModbusStatus = nullptr;
+	wxStaticText* m_MqttStatus = nullptr;
 	wxDECLARE_EVENT_TABLE();
 };

@@ -18,6 +18,11 @@ option(WINDOWSHELPER_WARNINGS_AS_ERRORS "Treat warnings from WindowsHelper code 
 option(WINDOWSHELPER_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 option(WINDOWSHELPER_ENABLE_COVERAGE "Enable coverage instrumentation" OFF)
 
+if(WINDOWSHELPER_BUILD_APP AND NOT WIN32)
+    # Protocol and transport archives also link into the panel modules.
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 set(WINDOWSHELPER_BSEC_LIBRARY "" CACHE FILEPATH
     "Path to the externally supplied 64-bit BSECLibrary64.lib")
 
@@ -348,17 +353,6 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
     # reason the GUI ones do, so they carry the same narrow suppression set.
     windowshelper_allow_legacy_gui_warnings(windowshelper_modbus)
 
-    # WindowsHelper::Services is now an umbrella over the five layers, so the
-    # application and the test targets link the same name they always did.
-    add_library(windowshelper_services INTERFACE)
-    target_link_libraries(windowshelper_services INTERFACE
-        windowshelper_core
-        windowshelper_desktop
-        windowshelper_io
-        windowshelper_can
-        windowshelper_modbus
-    )
-    add_library(WindowsHelper::Services ALIAS windowshelper_services)
 endif()
 
 if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS))
@@ -529,6 +523,10 @@ endif()
 # distro-provided wxWidgets packages on Linux.
 find_package(wxWidgets CONFIG QUIET)
 if(wxWidgets_FOUND AND TARGET wx::core)
+    get_target_property(WINDOWSHELPER_WX_CORE_TYPE wx::core TYPE)
+    if(WINDOWSHELPER_WX_CORE_TYPE STREQUAL "STATIC_LIBRARY")
+        message(FATAL_ERROR "WindowsHelper and its panel plugins require shared wxWidgets libraries")
+    endif()
     set(WINDOWSHELPER_WX_LIBRARIES
         wx::core
         wx::base
@@ -537,6 +535,7 @@ if(wxWidgets_FOUND AND TARGET wx::core)
         wx::propgrid
     )
 else()
+    set(wxWidgets_USE_STATIC OFF)
     find_package(wxWidgets REQUIRED COMPONENTS core base aui stc propgrid)
     include("${wxWidgets_USE_FILE}")
     set(WINDOWSHELPER_WX_LIBRARIES ${wxWidgets_LIBRARIES})
@@ -551,6 +550,19 @@ if(NOT WIN32)
     set(WINDOWSHELPER_FMT_LIBRARY fmt::fmt)
 endif()
 find_package(Threads REQUIRED)
+find_package(eclipse-paho-mqtt-c CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+
+add_library(windowshelper_mqtt STATIC
+    src/MqttClient.cpp
+    src/MqttConfig.cpp
+)
+target_include_directories(windowshelper_mqtt PUBLIC src)
+target_link_libraries(windowshelper_mqtt PRIVATE
+    eclipse-paho-mqtt-c::paho-mqtt3as nlohmann_json::nlohmann_json Threads::Threads
+)
+set_target_properties(windowshelper_mqtt PROPERTIES POSITION_INDEPENDENT_CODE ON)
+windowshelper_configure_own_target(windowshelper_mqtt)
 
 # vcpkg (Windows) ships a lodepng CONFIG package; Linux distro packages
 # (e.g. Debian's liblodepng-dev) do not, so fall back to cmake/Findlodepng.cmake.
@@ -590,17 +602,10 @@ set(WINDOWSHELPER_SOURCES
 set(WINDOWSHELPER_GUI_SOURCES
     src/gui/AlarmPanel.cpp
     src/gui/BitFieldEditorDialog.cpp
-    src/gui/CanPanel/CanLogPanel.cpp
-    src/gui/CanPanel/CanPanel.cpp
-    src/gui/CanPanel/CanScriptPanel.cpp
-    src/gui/CanPanel/CanGrids.cpp
-    src/gui/CanPanel/CanSenderPanel.cpp
-    src/gui/CanPanel/CanUdsRawDialog.cpp
     src/gui/CmdExecutorPanel.cpp
     src/gui/ConfigurationBackup.cpp
     src/gui/CorsairLightingPanel.cpp
     src/gui/DebugPanel.cpp
-    src/gui/DidPanel.cpp
     src/gui/EscaperPanel.cpp
     src/gui/FilePanel.cpp
     src/gui/LogPanel.cpp
@@ -611,11 +616,6 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/MenuCommand.cpp
     src/gui/MainFrameAccess.cpp
     src/gui/MainPanel.cpp
-    src/gui/ModbusDialogs.cpp
-    src/gui/ModbusGraphView.cpp
-    src/gui/ModbusDataPanel.cpp
-    src/gui/ModbusMasterPanel.cpp
-    src/gui/LogRecordingBar.cpp
     src/gui/NotificationPresenter.cpp
     src/gui/Prompts.cpp
     src/gui/RazerMousePanel.cpp
@@ -624,6 +624,18 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/TimeTrackerPanel.cpp
     src/gui/TextStylePanel.cpp
     src/gui/TrayIcon.cpp
+    src/gui/WxClipboard.cpp
+)
+
+set(WINDOWSHELPER_PLUGIN_GUI_SOURCES
+    src/plugins/BusPluginSupport.cpp
+    src/gui/BitFieldEditorDialog.cpp
+    src/gui/GridBuilder.cpp
+    src/gui/LogRecordingBar.cpp
+    src/gui/MenuCommand.cpp
+    src/gui/Prompts.cpp
+    src/gui/StatusLabel.cpp
+    src/gui/TextStylePanel.cpp
     src/gui/WxClipboard.cpp
 )
 
@@ -668,7 +680,47 @@ add_library(windowshelper_gui STATIC ${WINDOWSHELPER_GUI_SOURCES})
 add_library(WindowsHelper::Gui ALIAS windowshelper_gui)
 add_executable(WindowsHelper WIN32 ${WINDOWSHELPER_SOURCES})
 
-set(WINDOWSHELPER_APP_TARGETS WindowsHelper windowshelper_gui)
+add_library(WindowsHelperCan MODULE
+    ${WINDOWSHELPER_PLUGIN_GUI_SOURCES}
+    src/plugins/CanPlugin.cpp
+    src/gui/CanPanel/CanLogPanel.cpp
+    src/gui/CanPanel/CanPanel.cpp
+    src/gui/CanPanel/CanScriptPanel.cpp
+    src/gui/CanPanel/CanGrids.cpp
+    src/gui/CanPanel/CanSenderPanel.cpp
+    src/gui/CanPanel/CanUdsRawDialog.cpp
+    src/gui/DidPanel.cpp
+)
+add_library(WindowsHelperModbus MODULE
+    ${WINDOWSHELPER_PLUGIN_GUI_SOURCES}
+    src/plugins/ModbusPlugin.cpp
+    src/gui/ModbusDialogs.cpp
+    src/gui/ModbusGraphView.cpp
+    src/gui/ModbusDataPanel.cpp
+    src/gui/ModbusMasterPanel.cpp
+)
+add_library(WindowsHelperMqtt MODULE
+    src/plugins/BusPluginSupport.cpp
+    src/plugins/MqttPlugin.cpp
+    src/gui/MqttPanel.cpp
+    src/gui/MqttWorkspace.cpp
+)
+set(WINDOWSHELPER_PANEL_PLUGINS WindowsHelperCan WindowsHelperModbus WindowsHelperMqtt)
+add_dependencies(WindowsHelper ${WINDOWSHELPER_PANEL_PLUGINS})
+set_target_properties(${WINDOWSHELPER_PANEL_PLUGINS} PROPERTIES
+    PREFIX ""
+    LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:WindowsHelper>"
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:WindowsHelper>"
+    CXX_VISIBILITY_PRESET hidden
+    VISIBILITY_INLINES_HIDDEN YES
+)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    foreach(target IN LISTS WINDOWSHELPER_PANEL_PLUGINS)
+        target_link_options(${target} PRIVATE "LINKER:--exclude-libs,ALL")
+    endforeach()
+endif()
+
+set(WINDOWSHELPER_APP_TARGETS WindowsHelper windowshelper_gui ${WINDOWSHELPER_PANEL_PLUGINS})
 foreach(target IN LISTS WINDOWSHELPER_APP_TARGETS)
     add_dependencies(${target} windowshelper_commitid)
     target_precompile_headers(${target} PRIVATE src/pch.hpp)
@@ -707,15 +759,20 @@ set(WINDOWSHELPER_APP_LIBRARIES
     ${CMAKE_DL_LIBS}
 )
 
-# WindowsHelper::Services holds the headless application services. The two
-# application test targets deliberately link headless stand-ins for a few of
-# them instead, which is why it is attached to the production targets only.
-target_link_libraries(windowshelper_gui PRIVATE WindowsHelper::Services ${WINDOWSHELPER_APP_LIBRARIES})
+set(WINDOWSHELPER_HOST_SERVICES windowshelper_core windowshelper_desktop windowshelper_io)
+target_link_libraries(windowshelper_gui PRIVATE ${WINDOWSHELPER_HOST_SERVICES} ${WINDOWSHELPER_APP_LIBRARIES})
 target_link_libraries(WindowsHelper PRIVATE
     WindowsHelper::Gui
-    WindowsHelper::Services
+    ${WINDOWSHELPER_HOST_SERVICES}
     ${WINDOWSHELPER_APP_LIBRARIES}
 )
+target_link_libraries(WindowsHelperCan PRIVATE windowshelper_can ${WINDOWSHELPER_APP_LIBRARIES})
+target_link_libraries(WindowsHelperModbus PRIVATE windowshelper_modbus ${WINDOWSHELPER_APP_LIBRARIES})
+target_link_libraries(WindowsHelperMqtt PRIVATE windowshelper_mqtt windowshelper_core
+    nlohmann_json::nlohmann_json ${WINDOWSHELPER_APP_LIBRARIES})
+if(WIN32)
+    target_link_libraries(WindowsHelperMqtt PRIVATE Advapi32)
+endif()
 
 if(WINDOWSHELPER_USE_HIDAPI)
     target_link_libraries(windowshelper_gui PRIVATE hidapi::hidapi)
@@ -746,6 +803,9 @@ if(WINDOWSHELPER_USE_BSEC)
 endif()
 
 if(WIN32)
+    foreach(target IN LISTS WINDOWSHELPER_PANEL_PLUGINS)
+        target_link_libraries(${target} PRIVATE Shlwapi Urlmon Wlanapi)
+    endforeach()
     target_link_libraries(windowshelper_gui PRIVATE
         Dbghelp
         PowrProf
@@ -764,7 +824,27 @@ if(WIN32)
     )
 endif()
 
-install(TARGETS WindowsHelper RUNTIME DESTINATION bin)
+install(TARGETS WindowsHelper ${WINDOWSHELPER_PANEL_PLUGINS}
+    RUNTIME DESTINATION bin
+    LIBRARY DESTINATION bin
+)
+if(WIN32)
+    get_target_property(WINDOWSHELPER_PAHO_TYPE eclipse-paho-mqtt-c::paho-mqtt3as TYPE)
+    if(WINDOWSHELPER_PAHO_TYPE STREQUAL "SHARED_LIBRARY")
+        install(CODE [[
+            if(POLICY CMP0207)
+                cmake_policy(SET CMP0207 NEW)
+            endif()
+        ]])
+        install(IMPORTED_RUNTIME_ARTIFACTS eclipse-paho-mqtt-c::paho-mqtt3as
+            RUNTIME_DEPENDENCY_SET windowshelper_mqtt_runtime RUNTIME DESTINATION bin)
+        install(RUNTIME_DEPENDENCY_SET windowshelper_mqtt_runtime
+            DESTINATION bin
+            DIRECTORIES "$<TARGET_FILE_DIR:eclipse-paho-mqtt-c::paho-mqtt3as>"
+            PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-"
+            POST_EXCLUDE_REGEXES "[/\\\\][Ss][Yy][Ss][Tt][Ee][Mm]32[/\\\\]")
+    endif()
+endif()
 
 # Tests that link against the application.
 #
@@ -777,6 +857,12 @@ install(TARGETS WindowsHelper RUNTIME DESTINATION bin)
 #   WindowsHelperAppTests - unit tests for code that needs the application build
 if(BUILD_TESTING)
     find_package(GTest CONFIG REQUIRED)
+
+    add_executable(WindowsHelperMqttTests tests/e2e/MqttClientTests.cpp)
+    target_link_libraries(WindowsHelperMqttTests PRIVATE windowshelper_mqtt GTest::gtest_main)
+    target_compile_definitions(WindowsHelperMqttTests PRIVATE $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS>)
+    windowshelper_configure_own_target(WindowsHelperMqttTests)
+    add_test(NAME WindowsHelper.Mqtt COMMAND WindowsHelperMqttTests)
 
     # Both application test targets need the same include paths, definitions and
     # libraries as the application itself.

@@ -276,6 +276,12 @@ MainPanel::MainPanel(wxFrame* parent, const MainPanelPorts& ports)
 	m_ModbusStatus = new wxStaticText(this, wxID_ANY, "Modbus: ", wxDefaultPosition, wxSize(-1, -1), 0);
 	m_ModbusStatus->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
 	v_status_sizer->Add(m_ModbusStatus);
+	if(m_Ports.mqtt)
+	{
+		m_MqttStatus = new wxStaticText(this, wxID_ANY, "MQTT: ");
+		m_MqttStatus->SetFont(m_ModbusStatus->GetFont());
+		v_status_sizer->Add(m_MqttStatus);
+	}
 
 	split_sizer->Add(v_status_sizer);
 	UpdateKeybindings();
@@ -398,8 +404,10 @@ void MainPanel::UpdateStatuses()
 {
 	gui::SetLinkStatus(m_TcpBackendStatus, "TCP", gui::LinkStatusOf(m_Ports.server));
 	gui::SetLinkStatus(m_KeyboardStatus, "Keyboard", gui::LinkStatusOf(m_Ports.keyboard_port));
-	gui::SetLinkStatus(m_CanStatus, "CAN", gui::LinkStatusOf(m_Ports.can_port));
-	gui::SetLinkStatus(m_ModbusStatus, "Modbus", gui::LinkStatusOf(wxGetApp().modbus_handler->GetSerial()));
+	gui::SetLinkStatus(m_CanStatus, "CAN", m_Ports.can ? m_Ports.can->GetLinkStatus() : gui::LinkStatus::Off);
+	gui::SetLinkStatus(m_ModbusStatus, "Modbus", m_Ports.modbus ? m_Ports.modbus->GetLinkStatus() : gui::LinkStatus::Off);
+	if(m_MqttStatus)
+		gui::SetLinkStatus(m_MqttStatus, "MQTT", m_Ports.mqtt->GetLinkStatus());
 }
 
 void MainPanel::OnMeasurementUpdated(const Measurement& m, size_t recv_count)

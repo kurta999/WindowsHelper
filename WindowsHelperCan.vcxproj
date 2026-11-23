@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{D2037C4C-AEEA-46E6-B0B7-90E5EE1EE8F3}</ProjectGuid>
+    <WindowsHelperPlugin>Can</WindowsHelperPlugin>
+  </PropertyGroup>
+  <Import Project="WindowsHelper.vcxproj" />
+</Project>

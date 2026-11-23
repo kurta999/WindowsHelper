@@ -41,11 +41,12 @@ HEADLESS_TARGETS = (
     "windowshelper_io",
     "windowshelper_can",
     "windowshelper_modbus",
+    "windowshelper_mqtt",
 )
 
 # The composition root and the GUI half of the precompiled header are allowed to
 # know about wxWidgets - that is their job. Everything else under src/ that is
-# not in src/gui/ is headless and gets checked.
+# not in src/gui/ or src/plugins/ is headless and gets checked.
 EXEMPT_PATHS = {
     Path("src/WindowsHelper.cpp"),
     Path("src/WindowsHelper.hpp"),
@@ -74,8 +75,8 @@ RULES: tuple[Rule, ...] = (
     ),
     (
         "gui-header",
-        re.compile(r'^\s*#\s*include\s*"(?:\.\./)*gui/'),
-        "includes a header from src/gui/",
+        re.compile(r'^\s*#\s*include\s*"(?:\.\./)*(?:gui|plugins)/'),
+        "includes a header from src/gui/ or src/plugins/",
     ),
     (
         "gui-pch",
@@ -174,14 +175,14 @@ def headless_headers() -> set[Path]:
     """Headers under src/ that a headless target may include.
 
     Headers are not listed in CMake, so they are taken by location: everything
-    under src/ except src/gui/ and the named exemptions.
+    under src/ except the GUI, panel plugins and the named exemptions.
     """
     headers: set[Path] = set()
     for path in SRC_ROOT.rglob("*"):
         if path.suffix not in (".hpp", ".h"):
             continue
         rel = path.relative_to(REPO_ROOT)
-        if rel.parts[:2] == ("src", "gui"):
+        if rel.parts[1] in ("gui", "plugins"):
             continue
         headers.add(rel)
     return headers
@@ -213,7 +214,7 @@ def check_file(rel: Path) -> list[str]:
 # collaborator instead - CmdExecutorPanel shows what that looks like.
 LOOKUP_BUDGETS = {
     "::Get()": 32,
-    "wxGetApp()": 22,
+    "wxGetApp()": 15,
 }
 
 LOOKUP_PATTERNS = {

@@ -36,8 +36,9 @@ enum PageBit : std::uint16_t
     Page_TimeTracker = 1u << 9,
     Page_Log = 1u << 10,
     Page_Backup = 1u << 11,
+    Page_MqttClient = 1u << 12,
 
-    Page_All = 0x0FFF,
+    Page_All = 0x1FFF,
 };
 
 // !\brief One setting, named the way it appears in settings.ini.

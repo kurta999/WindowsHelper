@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
     <Filter Include="Source Files">
@@ -51,6 +51,13 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\plugins\BusPlugin.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\MqttClient.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\MqttConfig.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\gui\MqttPanel.hpp"><Filter>Header Files\gui</Filter></ClInclude>
+    <ClInclude Include="src\gui\MqttWorkspace.hpp"><Filter>Header Files\gui</Filter></ClInclude>
+    <ClInclude Include="src\plugins\BusPluginSupport.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\plugins\PanelPlugin.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="libs\enumser\enumser.h">
       <Filter>libs\enumser</Filter>
     </ClInclude>
@@ -531,28 +538,10 @@
     <ClCompile Include="src\CryptoPrice.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\CanSerialPort.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\CanEntryHandler.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\CanFrameLog.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\CanIsoTpEndpoint.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="src\StringToCEscaper.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\gui\DebugPanel.cpp">
-      <Filter>Source Files\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ModbusMasterSerialPort.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gui\ModbusMasterPanel.cpp">
       <Filter>Source Files\gui</Filter>
     </ClCompile>
     <ClCompile Include="src\CorsairHid.cpp">
@@ -609,64 +598,16 @@
     <ClCompile Include="libs\bitfield\write.c">
       <Filter>libs\bitfield</Filter>
     </ClCompile>
-    <ClCompile Include="libs\isotp\isotp.c">
-      <Filter>libs\isotp</Filter>
-    </ClCompile>
-    <ClCompile Include="src\CanDeviceStm32.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\CanDeviceLawicel.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\CanDeviceFactory.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="src\automation\CommandTextResolver.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\ExceptionHandler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="src\CanScriptHandler.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gui\DidPanel.cpp">
-      <Filter>Source Files\gui</Filter>
-    </ClCompile>
-    <ClCompile Include="src\DidHandler.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gui\CanPanel\CanPanel.cpp">
-      <Filter>Source Files\gui\CanPanel</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gui\BitFieldEditorDialog.cpp">
-      <Filter>Source Files\gui\CanPanel</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gui\CanPanel\CanLogPanel.cpp">
-      <Filter>Source Files\gui\CanPanel</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gui\CanPanel\CanScriptPanel.cpp">
-      <Filter>Source Files\gui\CanPanel</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gui\CanPanel\CanSenderPanel.cpp">
-      <Filter>Source Files\gui\CanPanel</Filter>
-    </ClCompile>
-    <ClCompile Include="src\gui\CanPanel\CanUdsRawDialog.cpp">
-      <Filter>Source Files\gui\CanPanel</Filter>
-    </ClCompile>
     <ClCompile Include="src\BsecHandler.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\SerialPortBase.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ModbusHandler.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ModbusJsonPersistence.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\ModbusXmlLoaders.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\ImageRecognition.cpp">
@@ -697,9 +638,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\SensorDataParser.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="src\CanXmlLoaders.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -743,7 +681,6 @@
   <ItemGroup>
     <ClCompile Include="src\automation\ScriptCommandResolver.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\automation\ScriptLaunchService.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClCompile Include="src\CanCodecs.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\MacroKeyFrame.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClInclude Include="src\MacroKeyFrame.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\HotkeyRegistry.hpp"><Filter>Header Files</Filter></ClInclude>
@@ -783,27 +720,20 @@
     <ClInclude Include="src\utils\HexBytes.hpp"><Filter>Header Files\utils</Filter></ClInclude>
     <ClCompile Include="src\gui\StatusLabel.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\DirectoryBackupCore.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClCompile Include="src\ModbusClient.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\StandardFileSystem.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\SystemClock.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\KeyboardInput.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\SystemCommandRunner.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\gui\BitFieldEditorDialog.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\gui\TextStylePanel.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\gui\MainFrameAccess.cpp"><Filter>Source Files\gui</Filter></ClCompile>
-    <ClCompile Include="src\gui\ModbusDialogs.cpp"><Filter>Source Files\gui</Filter></ClCompile>
-    <ClCompile Include="src\gui\ModbusGraphView.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\gui\WxClipboard.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\HotkeyRegistry.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClCompile Include="src\ModbusFrameLog.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\StandardBackupFileSystem.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\WorkingDaysCalendar.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\gui\BackupProgressDialog.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\gui\GridBuilder.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\gui\MenuCommand.cpp"><Filter>Source Files\gui</Filter></ClCompile>
-    <ClCompile Include="src\gui\ModbusDataPanel.cpp"><Filter>Source Files\gui</Filter></ClCompile>
-    <ClCompile Include="src\gui\CanPanel\CanGrids.cpp"><Filter>Source Files\gui\CanPanel</Filter></ClCompile>
-    <ClCompile Include="src\ModbusItemRender.cpp"><Filter>Source Files</Filter></ClCompile>
-    <ClCompile Include="src\ModbusValueIo.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\ScreenAutomation.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\utils\TextStyleXml.cpp"><Filter>Source Files\utils</Filter></ClCompile>
     <ClCompile Include="src\utils\WindowsCommand.cpp"><Filter>Source Files\utils</Filter></ClCompile>
@@ -816,7 +746,6 @@
     <ClInclude Include="src\gui\LogRecordingBar.hpp"><Filter>Header Files\gui</Filter></ClInclude>
     <ClInclude Include="src\gui\NotificationPresenter.hpp"><Filter>Header Files\gui</Filter></ClInclude>
     <ClCompile Include="src\gui\Prompts.cpp"><Filter>Source Files\gui</Filter></ClCompile>
-    <ClCompile Include="src\gui\LogRecordingBar.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\gui\NotificationPresenter.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClInclude Include="src\UdsCodes.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\UdsRawScript.hpp"><Filter>Header Files</Filter></ClInclude>

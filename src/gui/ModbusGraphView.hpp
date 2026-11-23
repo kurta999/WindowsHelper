@@ -39,7 +39,7 @@ class ModbusGraphFrame : public wxFrame
 public:
 	static constexpr size_t MaxItems = 10;
 	static constexpr size_t MaxSamplesPerItem = 300;
-	explicit ModbusGraphFrame(wxWindow* parent);
+	ModbusGraphFrame(wxWindow* parent, ModbusEntryHandler& handler);
 	bool AddItem(ModbusEntryHandler::Table table, size_t index, const wxString& name);
 	void RemoveItem(ModbusEntryHandler::Table table, size_t index);
 
@@ -56,5 +56,6 @@ private:
 	wxButton* m_removeButton = nullptr;
 	std::vector<ModbusGraphSeries> m_series;
 	std::chrono::steady_clock::time_point m_startTime;
+	ModbusEntryHandler& m_handler;
 	mutable std::mutex m_seriesMutex;
 };

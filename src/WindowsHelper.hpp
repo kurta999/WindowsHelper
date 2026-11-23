@@ -10,14 +10,10 @@
 #endif
 
 #include <wx/wx.h>
-#include "CanXmlLoaders.hpp"
-#include "CanEntryHandler.hpp"
 #include "CustomMacro.hpp"
 #include "HotkeyRegistry.hpp"
 #include "gui/WxClipboard.hpp"
 #include "CmdExecutor.hpp"
-#include "DidHandler.hpp"
-#include "ModbusHandler.hpp"
 #include "Alarms.hpp"
 #include "TimeTracker.hpp"
 #include "TimeTrackerStorage.hpp"
@@ -32,6 +28,7 @@
 #include "platform/StandardFileSystem.hpp"
 #include "platform/SystemClock.hpp"
 #include "platform/SystemCommandRunner.hpp"
+#include "plugins/PanelPlugin.hpp"
 
 // !\brief The time tracker's toggle key.
 //
@@ -46,7 +43,9 @@ class AntiLock;
 class PrintScreenSaver;
 class CorsairHid;
 class DirectoryBackup;
-class CanSerialPort;
+class MyFrame;
+class Settings;
+class UsedPages;
 
 class TimeTrackerHotkey : public IHotkeyHandler
 {
@@ -103,22 +102,13 @@ public:
     // !\brief Helper variable for logger to avoid crash when inserting log messages befor logger frame is created
     bool is_init_finished = false;
 
-    XmlCanEntryLoader xml;
-    XmlCanRxEntryLoader rx_xml;
-    XmlCanMappingLoader mapping_xml;
-    XmlDidLoader did_xml_loader;
-    XmlDidCacheLoader did_xml_chace_loader;
-    HybridModbusEntryLoader modbus_entry_loader;
     XmlAlarmEntryLoader alarm_entry_loader;
     SystemClock clock;
     StandardFileSystem file_system;
     SystemCommandRunner command_runner;
     CommandTextResolver command_text_resolver;
     ScriptCommandResolver script_command_resolver;
-    std::unique_ptr<CanEntryHandler> can_entry;
     std::unique_ptr<CmdExecutor> cmd_executor;
-    std::unique_ptr<DidHandler> did_handler;
-    std::unique_ptr<ModbusEntryHandler> modbus_handler;
     std::unique_ptr<AlarmEntryHandler> alarm_entry;
     std::unique_ptr<TimeTracker> time_tracker;
     std::unique_ptr<ScriptLauncher> script_launcher;
@@ -135,12 +125,14 @@ public:
     [[nodiscard]] MacroSettings& GetMacroSettings() const { return *m_MacroSettings; }
     std::unique_ptr<DirectoryBackup> directory_backup;
 
-    /* Constructed before can_entry, which holds it as an ICanTransport&. */
-    std::unique_ptr<CanSerialPort> can_port;
+    [[nodiscard]] CanPlugin* GetCanPlugin() const { return m_CanPlugin.Get(); }
+    [[nodiscard]] ModbusPlugin* GetModbusPlugin() const { return m_ModbusPlugin.Get(); }
+    [[nodiscard]] MqttPlugin* GetMqttPlugin() const { return m_MqttPlugin.Get(); }
 
 private:
     // !\brief Register every subsystem's settings block with Settings.
-    void RegisterSettingsBindings();
+    void RegisterSettingsBindings(Settings& settings);
+    void LoadPanelPlugins(Settings& settings, Logger& logger, UsedPages pages);
 
     // !\brief Fill the global hotkey chain.
     void RegisterHotkeyHandlers();
@@ -157,9 +149,10 @@ private:
     HotkeyRegistry m_Hotkeys;
     TimeTrackerHotkey m_TimeTrackerHotkey;
 
-    // Bindings for the two sections that span more than one object.
     std::unique_ptr<MacroSettings> m_MacroSettings;
-    std::unique_ptr<CanSenderSettings> m_CanSenderSettings;
+    PanelPlugin<CanPlugin> m_CanPlugin;
+    PanelPlugin<ModbusPlugin> m_ModbusPlugin;
+    PanelPlugin<MqttPlugin> m_MqttPlugin;
 };
 
 DECLARE_APP(MyApp);

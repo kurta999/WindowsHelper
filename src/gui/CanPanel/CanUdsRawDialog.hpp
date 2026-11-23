@@ -2,10 +2,12 @@
 
 #include <wx/wx.h>
 
+class CanEntryHandler;
+
 class CanUdsRawDialog : public wxDialog
 {
 public:
-    CanUdsRawDialog(wxWindow* parent);
+    CanUdsRawDialog(wxWindow* parent, CanEntryHandler& handler);
     ~CanUdsRawDialog();
 
     void ShowDialog();
@@ -33,6 +35,8 @@ protected:
 
 private:
     void HandleFrameSending();
+
+    CanEntryHandler& m_Handler;
 
     wxBoxSizer* sizerTop = nullptr;
 

@@ -72,9 +72,10 @@ void ModbusGraphCanvas::OnPaint(wxPaintEvent&)
     dc.DrawText(wxString::Format("%.3g", min_value), 2, area.GetBottom() - 15);
 }
 
-ModbusGraphFrame::ModbusGraphFrame(wxWindow* parent)
+ModbusGraphFrame::ModbusGraphFrame(wxWindow* parent, ModbusEntryHandler& handler)
     : wxFrame(parent, wxID_ANY, "Modbus live graph", wxDefaultPosition, wxSize(900, 500)),
-      m_startTime(std::chrono::steady_clock::now())
+      m_startTime(std::chrono::steady_clock::now()),
+      m_handler(handler)
 {
     auto* root = new wxBoxSizer(wxHORIZONTAL);
     auto* side = new wxBoxSizer(wxVERTICAL);
@@ -112,10 +113,6 @@ void ModbusGraphFrame::RemoveItem(ModbusEntryHandler::Table table, size_t index)
 
 void ModbusGraphFrame::RecordSamples()
 {
-    std::unique_ptr<ModbusEntryHandler>& modbus_handler = wxGetApp().modbus_handler;
-    if(!modbus_handler)
-        return;
-
     std::scoped_lock lock(m_seriesMutex);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_startTime).count();
     for(auto& series : m_series)
@@ -124,7 +121,7 @@ void ModbusGraphFrame::RecordSamples()
            dereferenced a stored ModbusItem* that a device change could already
            have freed. Asking the handler both takes its lock and reports a
            register that is no longer there. */
-        const auto value = modbus_handler->SampleValue(series.table, series.index);
+        const auto value = m_handler.SampleValue(series.table, series.index);
         if(!value)
             continue;
 

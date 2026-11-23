@@ -35,6 +35,7 @@ constexpr PagePin PAGE_PINS[] = {
     { &UsedPages::time_tracker, settings_schema::Page_TimeTracker, "TimeTracker" },
     { &UsedPages::log, settings_schema::Page_Log, "Log" },
     { &UsedPages::backup, settings_schema::Page_Backup, "Backup" },
+    { &UsedPages::mqtt_client, settings_schema::Page_MqttClient, "MqttClient" },
 };
 }
 

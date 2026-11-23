@@ -155,3 +155,19 @@ that only shows up on a real link:
 - **Security-relevant defaults** — the TCP backend binds loopback, falls back
   to loopback rather than widening when the configured address is unparseable,
   and only ever serves the graph files its routing table names.
+
+## MQTT broker integration tests
+
+Build the `WindowsHelperMqttTests` CMake target. The MQTT configuration cases run
+with `ctest --test-dir <build-dir> -R WindowsHelper.Mqtt`. To also run the broker
+cases, point the runner at Mosquitto, OpenSSL, and the built test executable.
+Place `mosquitto_passwd` next to the broker executable and use a broker build
+with TLS and WebSocket support.
+
+```sh
+python tests/e2e/run_mqtt_broker_tests.py --mosquitto /path/to/mosquitto \
+  --openssl /path/to/openssl --tests /path/to/WindowsHelperMqttTests
+```
+
+The runner chooses loopback ports, creates temporary test certificates, and
+restarts its own broker to verify reconnects and subscription recovery.

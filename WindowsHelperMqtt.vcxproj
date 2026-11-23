@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{CDF2324B-C1C6-436E-A948-F45A1BCA7CA9}</ProjectGuid>
+    <WindowsHelperPlugin>Mqtt</WindowsHelperPlugin>
+  </PropertyGroup>
+  <Import Project="WindowsHelper.vcxproj" />
+</Project>

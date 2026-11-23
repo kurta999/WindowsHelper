@@ -94,6 +94,7 @@ tools/*
 # Local configuration - ship settings.example.ini instead. The app writes a
 # settings.ini with defaults on first run when none exists.
 settings.ini
+mqtt-profiles.json
 
 # Written by the end-to-end suite (tests/e2e/support/HeadlessLogger.cpp).
 headless-tests.log

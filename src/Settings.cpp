@@ -41,13 +41,15 @@ namespace
 // Logs every required setting the file does not define, instead of stopping
 // at the first one.
 void ReportMissingRequiredSettings(const boost::property_tree::ptree& tree,
-    const std::filesystem::path& settings_path)
+    const std::filesystem::path& settings_path, const auto& is_inactive_panel_section)
 {
     /* Loading stops at the first missing key, so without this the user fixes
        one name, restarts, and finds the next one. Report them all up front. */
     std::vector<std::string> missing;
     for(const auto& setting : settings_schema::RequiredSettings())
     {
+        if(is_inactive_panel_section(setting.section))
+            continue;
         const auto section = tree.get_child_optional(std::string(setting.section));
         if(section && section->find(std::string(setting.key)) != section->not_found())
             continue;
@@ -67,9 +69,24 @@ void Settings::RegisterBinding(ISettingsBinding& binding)
     m_Bindings.push_back(&binding);
 }
 
+void Settings::RegisterPanelBinding(std::string_view section, ISettingsBinding* binding)
+{
+    const auto inactive = std::ranges::find_if(m_InactivePanelSections,
+        [section](const auto& item) { return item.name == section; });
+    if(binding)
+    {
+        if(inactive != m_InactivePanelSections.end())
+            m_InactivePanelSections.erase(inactive);
+        RegisterBinding(*binding);
+    }
+    else if(inactive == m_InactivePanelSections.end())
+        m_InactivePanelSections.push_back({std::string(section), {}});
+}
+
 void Settings::ClearBindings()
 {
     m_Bindings.clear();
+    m_InactivePanelSections.clear();
 }
 
 void Settings::SetWindowSizeProvider(WindowSizeProvider provider)
@@ -78,6 +95,11 @@ void Settings::SetWindowSizeProvider(WindowSizeProvider provider)
 }
 
 void Settings::LoadFile()
+{
+    LoadFile({});
+}
+
+void Settings::LoadFile(const PanelBindingSetup& setup_panel_bindings)
 {
     const auto settings_path = AbsoluteSettingsPath();
     std::error_code file_error;
@@ -90,8 +112,14 @@ void Settings::LoadFile()
         return;
     }
 
+    bool needs_panel_setup = static_cast<bool>(setup_panel_bindings);
     if(!settings_file_exists)
     {
+        if(needs_panel_setup)
+        {
+            setup_panel_bindings(UsedPages(settings_schema::Page_All));
+            needs_panel_setup = false;
+        }
         SaveFile(true);
         file_error.clear();
         if(!std::filesystem::exists(settings_path, file_error))
@@ -127,9 +155,29 @@ void Settings::LoadFile()
         return;
     }
 
-    ReportMissingRequiredSettings(pt, settings_path);
-
     SettingsReader reader(pt);
+    if(needs_panel_setup)
+    {
+        UsedPages requested;
+        if(const auto app = reader.OptionalSection("App"))
+            if(const auto pages = app->get_optional<std::string>("UsedPages"))
+                requested = ParseUsedPagesFromString(*pages);
+        setup_panel_bindings(requested);
+    }
+
+    ReportMissingRequiredSettings(pt, settings_path, [this](std::string_view name)
+    {
+        return std::ranges::any_of(m_InactivePanelSections,
+            [name](const auto& section) { return section.name == name; });
+    });
+
+    for(auto& section : m_InactivePanelSections)
+    {
+        section.values.clear();
+        if(const auto saved = reader.OptionalSection(section.name))
+            for(const auto& [key, value] : *saved)
+                section.values.emplace_back(key, value.data());
+    }
 
     /* Every binding is attempted on its own. One value that cannot be read used
        to stop the whole load, so a typo in an early section silently left every
@@ -248,6 +296,16 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
             binding->SaveSettings(out);
     }
 
+    for(const auto& section : m_InactivePanelSections)
+    {
+        if(section.values.empty())
+            continue;
+        SettingsWriter writer(out, section.name);
+        for(const auto& [key, value] : section.values)
+            writer.Key(key, value);
+        writer.Blank();
+    }
+
     errno = 0;
     out.flush();
     if(!out)
@@ -257,12 +315,12 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
     }
 }
 
-void Settings::Init()
+void Settings::Init(const PanelBindingSetup& setup_panel_bindings)
 {
     SettingsReader::undeclared_setting_reporter = [](std::string_view section, std::string_view key)
     {
         LOG(LogLevel::Warning,
             "Setting [{}] {} is read but not declared in settings_schema", section, key);
     };
-    LoadFile();
+    LoadFile(setup_panel_bindings);
 }

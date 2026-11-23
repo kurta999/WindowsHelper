@@ -51,7 +51,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
     m_BitfieldEditor = new gui::BitFieldEditorDialog(this, {});
     m_LogForFrame = new CanLogForFrameDialog(this);
-    m_UdsRawDialog = new CanUdsRawDialog(this);
+    m_UdsRawDialog = new CanUdsRawDialog(this, handler);
     m_StyleEditDialog = new CanSenderEditDialog(this);
 
     {
@@ -905,7 +905,7 @@ namespace
 /* One description of a file the CAN panel can load or save. The six handlers
    below were six copies of the same eleven lines, differing only in these
    fields - including the wildcard string, which was spelled out six times. */
-struct CanFileAction
+struct CanFileDialogAction
 {
     const char* title;
     bool (CanEntryHandler::*action)(std::filesystem::path&);
@@ -920,7 +920,7 @@ constexpr const char* kXmlWildcard = "XML files (*.xml)|*.xml";
 // `remembered_path` is the panel's memory of what was last chosen for that list
 // and is only updated once the user has actually picked something.
 void RunCanFileAction(wxWindow* parent, CanEntryHandler& handler, bool is_save,
-    const CanFileAction& file_action, wxString& remembered_path,
+    const CanFileDialogAction& file_action, wxString& remembered_path,
     const std::function<void()>& on_success)
 {
     const long style = is_save ? (wxFD_SAVE | wxFD_OVERWRITE_PROMPT)
@@ -942,42 +942,42 @@ void RunCanFileAction(wxWindow* parent, CanEntryHandler& handler, bool is_save,
 
 void CanSenderPanel::LoadTxList()
 {
-    static constexpr CanFileAction kAction{"Open TX XML file", &CanEntryHandler::LoadTxList,
+    static constexpr CanFileDialogAction kAction{"Open TX XML file", &CanEntryHandler::LoadTxList,
         SimpleNotificationKind::TxListLoaded, SimpleNotificationKind::TxListLoadError};
     RunCanFileAction(this, m_handler, false, kAction, file_path_tx, [this] { RefreshTx(); });
 }
 
 void CanSenderPanel::SaveTxList()
 {
-    static constexpr CanFileAction kAction{"Save TX XML file", &CanEntryHandler::SaveTxList,
+    static constexpr CanFileDialogAction kAction{"Save TX XML file", &CanEntryHandler::SaveTxList,
         SimpleNotificationKind::TxListSaved, SimpleNotificationKind::TxListSaveError};
     RunCanFileAction(this, m_handler, true, kAction, file_path_tx, nullptr);
 }
 
 void CanSenderPanel::LoadRxList()
 {
-    static constexpr CanFileAction kAction{"Open RX XML file", &CanEntryHandler::LoadRxList,
+    static constexpr CanFileDialogAction kAction{"Open RX XML file", &CanEntryHandler::LoadRxList,
         SimpleNotificationKind::RxListLoaded, SimpleNotificationKind::RxListLoadError};
     RunCanFileAction(this, m_handler, false, kAction, file_path_rx, [this] { RefreshRx(); });
 }
 
 void CanSenderPanel::SaveRxList()
 {
-    static constexpr CanFileAction kAction{"Save RX XML file", &CanEntryHandler::SaveRxList,
+    static constexpr CanFileDialogAction kAction{"Save RX XML file", &CanEntryHandler::SaveRxList,
         SimpleNotificationKind::RxListSaved, SimpleNotificationKind::RxListSaveError};
     RunCanFileAction(this, m_handler, true, kAction, file_path_rx, nullptr);
 }
 
 void CanSenderPanel::LoadMapping()
 {
-    static constexpr CanFileAction kAction{"Open FrameMapping XML file", &CanEntryHandler::LoadMapping,
+    static constexpr CanFileDialogAction kAction{"Open FrameMapping XML file", &CanEntryHandler::LoadMapping,
         SimpleNotificationKind::FrameMappingLoaded, SimpleNotificationKind::FrameMappingLoadError};
     RunCanFileAction(this, m_handler, false, kAction, file_path_mapping, nullptr);
 }
 
 void CanSenderPanel::SaveMapping()
 {
-    static constexpr CanFileAction kAction{"Save FrameMapping XML file", &CanEntryHandler::SaveMapping,
+    static constexpr CanFileDialogAction kAction{"Save FrameMapping XML file", &CanEntryHandler::SaveMapping,
         SimpleNotificationKind::FrameMappingSaved, SimpleNotificationKind::FrameMappingSaveError};
     RunCanFileAction(this, m_handler, true, kAction, file_path_mapping, nullptr);
 }

@@ -4,10 +4,7 @@
 #include "EscaperPanel.hpp"
 #include "LogPanel.hpp"
 #include "FilePanel.hpp"
-#include "CanPanel/CanPanel.hpp"
-#include "ModbusMasterPanel.hpp"
 #include "CmdExecutorPanel.hpp"
-#include "DidPanel.hpp"
 #include "AlarmPanel.hpp"
 #include "TimeTrackerPanel.hpp"
 #include "AppNotification.hpp"
@@ -15,6 +12,7 @@
 #include "BackupProgressDialog.hpp"
 #include "TickRegistry.hpp"
 #include "interface/INotificationSink.hpp"
+#include "plugins/BusPlugin.hpp"
 
 #include <wx/wx.h>
 #include <wx/spinctrl.h>
@@ -24,9 +22,11 @@
 #include <wx/stc/stc.h>
 #include <wx/filepicker.h>
 #include <wx/progdlg.h>
+#include <wx/weakref.h>
 
 #include <mutex>
 #include <deque>
+#include <memory>
 
 class TrayIcon;
 namespace razer_mouse { class Controller; }
@@ -65,11 +65,9 @@ public:
 	DebugPanel* debug_panel = nullptr;
 	FilePanel* file_panel = nullptr;
 	CmdExecutorPanelBase* cmd_panel = nullptr;
-	CanPanel* can_panel = nullptr;
-	ModbusMasterPanel* modbus_master_panel = nullptr;
+	wxWeakRef<wxWindow> can_panel;
 	AlarmPanel* alarm_panel = nullptr;
 	TimeTrackerPanel* timesheet_panel = nullptr;
-	DidPanel* did_panel = nullptr;
 	LogPanel* log_panel = nullptr;
 	wxAuiNotebook* ctrl = nullptr;
 	// !\brief The backup progress dialog, asked for from the backup worker.
@@ -95,6 +93,7 @@ private:
 	void OnSize(wxSizeEvent& event);
 	void OnKeyDown(wxKeyEvent& event);
 	void OnHotkey(wxKeyEvent& evt);
+	void AddPluginPage(PluginPage page, const char* title, const wxArtID& icon);
 
 	// !\brief Fast timer for frame
 	// !\brief Construct one notebook page, add it, and register whatever timer
@@ -170,16 +169,16 @@ private:
 	wxIcon applicationIcon;
 
 	// !\brief Tray
-	TrayIcon* tray = nullptr;
+	std::unique_ptr<TrayIcon> tray;
 
 	// !\brief AUI manager for subwindows
 	wxAuiManager m_mgr;
 
 	// !\brief Fast main frame timer
-	wxTimer* m_10msTimer = nullptr;
+	wxTimer m_10msTimer;
 	
 	// !\brief Main frame timer
-	wxTimer* m_100msTimer = nullptr;
+	wxTimer m_100msTimer;
 
 	gui::NotificationPresenter m_NotificationPresenter{ this };
 	// !\brief One entry per created page, run by OnSize in creation order.
