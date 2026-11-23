@@ -457,7 +457,8 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	Logger* logger = Logger::Get();
 	log_panel           = CreatePage<LogPanel>(used_pages.log(), "Log", wxART_TIP, this, *logger);
 #ifdef _WIN32
-	CreatePage<CorsairLightingPanel>(true, "Keyboard RGB", wxART_TIP, this, *app.corsair_lighting);
+	CreatePage<CorsairLightingPanel>(true, "Keyboard RGB", wxART_TIP, this, *app.corsair_lighting,
+		app.GetMacroSettings(), [this] { if(main_panel) main_panel->UpdateKeybindings(); });
 #endif
 
 	/* The frame wires the view to the logger. The panel used to register

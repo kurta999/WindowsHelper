@@ -3,7 +3,9 @@
 #include "CorsairLighting.hpp"
 
 #include <wx/panel.h>
+#include <functional>
 
+class MacroSettings;
 class wxCheckBox;
 class wxChoice;
 class wxColourPickerCtrl;
@@ -13,7 +15,8 @@ class wxStaticText;
 class CorsairLightingPanel final : public wxPanel
 {
 public:
-    CorsairLightingPanel(wxWindow* parent, corsair_lighting::Controller& controller);
+    CorsairLightingPanel(wxWindow* parent, corsair_lighting::Controller& controller,
+        MacroSettings& macros, std::function<void()> macrosChanged);
     void On100msTimer();
 
 private:
@@ -21,13 +24,18 @@ private:
     void UpdateControls(const corsair_lighting::Options& options);
     void UpdateStatus();
     void PaintPreview();
+    void EditKey(const wxPoint& position);
 
     corsair_lighting::Controller& m_controller;
+    MacroSettings& m_macros;
+    std::function<void()> m_macrosChanged;
     corsair_lighting::Options m_options;
     wxCheckBox* m_enabled = nullptr;
+    wxCheckBox* m_startOnLaunch = nullptr;
     wxStaticText* m_status = nullptr;
     wxChoice* m_effect = nullptr;
     wxChoice* m_direction = nullptr;
+    wxChoice* m_layout = nullptr;
     wxSlider* m_speed = nullptr;
     wxSlider* m_width = nullptr;
     wxSlider* m_brightness = nullptr;

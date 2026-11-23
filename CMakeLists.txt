@@ -605,6 +605,7 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/MainFrame.cpp
     src/gui/BackupProgressDialog.cpp
     src/gui/GridBuilder.cpp
+    src/gui/KeyboardKeyDialog.cpp
     src/gui/MenuCommand.cpp
     src/gui/MainFrameAccess.cpp
     src/gui/MainPanel.cpp

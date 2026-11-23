@@ -2,11 +2,13 @@
 
 #include "CustomMacro.hpp"
 #include "ScriptLauncher.hpp"
+#include "SettingsReader.hpp"
 #include "interface/ICommandRunner.hpp"
 #include "interface/IFileSystem.hpp"
 #include "interface/IScriptCommandResolver.hpp"
 
 #include <gtest/gtest.h>
+#include <boost/property_tree/ini_parser.hpp>
 
 #include <filesystem>
 #include <fstream>
@@ -108,6 +110,69 @@ TEST(MacroKeywordHelpTest, EveryHelpLineStartsWithItsOwnToken)
                 << keyword.token << " has an alternate form describing something else";
         }
     }
+}
+
+TEST(MacroEditorTest, SavesAndReloadsOnlyTheSelectedProfileAndRejectsAnInvalidEdit)
+{
+    struct TempConfig
+    {
+        std::filesystem::path path = std::filesystem::temp_directory_path() / "windowshelper-macro-editor-test.ini";
+        ~TempConfig()
+        {
+            std::error_code ignored;
+            std::filesystem::remove(path, ignored);
+        }
+    } config;
+    const std::string original =
+        "[Keys_Global]\nG1 = BIND_NAME[Existing] DELAY[10]\n"
+        "[Keys_Macro1]\nAppName = Notepad\nG2 = DELAY[20]\n"
+        "[App]\n# keep me\nRememberWindowSize = 1\n";
+    {
+        std::ofstream out(config.path, std::ios::binary);
+        out << original;
+        ASSERT_TRUE(out.good());
+    }
+
+    CustomMacro macro;
+    NoRunner runner;
+    NoFileSystem file_system;
+    NoResolver resolver;
+    ScriptLauncher launcher(runner, file_system, resolver);
+    MacroSettings settings(macro, launcher);
+    const auto reload = [&]
+    {
+        boost::property_tree::ptree tree;
+        boost::property_tree::read_ini(config.path.string(), tree);
+        SettingsReader reader(tree);
+        settings.LoadSettings(reader);
+    };
+    const auto contents = [&]
+    {
+        std::ifstream in(config.path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    reload();
+    ASSERT_EQ(settings.ProfileNames(), (std::vector<std::string>{ "Global", "Notepad" }));
+    std::string error;
+    MacroBindingEdit edit{ "Editor test", {{ 3, "80-10" }} };
+    EXPECT_FALSE(settings.SaveBinding(1, "G1", edit, error, config.path));
+    EXPECT_EQ(contents(), original);
+    EXPECT_TRUE(settings.Binding(1, "G1").actions.empty());
+
+    edit.actions = {{ 1, "text with # and [bracket" }, { 3, "5-20" }};
+    ASSERT_TRUE(settings.SaveBinding(1, "G1", edit, error, config.path)) << error;
+    const auto live = settings.Binding(1, "G1");
+    ASSERT_EQ(live.actions.size(), 2u);
+    EXPECT_EQ(live.actions.front().argument, edit.actions.front().argument);
+    EXPECT_EQ(live.actions.back().argument, edit.actions.back().argument);
+    EXPECT_EQ(settings.Binding(0, "G1").name, "Existing");
+    reload();
+    EXPECT_EQ(settings.Binding(1, "G1").name, "Editor test");
+    EXPECT_EQ(settings.Binding(1, "G1").actions.size(), 2u);
+
+    ASSERT_TRUE(settings.SaveBinding(1, "G1", {}, error, config.path)) << error;
+    EXPECT_EQ(contents(), original);
+    EXPECT_TRUE(settings.Binding(1, "G1").actions.empty());
 }
 
 TEST(MacroKeywordHelpTest, TheGeneratedBlockMatchesTheShippedExampleFile)

@@ -181,6 +181,7 @@ const std::vector<SettingName>& ConditionalSettings()
         { "CorsairLighting", "Enable" },
         { "CorsairLighting", "Effect" },
         { "CorsairLighting", "Direction" },
+        { "CorsairLighting", "Layout" },
         { "CorsairLighting", "Speed" },
         { "CorsairLighting", "Brightness" },
         { "CorsairLighting", "Width" },
@@ -188,6 +189,7 @@ const std::vector<SettingName>& ConditionalSettings()
         { "CorsairLighting", "Saturation" },
         { "CorsairLighting", "Color1" },
         { "CorsairLighting", "Color2" },
+        { "CorsairLighting", "KeyColors" },
 
         /* Only read when the whole [AntiLock] section is present. */
         { "AntiLock", "Enable" },

@@ -164,6 +164,7 @@ bool MyApp::OnInit()
        writes them itself. */
     settings_service->SetLogger(*Logger::Get());
     settings_service->Init();
+    corsair_lighting->StartConfiguredEffect();
     SerialPort::Get()->Init();
     can_port->Init();
     /* The sensor coordinator is the sink for anything the TCP server
@@ -322,15 +323,8 @@ void MyApp::OnAlarmLoaded(const AlarmEntry& entry)
     if(m_Macros == nullptr)
         return;
 
-    auto& macros = m_Macros->GetMacros();
-    if(macros.empty())
-    {
+    if(!m_Macros->AddAlarmBinding(entry.trigger_key, entry.execute))
         LOG(LogLevel::Error, "No macro profile exists yet, alarm '{}' will not be triggerable", entry.name);
-        return;
-    }
-    /* ParseMacroKeys consumes the command text through a mutable reference. */
-    std::string execute = entry.execute;
-    m_Macros->ParseMacroKeys(0, entry.trigger_key, execute, macros[0], MacroFlags::Alarm);
 }
 
 void MyApp::OnAlarmArmed(const std::string& name, std::chrono::seconds duration)

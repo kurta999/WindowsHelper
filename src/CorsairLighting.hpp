@@ -21,6 +21,7 @@ public:
     void SaveSettings(std::ostream& out) const override;
 
     void SetOptions(Options options);
+    void StartConfiguredEffect();
     [[nodiscard]] Options GetOptions() const;
     [[nodiscard]] Frame RenderPreview() const;
     [[nodiscard]] Status GetStatus() const;

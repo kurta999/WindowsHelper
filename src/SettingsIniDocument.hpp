@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -33,6 +34,9 @@ public:
     // owned the file-durability rule while this class, which exists to keep
     // settings.ini intact, only rendered strings.
     bool SaveToFileAtomically(const std::filesystem::path& path, std::string& error) const;
+    bool SetMacroBinding(std::string_view section, std::string_view key,
+        std::optional<std::string_view> value, std::string& error,
+        std::optional<std::string_view> expectedApp = std::nullopt);
 
     const std::vector<Entry>& Entries() const { return m_entries; }
     std::vector<Entry>& Entries() { return m_entries; }

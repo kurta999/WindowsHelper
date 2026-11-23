@@ -92,6 +92,13 @@ Options Controller::GetOptions() const
     return m_options;
 }
 
+void Controller::StartConfiguredEffect()
+{
+    auto options = GetOptions();
+    options.enabled = options.startOnLaunch;
+    SetOptions(options);
+}
+
 Frame Controller::RenderPreview() const
 {
     Options options;
@@ -116,13 +123,16 @@ Status Controller::GetStatus() const
 void Controller::LoadSettings(SettingsReader& reader)
 {
     Options options;
+    options.enabled = GetOptions().enabled;
     if(const auto section = reader.OptionalSection(SettingsSection()))
     {
-        options.enabled = section->get<int>("Enable", 0) != 0;
+        options.startOnLaunch = section->get<int>("Enable", 0) != 0;
         options.effect = static_cast<Effect>(std::clamp(section->get<int>("Effect", 0), 0,
-            static_cast<int>(Effect::Solid)));
+            static_cast<int>(Effect::StaticRainbow)));
         options.direction = static_cast<Direction>(std::clamp(section->get<int>("Direction", 0), 0,
             static_cast<int>(Direction::Up)));
+        options.layout = static_cast<Layout>(std::clamp(section->get<int>("Layout", 0), 0,
+            static_cast<int>(Layout::Jis)));
         options.speed = section->get("Speed", options.speed);
         options.brightness = section->get("Brightness", options.brightness);
         options.width = section->get("Width", options.width);
@@ -130,6 +140,7 @@ void Controller::LoadSettings(SettingsReader& reader)
         options.saturation = section->get("Saturation", options.saturation);
         options.first = UnpackColor(section->get("Color1", PackColor(options.first)), options.first);
         options.second = UnpackColor(section->get("Color2", PackColor(options.second)), options.second);
+        options.keyColors = ParseKeyColors(section->get<std::string>("KeyColors", ""));
     }
     SetOptions(options);
 }
@@ -138,11 +149,14 @@ void Controller::SaveSettings(std::ostream& out) const
 {
     const auto options = GetOptions();
     SettingsWriter(out, SettingsSection())
-        .Key("Enable", options.enabled)
-        .Comment("Effects: 0 Rainbow, 1 Color wave, 2 Breathing, 3 Sparkle, 4 Solid")
+        .Comment("Start the selected effect when WindowsHelper launches.")
+        .Key("Enable", options.startOnLaunch)
+        .Comment("Effects: 0 Rainbow, 1 Color wave, 2 Breathing, 3 Sparkle, 4 Solid, 5 Static rainbow")
         .Key("Effect", static_cast<int>(options.effect))
         .Comment("Directions: 0 Right, 1 Left, 2 Down, 3 Up")
         .Key("Direction", static_cast<int>(options.direction))
+        .Comment("Preview layout: 0 ANSI, 1 ISO, 2 JIS")
+        .Key("Layout", static_cast<int>(options.layout))
         .Key("Speed", options.speed)
         .Key("Brightness", options.brightness)
         .Key("Width", options.width)
@@ -150,6 +164,7 @@ void Controller::SaveSettings(std::ostream& out) const
         .Key("Saturation", options.saturation)
         .Key("Color1", PackColor(options.first))
         .Key("Color2", PackColor(options.second))
+        .Key("KeyColors", FormatKeyColors(options.keyColors))
         .Blank();
 }
 
@@ -213,7 +228,7 @@ void Controller::Run(std::stop_token stop)
         }
 
         const Reports reports = EncodeK95Frame(Render(options, phase));
-        auto delay = options.effect == Effect::Solid ? 1000ms : 33ms;
+        auto delay = IsStatic(options.effect) ? 1000ms : 33ms;
         const auto send = [handle = device.get()](const Report& report) { return Send(handle, report); };
         // Refresh unchanged frames periodically to detect unplugging even on a solid effect.
         if(reports != lastFrame || started - lastWrite >= 1s)

@@ -460,6 +460,7 @@
     <ClInclude Include="src\CorsairLighting.hpp" />
     <ClInclude Include="src\CorsairLightingEffects.hpp" />
     <ClInclude Include="src\gui\CorsairLightingPanel.hpp" />
+    <ClInclude Include="src\gui\KeyboardKeyDialog.hpp" />
     <ClInclude Include="src\platform\HidApiAccess.hpp" />
     <ClInclude Include="src\CryptoPrice.hpp" />
     <ClInclude Include="src\commitid.h" />
@@ -745,6 +746,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\gui\CorsairLightingPanel.cpp" />
+    <ClCompile Include="src\gui\KeyboardKeyDialog.cpp" />
     <ClCompile Include="src\CryptoPrice.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>

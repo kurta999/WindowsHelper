@@ -1,5 +1,6 @@
 #include "pch.hpp"
 #include "CorsairLightingPanel.hpp"
+#include "KeyboardKeyDialog.hpp"
 
 #include <wx/clrpicker.h>
 #include <wx/dcbuffer.h>
@@ -14,6 +15,28 @@ using namespace corsair_lighting;
 wxColour ToWxColour(Rgb color) { return { color.r, color.g, color.b }; }
 
 Rgb FromWxColour(const wxColour& color) { return { color.Red(), color.Green(), color.Blue() }; }
+
+struct PreviewGeometry
+{
+    double scale, left, top;
+
+    wxRect Bounds(const Key& key) const
+    {
+        return { static_cast<int>(std::lround(left + key.x * scale)),
+            static_cast<int>(std::lround(top + key.y * scale)),
+            static_cast<int>(std::lround((key.width - 0.13) * scale)),
+            static_cast<int>(std::lround((key.height - 0.13) * scale)) };
+    }
+};
+
+PreviewGeometry Geometry(const wxWindow& preview)
+{
+    const auto size = preview.GetClientSize();
+    const int padding = preview.FromDIP(10);
+    const double scale = std::min((size.x - 2 * padding) / KeyboardWidth,
+        (size.y - 2 * padding) / KeyboardHeight);
+    return { scale, (size.x - scale * KeyboardWidth) * 0.5, (size.y - scale * KeyboardHeight) * 0.5 };
+}
 
 wxString StatusText(Status status)
 {
@@ -31,14 +54,20 @@ wxString StatusText(Status status)
 }
 }
 
-CorsairLightingPanel::CorsairLightingPanel(wxWindow* parent, Controller& controller)
-    : wxPanel(parent, wxID_ANY), m_controller(controller)
+CorsairLightingPanel::CorsairLightingPanel(wxWindow* parent, Controller& controller,
+    MacroSettings& macros, std::function<void()> macrosChanged)
+    : wxPanel(parent, wxID_ANY), m_controller(controller), m_macros(macros),
+      m_macrosChanged(std::move(macrosChanged))
 {
     const int spacing = FromDIP(10);
     auto* root = new wxBoxSizer(wxVERTICAL);
 
     m_enabled = new wxCheckBox(this, wxID_ANY, "Control keyboard lighting");
-    root->Add(m_enabled, 0, wxBOTTOM, spacing);
+    m_startOnLaunch = new wxCheckBox(this, wxID_ANY, "Start selected effect on launch");
+    auto* switches = new wxBoxSizer(wxHORIZONTAL);
+    switches->Add(m_enabled, 0, wxRIGHT, 2 * spacing);
+    switches->Add(m_startOnLaunch);
+    root->Add(switches, 0, wxBOTTOM, spacing);
     m_status = new wxStaticText(this, wxID_ANY, wxEmptyString);
     root->Add(m_status, 0, wxBOTTOM, spacing);
 
@@ -55,7 +84,7 @@ CorsairLightingPanel::CorsairLightingPanel(wxWindow* parent, Controller& control
     };
 
     m_effect = new wxChoice(boxWindow, wxID_ANY);
-    for(const char* name : { "Rainbow", "Color wave", "Breathing", "Sparkle", "Solid" })
+    for(const char* name : { "Rainbow", "Color wave", "Breathing", "Sparkle", "Solid", "Static rainbow" })
         m_effect->Append(name);
     add("Effect", m_effect);
     m_direction = new wxChoice(boxWindow, wxID_ANY);
@@ -83,6 +112,10 @@ CorsairLightingPanel::CorsairLightingPanel(wxWindow* parent, Controller& control
     add("Primary color", m_first);
     add("Secondary color", m_second);
     m_density = addSlider("Sparkle density (%)", 25, 0, 100);
+    m_layout = new wxChoice(boxWindow, wxID_ANY);
+    for(const char* name : { "ANSI", "ISO", "JIS" })
+        m_layout->Append(name);
+    add("Keyboard layout", m_layout);
     box->Add(grid, 1, wxEXPAND | wxALL, spacing);
     root->Add(box, 0, wxEXPAND | wxBOTTOM, spacing);
 
@@ -91,12 +124,16 @@ CorsairLightingPanel::CorsairLightingPanel(wxWindow* parent, Controller& control
     m_preview->SetMinSize(FromDIP(wxSize(240, 130)));
     m_preview->SetBackgroundStyle(wxBG_STYLE_PAINT);
     m_preview->Bind(wxEVT_PAINT, [this](wxPaintEvent&) { PaintPreview(); });
+    m_preview->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent& event) { EditKey(event.GetPosition()); });
     m_preview->Bind(wxEVT_SIZE, [this](wxSizeEvent& event)
     {
         m_preview->Refresh(false);
         event.Skip();
     });
     previewBox->Add(m_preview, 1, wxEXPAND | wxALL, spacing);
+    previewBox->Add(new wxStaticText(previewBox->GetStaticBox(), wxID_ANY,
+        "Click a key in Solid or Static rainbow to set its color. Click G1-G18 to edit a macro."),
+        0, wxLEFT | wxRIGHT | wxBOTTOM, spacing);
     root->Add(previewBox, 1, wxEXPAND | wxBOTTOM, spacing);
     root->Add(new wxStaticText(this, wxID_ANY, "Use Save everything to keep these settings for the next launch."));
 
@@ -105,8 +142,10 @@ CorsairLightingPanel::CorsairLightingPanel(wxWindow* parent, Controller& control
     SetSizer(outer);
 
     m_enabled->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { ApplyControls(); });
+    m_startOnLaunch->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { ApplyControls(); });
     m_effect->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { ApplyControls(); });
     m_direction->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { ApplyControls(); });
+    m_layout->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) { ApplyControls(); });
     m_first->Bind(wxEVT_COLOURPICKER_CHANGED, [this](wxColourPickerEvent&) { ApplyControls(); });
     m_second->Bind(wxEVT_COLOURPICKER_CHANGED, [this](wxColourPickerEvent&) { ApplyControls(); });
     UpdateControls(m_controller.GetOptions());
@@ -115,10 +154,12 @@ CorsairLightingPanel::CorsairLightingPanel(wxWindow* parent, Controller& control
 
 void CorsairLightingPanel::ApplyControls()
 {
-    Options options;
+    auto options = m_controller.GetOptions();
     options.enabled = m_enabled->GetValue();
+    options.startOnLaunch = m_startOnLaunch->GetValue();
     options.effect = static_cast<Effect>(m_effect->GetSelection());
     options.direction = static_cast<Direction>(m_direction->GetSelection());
+    options.layout = static_cast<corsair_lighting::Layout>(m_layout->GetSelection());
     options.speed = m_speed->GetValue();
     options.width = m_width->GetValue();
     options.brightness = m_brightness->GetValue();
@@ -136,8 +177,10 @@ void CorsairLightingPanel::UpdateControls(const Options& options)
 {
     m_options = options;
     m_enabled->SetValue(options.enabled);
+    m_startOnLaunch->SetValue(options.startOnLaunch);
     m_effect->SetSelection(static_cast<int>(options.effect));
     m_direction->SetSelection(static_cast<int>(options.direction));
+    m_layout->SetSelection(static_cast<int>(options.layout));
     m_speed->SetValue(options.speed);
     m_width->SetValue(options.width);
     m_brightness->SetValue(options.brightness);
@@ -146,17 +189,18 @@ void CorsairLightingPanel::UpdateControls(const Options& options)
     m_first->SetColour(ToWxColour(options.first));
     m_second->SetColour(ToWxColour(options.second));
 
-    const bool rainbow = options.effect == Effect::Rainbow;
-    const bool traveling = rainbow || options.effect == Effect::ColorWave;
-    const bool solid = options.effect == Effect::Solid;
-    m_enabled->Enable(m_controller.GetStatus() != Status::Unavailable);
-    m_direction->Enable(traveling);
-    m_width->Enable(traveling);
-    m_speed->Enable(!solid);
+    const bool rainbow = options.effect == Effect::Rainbow || options.effect == Effect::StaticRainbow;
+    const bool spatial = rainbow || options.effect == Effect::ColorWave;
+    const bool available = m_controller.GetStatus() != Status::Unavailable;
+    m_enabled->Enable(available);
+    m_startOnLaunch->Enable(available);
+    m_direction->Enable(spatial);
+    m_width->Enable(spatial);
+    m_speed->Enable(!IsStatic(options.effect));
     m_saturation->Enable(rainbow);
     m_density->Enable(options.effect == Effect::Sparkle);
     m_first->Enable(!rainbow);
-    m_second->Enable(!rainbow && !solid);
+    m_second->Enable(!rainbow && options.effect != Effect::Solid);
 }
 
 void CorsairLightingPanel::UpdateStatus()
@@ -179,7 +223,7 @@ void CorsairLightingPanel::On100msTimer()
     if(changed)
         UpdateControls(options);
     UpdateStatus();
-    if(changed || options.effect != Effect::Solid)
+    if(changed || !IsStatic(options.effect))
         m_preview->Refresh(false);
 }
 
@@ -190,24 +234,75 @@ void CorsairLightingPanel::PaintPreview()
     dc.Clear();
     dc.SetPen(wxPen(wxColour(53, 57, 66)));
 
-    const auto size = m_preview->GetClientSize();
-    const int padding = FromDIP(10);
-    const double scale = std::min((size.x - 2 * padding) / KeyboardWidth,
-        (size.y - 2 * padding) / KeyboardHeight);
-    if(scale < 2.0)
+    const auto geometry = Geometry(*m_preview);
+    if(geometry.scale < 2.0)
         return;
 
-    const double left = (size.x - scale * KeyboardWidth) * 0.5;
-    const double top = (size.y - scale * KeyboardHeight) * 0.5;
+    dc.SetFont(wxFont(wxFontInfo(7)));
     const auto frame = m_controller.RenderPreview();
-    for(const Key& key : K95Keys())
+    for(const auto& definition : K95Keys())
     {
-        if(key.alternate)
+        const auto key = PreviewKey(definition, m_options.layout);
+        if(!key)
             continue;
-        dc.SetBrush(wxBrush(ToWxColour(frame[key.led])));
-        dc.DrawRoundedRectangle(static_cast<int>(std::lround(left + key.x * scale)),
-            static_cast<int>(std::lround(top + key.y * scale)),
-            static_cast<int>(std::lround((key.width - 0.13) * scale)),
-            static_cast<int>(std::lround((key.height - 0.13) * scale)), scale * 0.14);
+        const auto color = frame[key->led];
+        const auto bounds = geometry.Bounds(*key);
+        dc.SetBrush(wxBrush(ToWxColour(color)));
+        dc.DrawRoundedRectangle(bounds, geometry.scale * 0.14);
+        if(IsStatic(m_options.effect) || IsMacroKey(key->led))
+        {
+            const auto label = KeyLabel(key->led);
+            const auto text = wxString::FromUTF8(label.data(), label.size());
+            const auto textSize = dc.GetTextExtent(text);
+            if(textSize.x + 2 < bounds.width && textSize.y < bounds.height)
+            {
+                dc.SetTextForeground(3 * color.r + 6 * color.g + color.b > 1400 ? *wxBLACK : *wxWHITE);
+                dc.DrawText(text, bounds.x + (bounds.width - textSize.x) / 2,
+                    bounds.y + (bounds.height - textSize.y) / 2);
+            }
+        }
+    }
+}
+
+void CorsairLightingPanel::EditKey(const wxPoint& position)
+{
+    const auto geometry = Geometry(*m_preview);
+    if(geometry.scale < 2.0)
+        return;
+    auto options = m_controller.GetOptions();
+    for(const auto& definition : K95Keys())
+    {
+        const auto key = PreviewKey(definition, options.layout);
+        if(!key || !geometry.Bounds(*key).Contains(position))
+            continue;
+        const bool custom = IsStatic(options.effect);
+        const bool macro = IsMacroKey(key->led);
+        if(!custom && !macro)
+            return;
+        const auto overrideColor = options.keyColors[key->led];
+        std::optional<Rgb> effectColor;
+        if(custom)
+        {
+            auto base = options;
+            base.keyColors[key->led].reset();
+            base.brightness = 100;
+            effectColor = Render(base, 0.0)[key->led];
+        }
+        KeyboardKeyDialog dialog(this, std::string(KeyLabel(key->led)), macro ? &m_macros : nullptr,
+            effectColor, overrideColor);
+        if(dialog.ShowModal() == wxID_OK)
+        {
+            if(custom)
+            {
+                options = m_controller.GetOptions();
+                options.keyColors[key->led] = dialog.ColorOverride();
+                m_controller.SetOptions(options);
+                m_options = options;
+                m_preview->Refresh(false);
+            }
+            if(dialog.MacroSaved())
+                m_macrosChanged();
+        }
+        return;
     }
 }

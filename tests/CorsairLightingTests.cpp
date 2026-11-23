@@ -78,6 +78,52 @@ TEST_CASE(K95RainbowProducesDifferentUsbFramesAsItMoves)
     EXPECT_TRUE(first == EncodeK95Frame(Render(options, 1.0)));
 }
 
+TEST_CASE(K95StaticRainbowKeepsItsColorsAndSupportsPerKeyOverrides)
+{
+    Options options;
+    options.effect = Effect::StaticRainbow;
+    const auto base = Render(options, 0.0);
+    EXPECT_TRUE(base == Render(options, 10.5));
+    EXPECT_FALSE(base[0x0a] == base[0x16]);
+    options.keyColors[0x0a] = Rgb{ 10, 20, 30 };
+    const auto custom = Render(options, 10.5);
+    EXPECT_TRUE((custom[0x0a] == Rgb{ 10, 20, 30 }));
+    EXPECT_TRUE(custom[0x16] == base[0x16]);
+    options.effect = Effect::Rainbow;
+    EXPECT_TRUE(Render(options, 0.0) == base);
+}
+
+TEST_CASE(K95KeyColorsRoundTripAndDifferentiateBlackFromNoOverride)
+{
+    const auto colors = ParseKeyColors(" 0a:000000  8F:fF3366 invalid 90:eeeeee 02:#3456a");
+    EXPECT_TRUE((colors[0x0a] == Rgb{}));
+    EXPECT_TRUE((colors[0x8f] == Rgb{ 255, 51, 102 }));
+    EXPECT_FALSE(colors[0x02].has_value());
+    EXPECT_EQ(FormatKeyColors(colors), std::string("0A:000000 8F:FF3366"));
+    EXPECT_TRUE(ParseKeyColors(FormatKeyColors(colors)) == colors);
+}
+
+TEST_CASE(K95PreviewExposesAllEighteenMacroKeysInEveryLayout)
+{
+    for(const auto layout : { Layout::Ansi, Layout::Iso, Layout::Jis })
+    {
+        std::array<bool, 18> seen{};
+        for(const auto& source : K95Keys())
+        {
+            const auto key = PreviewKey(source, layout);
+            if(!key || !IsMacroKey(key->led))
+                continue;
+            const auto label = KeyLabel(key->led);
+            const auto number = std::stoi(std::string(label.substr(1)));
+            ASSERT_TRUE(number > 0 && number <= static_cast<int>(seen.size()));
+            EXPECT_FALSE(seen[number - 1]);
+            seen[number - 1] = true;
+        }
+        for(const bool present : seen)
+            EXPECT_TRUE(present);
+    }
+}
+
 TEST_CASE(K95FramePacksRgbNibblesAndCommitsTheCompletePayload)
 {
     Frame frame{};

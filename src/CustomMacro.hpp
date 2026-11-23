@@ -6,10 +6,14 @@
 
 #include <inttypes.h>
 #include <array>
+#include <atomic>
 #include <filesystem>
 #include <functional>
 #include <iosfwd>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <random>
 #include <string>
 #include <string_view>
@@ -386,15 +390,29 @@ struct MacroAppProfile
     MacroAppProfile() = default;
     explicit MacroAppProfile(std::string&& name) : app_name(std::move(name)) {}
 
-    std::map<std::string, std::vector<std::unique_ptr<IKey>>> key_vec;
+    std::map<std::string, std::vector<std::shared_ptr<IKey>>> key_vec;
     std::map<std::string, std::string> bind_name;
     std::map<std::string, MacroFlags> flags;
     std::string app_name;
 };
 
+struct MacroActionEdit
+{
+    std::size_t keyword;
+    std::string argument;
+};
+
+struct MacroBindingEdit
+{
+    std::string name;
+    std::vector<MacroActionEdit> actions;
+    bool alarm = false;
+};
+
 class CustomMacro : public CSingleton < CustomMacro >, public IKeySink
 {
     friend class CSingleton < CustomMacro >;
+    friend class MacroSettings;
 
 public:
 
@@ -406,7 +424,8 @@ public:
     void OnKeypadData(std::string_view data) override { ProcessReceivedData(data); }
     void OnKeyPressed(std::string_view key) override { SimulateKeypress(std::string(key)); }
 
-    void ParseMacroKeys(size_t id, const std::string& key_code, std::string& str, std::unique_ptr<MacroAppProfile>& c, MacroFlags flags);
+    [[nodiscard]] bool AddAlarmBinding(const std::string& key, std::string_view script);
+    [[nodiscard]] std::optional<std::string> GlobalBindingName(const std::string& key) const;
 
     // !\brief The global hotkey chain consulted before any macro runs.
     //
@@ -430,13 +449,7 @@ public:
     void SimulateKeypress(const std::string& key, bool directly_execute_alarm = false);
     void ProcessReceivedData(std::string_view data);
 
-    std::vector<std::unique_ptr<MacroAppProfile>>& GetMacros() { return macros; }
-    [[nodiscard]] const std::vector<std::unique_ptr<MacroAppProfile>>& GetMacros() const { return macros; }
-
-    // !\brief Replace the loaded macro set. The settings binding uses these, so
-    // Settings no longer needs to be a friend of this class.
-    void ResetMacros() { macros.clear(); }
-    void AddMacroProfile(std::unique_ptr<MacroAppProfile> profile) { macros.push_back(std::move(profile)); }
+    void AddMacroProfile(std::unique_ptr<MacroAppProfile> profile);
     /* Both read the static scan-code table and nothing else, so a macro action
        translating a key name does not need an instance - which is what it was
        fetching the singleton for. */
@@ -444,11 +457,12 @@ public:
     static std::string GetKeyStringFromScanCode(int scancode);
 
     bool use_per_app_macro = true;
-    bool advanced_key_binding = true;
+    std::atomic_bool advanced_key_binding{ true };
     std::string bring_to_foreground_key = "N/A";
 
 private:
-    bool IsKeyReserved(const std::string& key_code) const;
+    [[nodiscard]] std::string ReservedKeyOwner(const std::string& key_code) const;
+    void ParseMacroKeys(const std::string& key, std::string_view script, MacroAppProfile& profile, MacroFlags flags);
 
     // !\brief Run the macro bound to `keys`.
     //
@@ -471,10 +485,10 @@ private:
     // !\brief The keys held down, accumulated across keypad frames.
     //
     // Guarded by executor_mtx, which the keypad's serial thread and the Corsair
-    // HID thread both reach. That is all executor_mtx guards: `macros` is
-    // published through GetMacros/ResetMacros/AddMacroProfile without it.
+    // HID thread both reach.
     std::string pressed_keys;
     std::mutex executor_mtx;
+    mutable std::mutex m_macroMutex;
     std::vector<std::unique_ptr<MacroAppProfile>> macros;
     static const std::unordered_map<std::string, int> scan_codes;
     static const std::unordered_map<int, std::string> hid_scan_codes;
@@ -496,6 +510,10 @@ public:
     void LoadSettings(SettingsReader& reader) override;
     void SaveSettings(std::ostream& out) const override;
     void SaveDefaultSettings(std::ostream& out) const override;
+    [[nodiscard]] std::vector<std::string> ProfileNames() const;
+    [[nodiscard]] MacroBindingEdit Binding(std::size_t profile, const std::string& key) const;
+    [[nodiscard]] bool SaveBinding(std::size_t profile, const std::string& key, const MacroBindingEdit& edit,
+        std::string& error, const std::filesystem::path& path = "settings.ini");
 
 private:
     // !\brief The keyword help and the [Macro_Config] block, which both

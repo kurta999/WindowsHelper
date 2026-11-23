@@ -288,11 +288,12 @@ void MainPanel::UpdateKeybindings()
 {
 	for(auto& i : key_map)
 	{
-		auto it = m_Ports.macros.GetMacros()[0]->key_vec.find(i.first);
-		if(it != m_Ports.macros.GetMacros()[0]->key_vec.end())
+		if(const auto name = m_Ports.macros.GlobalBindingName(i.first))
 		{
-			i.second->SetLabelText(m_Ports.macros.GetMacros()[0]->bind_name[i.first]);
+			const auto decoded = wxString::FromUTF8(name->data(), name->size());
+			i.second->SetLabelText(decoded.empty() ? wxString(*name) : decoded);
 			i.second->SetFont(wxFont(wxNORMAL_FONT->GetPointSize(), wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
+			i.second->SetForegroundColour(wxNullColour);
 			continue;
 		}
 		i.second->SetLabelText("N/A");

@@ -2,6 +2,29 @@
 
 #include "SettingsIniDocument.hpp"
 
+TEST_CASE(SettingsIniDocumentChangesOnlyTheSelectedMacroBinding)
+{
+    const std::string original =
+        "[App]\r\nKey = 1 # preserve\r\n\r\n[Keys_Global]\r\nG1 = DELAY[1]\r\n\r\n"
+        "[Keys_Macro1]\r\nAppName = Notepad\r\n# actions\r\nG2 = KEY_TYPE[other # text]\r\n";
+    SettingsIniDocument doc;
+    std::string error;
+    ASSERT_TRUE(doc.Parse(original, error));
+    EXPECT_TRUE(doc.SetMacroBinding("Keys_Macro1", "G1", "KEY_TYPE[new # text]", error));
+    EXPECT_EQ(doc.Render(), original + "G1 = KEY_TYPE[new # text]\r\n");
+    EXPECT_TRUE(doc.SetMacroBinding("Keys_Macro1", "G1", std::nullopt, error));
+    EXPECT_EQ(doc.Render(), original);
+}
+
+TEST_CASE(SettingsIniDocumentCanAddTheFirstBindingToAnEmptyGlobalProfile)
+{
+    SettingsIniDocument doc;
+    std::string error;
+    ASSERT_TRUE(doc.Parse("[App]\nKey = 1\n[Keys_Global]", error));
+    EXPECT_TRUE(doc.SetMacroBinding("Keys_Global", "G18", "DELAY[30]", error));
+    EXPECT_EQ(doc.Render(), std::string("[App]\nKey = 1\n[Keys_Global]\nG18 = DELAY[30]\n"));
+}
+
 #include <filesystem>
 #include <string>
 

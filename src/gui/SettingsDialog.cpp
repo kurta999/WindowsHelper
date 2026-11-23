@@ -37,6 +37,7 @@ bool IsBooleanSetting(std::string_view section, std::string_view key)
         "App.RememberWindowSize",
         "App.AlwaysOnNumLock",
         "CorsairHid.Enable",
+        "CorsairLighting.Enable",
         "AntiLock.Enable",
         "AntiLock.StartScreenSaver",
         "TerminalHotkey.Enable",

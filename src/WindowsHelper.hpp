@@ -130,6 +130,7 @@ public:
     std::unique_ptr<PrintScreenSaver> screenshots;
     std::unique_ptr<CorsairHid> corsair_hid;
     std::unique_ptr<corsair_lighting::Controller> corsair_lighting;
+    [[nodiscard]] MacroSettings& GetMacroSettings() const { return *m_MacroSettings; }
     std::unique_ptr<DirectoryBackup> directory_backup;
 
     /* Constructed before can_entry, which holds it as an ICanTransport&. */

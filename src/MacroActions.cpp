@@ -88,11 +88,37 @@ std::string StringCommand::GenerateText(TextFormat fmt) const
 
 // --- KeyText ---
 
+#ifdef _WIN32
+namespace
+{
+std::wstring DecodeMacroText(const std::string& text)
+{
+    if(text.empty())
+        return {};
+    const auto size = static_cast<int>(text.size());
+    UINT codePage = CP_UTF8;
+    DWORD flags = MB_ERR_INVALID_CHARS;
+    int length = MultiByteToWideChar(codePage, flags, text.data(), size, nullptr, 0);
+    if(length == 0)
+    {
+        // Preserve compatibility with settings.ini files written in the system code page.
+        codePage = CP_ACP;
+        flags = 0;
+        length = MultiByteToWideChar(codePage, flags, text.data(), size, nullptr, 0);
+    }
+    std::wstring decoded(static_cast<std::size_t>(length), L'\0');
+    if(length > 0)
+        MultiByteToWideChar(codePage, flags, text.data(), size, decoded.data(), length);
+    return decoded;
+}
+}
+#endif
+
 void KeyText::Execute(const MacroContext& context)
 {
 #ifdef _WIN32
-    for(char c : seq)
-        TypeCharacter(static_cast<uint8_t>(c));
+    for(wchar_t character : DecodeMacroText(seq))
+        TypeCharacter(static_cast<uint16_t>(character));
 #else
     system(fmt::format("xte 'str {}'", seq).c_str());
 #endif
@@ -106,15 +132,10 @@ std::string KeyText::GenerateText(TextFormat fmt) const
 #ifdef _WIN32
 void KeyText::TypeCharacter(uint16_t character)
 {
-    int count = MultiByteToWideChar(CP_ACP, 0, reinterpret_cast<const char*>(&character), 1, nullptr, 0);
-    wchar_t wide_char;
-    MultiByteToWideChar(CP_ACP, 0, reinterpret_cast<const char*>(&character), 1, &wide_char, count);
     INPUT input = { 0 };
     input.type = INPUT_KEYBOARD;
-    input.ki.wScan = wide_char;
+    input.ki.wScan = character;
     input.ki.dwFlags = KEYEVENTF_UNICODE;
-    if((wide_char & 0xFF00) == 0xE000)
-        input.ki.dwFlags |= KEYEVENTF_EXTENDEDKEY;
     SendInput(1, &input, sizeof(input));
     input.ki.dwFlags |= KEYEVENTF_KEYUP;
     SendInput(1, &input, sizeof(input));
@@ -333,8 +354,7 @@ void MouseClick::PressReleaseMouse(uint16_t mouse_button)
 void BashCommand::Execute(const MacroContext& context)
 {
 #ifdef _WIN32
-    std::wstring param(cmd.begin(), cmd.end());
-    std::wstring command = L"/k " + param;
+    std::wstring command = L"/k " + DecodeMacroText(cmd);
     ShellExecuteW(NULL, L"open", L"cmd", command.c_str(), NULL, SW_NORMAL);
 #else
 
@@ -346,8 +366,7 @@ void BashCommand::Execute(const MacroContext& context)
 void CommandExecute::Execute(const MacroContext& context)
 {
 #ifdef _WIN32
-    std::wstring param(cmd.begin(), cmd.end());
-    std::wstring command = L"/k " + param;
+    std::wstring command = L"/k " + DecodeMacroText(cmd);
     utils::ExecuteCmdWithoutWindow(command.c_str());
 #else
 

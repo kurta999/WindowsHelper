@@ -13,81 +13,86 @@
    file was 1079 lines holding all four.
 */
 
-bool CustomMacro::IsKeyReserved(const std::string& key_code) const
+std::string CustomMacro::ReservedKeyOwner(const std::string& key_code) const
 {
     if(key_code == bring_to_foreground_key)
-    {
-        LOG(LogLevel::Warning, "Key \"{}\" is already assigned to BringToForeground!", key_code);
-        return true;
-    }
-    if(!m_Hotkeys)
-        return false;
-
-    const std::string_view owner = m_Hotkeys->OwnerOfBinding(key_code);
-    if(owner.empty())
-        return false;
-
-    LOG(LogLevel::Warning, "Key \"{}\" is already assigned to {}!", key_code, owner);
-    return true;
+        return "BringToForeground";
+    return m_Hotkeys ? std::string(m_Hotkeys->OwnerOfBinding(key_code)) : std::string{};
 }
 
-void CustomMacro::ParseMacroKeys(size_t id, const std::string& key_code, std::string& str, std::unique_ptr<MacroAppProfile>& c, MacroFlags flags)
+void CustomMacro::ParseMacroKeys(const std::string& key, std::string_view script, MacroAppProfile& profile, MacroFlags flags)
 {
-    if(IsKeyReserved(key_code))
-        return;
-
-    size_t pos = 1;
-    while(pos < str.length() - 1)
+    if(const auto owner = ReservedKeyOwner(key); !owner.empty())
     {
-        const size_t first_end = str.find("]", pos + 1);
-        const std::string head = str.substr(0, first_end);
+        LOG(LogLevel::Warning, "Key \"{}\" is already assigned to {}!", key, owner);
+        return;
+    }
 
-        /* Exactly one keyword may introduce this element; two means the line is
-           ambiguous and none means it is malformed. */
-        const macro_keywords::Keyword* matched = nullptr;
-        size_t matched_pos = std::string::npos;
-        size_t match_count = 0;
-        for(const macro_keywords::Keyword& keyword : macro_keywords::kAll)
+    while(!script.empty())
+    {
+        const auto start = script.find_first_not_of(" \t");
+        if(start == std::string_view::npos)
+            break;
+        script.remove_prefix(start);
+        if(script.front() == '#' || script.front() == ';')
+            break;
+        const auto matched = std::ranges::find_if(macro_keywords::kAll,
+            [script](const auto& keyword) { return script.starts_with(keyword.token); });
+        const auto end = script.find(']');
+        if(matched == macro_keywords::kAll.end() || end == std::string_view::npos)
         {
-            const size_t found = head.find(keyword.token, pos - 1);
-            if(found == std::string::npos)
-                continue;
-            matched = &keyword;
-            matched_pos = found;
-            ++match_count;
+            LOG(LogLevel::Error, "Error with config file macro formatting: {}", script);
+            break;
         }
 
-        if(match_count != 1)
-        {
-            LOG(LogLevel::Error, "Error with config file macro formatting: {}", str);
-            return;
-        }
-
-        pos = first_end;
-        std::string sequence = utils::extract_string(str, matched_pos, first_end, matched->token.size());
-
-        if(matched->token == macro_keywords::kBindNameToken)
-        {
-            c->bind_name[key_code] = std::move(sequence);
-            continue;
-        }
+        const auto length = matched->token.size();
+        std::string argument(script.substr(length, end - length));
+        script.remove_prefix(end + 1);
 
         try
         {
-            c->key_vec[key_code].push_back(matched->create(std::move(sequence)));
+            if(matched->create)
+                profile.key_vec[key].push_back(matched->create(std::move(argument)));
+            else
+                profile.bind_name[key] = std::move(argument);
         }
         catch(const std::exception& e)
         {
             LOG(LogLevel::Error, "Invalid argument for {}: {}", matched->token, e.what());
         }
     }
-    c->flags[key_code] = flags;
-
-    if(c->bind_name[key_code].empty())
+    if(profile.key_vec.contains(key))
     {
-        c->bind_name[key_code] = "Unknown macro"; /* wxTreeList won\'t show empty string as row */
-        LOG(LogLevel::Warning, "Macro name for key {} missing. Giving it \'Unknown macro\', feel free to change it.", key_code);
+        profile.flags[key] = flags;
+        if(profile.bind_name[key].empty())
+            profile.bind_name[key] = "Unknown macro";
     }
+}
+
+void CustomMacro::AddMacroProfile(std::unique_ptr<MacroAppProfile> profile)
+{
+    const std::lock_guard lock(m_macroMutex);
+    macros.push_back(std::move(profile));
+}
+
+bool CustomMacro::AddAlarmBinding(const std::string& key, std::string_view script)
+{
+    const std::lock_guard lock(m_macroMutex);
+    if(macros.empty())
+        return false;
+    ParseMacroKeys(key, script, *macros.front(), MacroFlags::Alarm);
+    return true;
+}
+
+std::optional<std::string> CustomMacro::GlobalBindingName(const std::string& key) const
+{
+    const std::lock_guard lock(m_macroMutex);
+    if(!macros.empty() && macros.front()->key_vec.contains(key))
+    {
+        const auto name = macros.front()->bind_name.find(key);
+        return name == macros.front()->bind_name.end() ? "Unknown macro" : name->second;
+    }
+    return std::nullopt;
 }
 namespace
 {
@@ -246,94 +251,46 @@ std::string CustomMacro::GetKeyStringFromScanCode(int scancode)
 
 std::string CustomMacro::ExecuteKeypresses(const std::string& keys, bool directly_execute_alarm)
 {
-    /* Runs without executor_mtx, from a snapshot the caller took under it. */
-
-    /* Features get first refusal on the key. This used to be an if-chain naming
-       six services; the chain is now a registry the composition root fills. */
     if(m_Hotkeys && m_Hotkeys->Dispatch(keys))
         return {};
 
-    if(keys == bring_to_foreground_key)
+    std::array<char, 256> window_title{};
+#ifdef _WIN32
+    if(HWND foreground = GetForegroundWindow())
+        GetWindowTextA(foreground, window_title.data(), static_cast<int>(window_title.size()));
+#endif
+    const std::string_view title{ window_title.data() };
+
+    std::vector<std::shared_ptr<IKey>> actions;
+    bool toggle_foreground;
     {
-        ExecuteForegroundKeypress();
-        return {};
+        const std::lock_guard lock(m_macroMutex);
+        toggle_foreground = keys == bring_to_foreground_key;
+        if(!toggle_foreground && !macros.empty())
+        {
+            const auto app = use_per_app_macro ? std::ranges::find_if(macros, [title](const auto& profile)
+            {
+                return profile->app_name.size() > 2 && title.find(profile->app_name) != std::string_view::npos;
+            }) : macros.end();
+            // A foreground profile claims the key even when it has no binding.
+            const auto& profile = app != macros.end() ? **app : *macros.front();
+            if(const auto entry = profile.key_vec.find(keys); entry != profile.key_vec.end())
+            {
+                const auto flag = profile.flags.find(keys);
+                if(app == macros.end() && !directly_execute_alarm && flag != profile.flags.end() &&
+                    flag->second == MacroFlags::Alarm)
+                    return keys;
+                actions = entry->second;
+            }
+        }
     }
 
-    /* Handed back for the caller to run once executor_mtx is released. Arming
-       an alarm asks the user for a duration, which blocks on a modal dialog,
-       and it reaches the alarm handler's own lock - neither belongs under this
-       one. */
-    std::string alarm_key;
-
-    auto ExecuteGlobalMacro = [this, &keys, &directly_execute_alarm, &alarm_key]()
-    {
-        if(macros.empty())
-            return;
-
-        const auto it = macros[0]->key_vec.find(keys);
-        if(it != macros[0]->key_vec.end())
-        {
-            if(macros[0]->flags[keys] == MacroFlags::Alarm && !directly_execute_alarm)
-            {
-                alarm_key = keys;
-                return;
-            }
-            for(const auto& i : it->second)
-                i->Execute(m_Context);
-        }
-    };
-
-    /* True when an application profile claimed the key, which is the only
-       case where the global macros are not consulted. */
-    auto RunPerAppMacro = [this, &keys]() -> bool
-    {
-        if(!use_per_app_macro)
-            return false;
-
-#ifdef _WIN32
-        HWND foreground = GetForegroundWindow();
-        if(!foreground)
-            return false;
-
-        std::array<char, 256> window_title{};
-        GetWindowTextA(foreground, window_title.data(), static_cast<int>(window_title.size()));
-        const std::string_view title{ window_title.data() };
-
-        for(auto& m : macros)
-        {
-            if(m->app_name.length() <= 2 || title.find(m->app_name) == std::string_view::npos)
-                continue;
-
-            /* Unlike the global path below, this does not consult flags, so an
-               alarm bound inside an application profile executes immediately
-               instead of being handed back to be armed. That is what it did
-               before this was untangled; it does not look deliberate. */
-            const auto it = m->key_vec.find(keys);
-            if(it != m->key_vec.end())
-            {
-                for(const auto& i : it->second)
-                    i->Execute(m_Context);
-            }
-
-            /* Claimed by matching the window, whether or not this key was
-               bound in it - which is what the app_found flag meant. */
-            return true;
-        }
-        return false;
-#else
-        return false;
-#endif
-    };
-
-    /* ExecuteGlobalMacro used to be called from four places, all of them
-       meaning the same thing: no application profile claimed this key. They
-       were reached when no profile matched the foreground window, when there
-       was no foreground window, when the platform is not Windows, and when
-       per-application macros are switched off. */
-    if(!RunPerAppMacro())
-        ExecuteGlobalMacro();
-
-    return alarm_key;
+    if(toggle_foreground)
+        ExecuteForegroundKeypress();
+    // The snapshot keeps an in-flight macro alive across reloads and GUI edits.
+    for(const auto& action : actions)
+        action->Execute(m_Context);
+    return {};
 }
 
 void CustomMacro::ExecuteForegroundKeypress()

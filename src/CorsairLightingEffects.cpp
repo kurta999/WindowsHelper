@@ -1,6 +1,7 @@
 #include "CorsairLightingEffects.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <numbers>
 
@@ -62,6 +63,21 @@ constexpr Key Keys[]{
     {0x4d, 13.5, 6.3, 1, 1, true},
 };
 
+constexpr std::array<std::string_view, LedCount> Labels{
+    "Esc", "\x60", "Tab", "Caps", "Shift", "Ctrl", "F12", "=", "Lock", "Num 7", "G1", "MR",
+    "F1", "1", "Q", "A", "ISO", "Win", "PrtSc", "Yen", "Mute", "Num 8", "G2", "M1",
+    "F2", "2", "W", "S", "Z", "Alt", "ScrLk", "Back", "Stop", "Num 9", "G3", "M2",
+    "F3", "3", "E", "D", "X", "Muhenkan", "Pause", "Del", "Prev", "", "G4", "M3",
+    "F4", "4", "R", "F", "C", "Space", "Ins", "End", "Play", "Num 4", "G5", "G11",
+    "F5", "5", "T", "G", "V", "Henkan", "Home", "PgDn", "Next", "Num 5", "G6", "G12",
+    "F6", "6", "Y", "H", "B", "Kana", "PgUp", "Shift", "Num", "Num 6", "G7", "G13",
+    "F7", "7", "U", "J", "N", "Alt", "]", "Ctrl", "Num /", "Num 1", "G8", "G14",
+    "F8", "8", "I", "K", "M", "Win", "\\", "Up", "Num *", "Num 2", "G9", "G15",
+    "F9", "9", "O", "L", ",", "Menu", "#", "Left", "Num -", "Num 3", "G10", "G16",
+    "F10", "0", "P", ";", ".", "", "Enter", "Down", "Num +", "Num 0", "", "G17",
+    "F11", "-", "[", "'", "/", "Light", "Ro", "Right", "Num Enter", "Num .", "", "G18",
+};
+
 double Fraction(double value) { return value - std::floor(value); }
 
 Rgb Blend(Rgb first, Rgb second, double amount)
@@ -117,6 +133,95 @@ double Sparkle(const Key& key, double phase, double density)
 
 std::span<const Key> K95Keys() { return Keys; }
 
+std::optional<Key> PreviewKey(Key key, Layout layout)
+{
+    if(key.alternate)
+    {
+        if(key.led == 0x10 || key.led == 0x72)
+            return layout == Layout::Iso ? std::optional{key} : std::nullopt;
+        return layout == Layout::Jis ? std::optional{key} : std::nullopt;
+    }
+    if(layout == Layout::Iso)
+    {
+        if(key.led == 0x66) return std::nullopt;
+        if(key.led == 0x04) key.width = 1.25;
+        if(key.led == 0x7e)
+        {
+            key.x = 17.25;
+            key.y = 3.3;
+            key.width = 1.25;
+            key.height = 2;
+        }
+    }
+    if(layout == Layout::Jis)
+    {
+        if(key.led == 0x1f) { key.x += 1; key.width = 1; }
+        if(key.led == 0x4f) { key.x += 1; key.width -= 1; }
+        if(key.led == 0x35) { key.x += 1; key.width = 4; }
+        if(key.led == 0x59) { key.x += 0.5; key.width -= 0.5; }
+    }
+    return key;
+}
+
+std::string_view KeyLabel(std::uint8_t led) { return led < Labels.size() ? Labels[led] : std::string_view{}; }
+
+bool IsMacroKey(std::uint8_t led)
+{
+    const auto label = KeyLabel(led);
+    return label.size() >= 2 && label.front() == 'G' && label[1] >= '0' && label[1] <= '9';
+}
+
+KeyColors ParseKeyColors(std::string_view value)
+{
+    KeyColors colors{};
+    while(!value.empty())
+    {
+        const auto end = value.find_first_of(" \t");
+        const auto token = value.substr(0, end);
+        if(token.size() == 9 && token[2] == ':')
+        {
+            unsigned int led = 0, color = 0;
+            const char* const begin = token.data();
+            const auto id = std::from_chars(begin, begin + 2, led, 16);
+            const auto rgb = std::from_chars(begin + 3, begin + 9, color, 16);
+            if(id.ec == std::errc{} && id.ptr == begin + 2 && led < colors.size() &&
+                rgb.ec == std::errc{} && rgb.ptr == begin + 9)
+            {
+                colors[led] = Rgb{ static_cast<std::uint8_t>(color >> 16),
+                    static_cast<std::uint8_t>(color >> 8), static_cast<std::uint8_t>(color) };
+            }
+        }
+        if(end == std::string_view::npos)
+            break;
+        value.remove_prefix(end + 1);
+    }
+    return colors;
+}
+
+std::string FormatKeyColors(const KeyColors& colors)
+{
+    constexpr std::string_view hex = "0123456789ABCDEF";
+    std::string value;
+    const auto appendByte = [&](unsigned int byte)
+    {
+        value += hex[byte >> 4];
+        value += hex[byte & 15];
+    };
+    for(std::size_t led = 0; led < colors.size(); ++led)
+    {
+        if(!colors[led])
+            continue;
+        if(!value.empty())
+            value += ' ';
+        appendByte(static_cast<unsigned int>(led));
+        value += ':';
+        appendByte(colors[led]->r);
+        appendByte(colors[led]->g);
+        appendByte(colors[led]->b);
+    }
+    return value;
+}
+
 Frame Render(const Options& options, double phase)
 {
     Frame frame{};
@@ -127,12 +232,16 @@ Frame Render(const Options& options, double phase)
         Rgb color = options.first;
         switch(options.effect)
         {
+            case Effect::StaticRainbow:
             case Effect::Rainbow:
                 // Wrap the hue while phase keeps advancing in the selected direction.
-                color = Rainbow(phase - Position(key, options.direction) / width, options.saturation / 100.0);
+                color = Rainbow((IsStatic(options.effect) ? 0.0 : phase) -
+                    Position(PreviewKey(key, options.layout).value_or(key), options.direction) / width,
+                    options.saturation / 100.0);
                 break;
             case Effect::ColorWave:
-                color = Blend(options.first, options.second, Wave(phase - Position(key, options.direction) / width));
+                color = Blend(options.first, options.second, Wave(phase -
+                    Position(PreviewKey(key, options.layout).value_or(key), options.direction) / width));
                 break;
             case Effect::Breathing:
                 color = Blend(options.first, options.second, Wave(phase));
@@ -143,6 +252,8 @@ Frame Render(const Options& options, double phase)
             case Effect::Solid:
                 break;
         }
+        if(IsStatic(options.effect) && options.keyColors[key.led])
+            color = *options.keyColors[key.led];
         frame[key.led] = Blend({}, color, brightness);
     }
     return frame;

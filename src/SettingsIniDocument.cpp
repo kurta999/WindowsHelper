@@ -188,6 +188,88 @@ std::string SettingsIniDocument::Render() const
     return rendered;
 }
 
+bool SettingsIniDocument::SetMacroBinding(std::string_view section, std::string_view key,
+    std::optional<std::string_view> value, std::string& error, std::optional<std::string_view> expectedApp)
+{
+    if(m_lines.empty() || (section != "Keys_Global" && !section.starts_with("Keys_Macro")))
+    {
+        error = "A loaded macro profile is required.";
+        return false;
+    }
+    constexpr auto missing = std::string_view::npos;
+    std::size_t first = missing, last = m_lines.size(), binding = missing;
+    std::string_view application;
+    for(std::size_t i = 0; i < m_lines.size(); ++i)
+    {
+        const auto line = Trim(m_lines[i].content);
+        if(line.starts_with('['))
+        {
+            if(first != missing)
+            {
+                last = i;
+                break;
+            }
+            if(Trim(line.substr(1, line.find(']') - 1)) == section)
+                first = i + 1;
+        }
+        else if(first != missing && !line.empty() && line.front() != '#' && line.front() != ';')
+        {
+            const auto equals = line.find('=');
+            if(equals != std::string_view::npos)
+            {
+                const auto name = Trim(line.substr(0, equals));
+                if(name == key)
+                    binding = i;
+                if(name == "AppName")
+                    application = Trim(line.substr(equals + 1));
+            }
+        }
+    }
+
+    if(expectedApp && (first == missing || application != *expectedApp))
+    {
+        error = "The application profile changed on disk. Reload settings before editing it.";
+        return false;
+    }
+
+    if(binding != missing)
+    {
+        const auto index = static_cast<std::ptrdiff_t>(binding);
+        if(value)
+        {
+            auto& line = m_lines[binding].content;
+            const auto equals = line.find('=');
+            const auto begin = line.find_first_not_of(" \t", equals + 1);
+            line.replace(begin == std::string::npos ? line.size() : begin, std::string::npos, *value);
+        }
+        else
+            m_lines.erase(m_lines.begin() + index);
+    }
+    else if(value)
+    {
+        const auto ending = m_lines.front().ending == "\r\n" ? "\r\n" : "\n";
+        if(first == missing)
+        {
+            if(section != "Keys_Global")
+            {
+                error = "The selected application profile is missing from settings.ini.";
+                return false;
+            }
+            if(m_lines.back().ending.empty())
+                m_lines.back().ending = ending;
+            m_lines.push_back({ "[" + std::string(section) + "]", ending });
+            first = last = m_lines.size();
+        }
+        while(last > first && Trim(m_lines[last - 1].content).empty())
+            --last;
+        if(last > 0 && m_lines[last - 1].ending.empty())
+            m_lines[last - 1].ending = ending;
+        m_lines.insert(m_lines.begin() + static_cast<std::ptrdiff_t>(last),
+            Line{ std::string(key) + " = " + std::string(*value), ending });
+    }
+    return Parse(Render(), error);
+}
+
 bool SettingsIniDocument::LoadFromFile(const std::filesystem::path& path, std::string& error)
 {
     std::ifstream input(path, std::ios::binary);
