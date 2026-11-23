@@ -1,5 +1,7 @@
 #pragma once
 
+#include "utils/Rgb.hpp"
+
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -13,11 +15,7 @@ enum class Effect { Rainbow, ColorWave, Breathing, Sparkle, Solid, StaticRainbow
 enum class Direction { Right, Left, Down, Up };
 enum class Layout { Ansi, Iso, Jis };
 
-struct Rgb
-{
-    std::uint8_t r, g, b;
-    bool operator==(const Rgb&) const = default;
-};
+using utils::Rgb;
 
 inline constexpr std::size_t LedCount = 144;
 using KeyColors = std::array<std::optional<Rgb>, LedCount>;

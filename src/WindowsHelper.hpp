@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CorsairLighting.hpp"
+#include "RazerMouse.hpp"
 
 #include "platform/ScreenAutomation.hpp"
 
@@ -130,6 +131,7 @@ public:
     std::unique_ptr<PrintScreenSaver> screenshots;
     std::unique_ptr<CorsairHid> corsair_hid;
     std::unique_ptr<corsair_lighting::Controller> corsair_lighting;
+    std::unique_ptr<razer_mouse::Controller> razer_mouse;
     [[nodiscard]] MacroSettings& GetMacroSettings() const { return *m_MacroSettings; }
     std::unique_ptr<DirectoryBackup> directory_backup;
 

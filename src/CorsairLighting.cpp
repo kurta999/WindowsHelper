@@ -17,19 +17,6 @@ namespace corsair_lighting
 {
 namespace
 {
-std::uint32_t PackColor(Rgb color)
-{
-    return (std::uint32_t{color.r} << 16) | (std::uint32_t{color.g} << 8) | color.b;
-}
-
-Rgb UnpackColor(std::uint32_t color, Rgb fallback)
-{
-    if(color > 0xffffffu)
-        return fallback;
-    return { static_cast<std::uint8_t>(color >> 16), static_cast<std::uint8_t>(color >> 8),
-        static_cast<std::uint8_t>(color) };
-}
-
 #if defined(_WIN32) && defined(USE_HIDAPI)
 using HidDevice = std::unique_ptr<hid_device, decltype(&hid_close)>;
 
@@ -138,8 +125,8 @@ void Controller::LoadSettings(SettingsReader& reader)
         options.width = section->get("Width", options.width);
         options.density = section->get("Density", options.density);
         options.saturation = section->get("Saturation", options.saturation);
-        options.first = UnpackColor(section->get("Color1", PackColor(options.first)), options.first);
-        options.second = UnpackColor(section->get("Color2", PackColor(options.second)), options.second);
+        options.first = utils::UnpackRgb(section->get("Color1", utils::PackRgb(options.first)), options.first);
+        options.second = utils::UnpackRgb(section->get("Color2", utils::PackRgb(options.second)), options.second);
         options.keyColors = ParseKeyColors(section->get<std::string>("KeyColors", ""));
     }
     SetOptions(options);
@@ -162,8 +149,8 @@ void Controller::SaveSettings(std::ostream& out) const
         .Key("Width", options.width)
         .Key("Density", options.density)
         .Key("Saturation", options.saturation)
-        .Key("Color1", PackColor(options.first))
-        .Key("Color2", PackColor(options.second))
+        .Key("Color1", utils::PackRgb(options.first))
+        .Key("Color2", utils::PackRgb(options.second))
         .Key("KeyColors", FormatKeyColors(options.keyColors))
         .Blank();
 }

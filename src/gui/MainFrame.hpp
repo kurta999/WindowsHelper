@@ -29,6 +29,7 @@
 #include <deque>
 
 class TrayIcon;
+namespace razer_mouse { class Controller; }
 
 class MyFrame : public wxFrame, public INotificationSink
 {
@@ -77,6 +78,10 @@ public:
 
 	wxDECLARE_EVENT_TABLE();
 private:
+#ifdef _WIN32
+	WXLRESULT MSWWindowProc(WXUINT message, WXWPARAM wParam, WXLPARAM lParam) override;
+	razer_mouse::Controller* m_RazerMouse = nullptr;
+#endif
 	void OnHelp(wxCommandEvent& event);
 	void OnAbout(wxCommandEvent& event);
 	void OnQuit(wxCommandEvent& event);

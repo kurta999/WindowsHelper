@@ -101,6 +101,7 @@ Creating a shell alias for this command is recommended.
 | **Sensors** | TCP backend for sensors with SQLite storage and an HTTP server for viewing graphs at `http://localhost:2005/graphs` |
 | **Corsair G Keys backend** | Bind macros to Corsair G keys without installing iCUE |
 | **Keyboard RGB** | Control per-key lighting on the original Corsair K95 RGB over USB HID |
+| **Razer Mouse** | Control DeathAdder Elite lighting and bind the side buttons and wheel click to macros |
 | **AntiLock** | Prevents Windows from locking due to inactivity |
 | **AntiNumLock** | Re-enables NumLock immediately if it gets turned off |
 | **CPU Power Saver** | Reduces CPU frequency after an idle period and restores it when load rises |
@@ -124,6 +125,10 @@ Creating a shell alias for this command is recommended.
 Check **Start selected effect on launch** and use **Save everything** to remember the selected effect, startup setting, and key colors. **Control keyboard lighting** applies to the current session. Clearing it or exiting returns the keyboard to onboard lighting. The K95 uses a 512-color lighting protocol. [Corsair HID protocol reference](https://github.com/ckb-next/ckb-next/wiki/Maintainers-Corsair-Protocol)
 
 Click **G1–G18** in the preview to edit the macro in the **Global** profile or an existing application profile. Add actions, enter their values, and use the move buttons to set execution order. **Save** applies the binding immediately and updates that entry in `settings.ini`. Remove all actions and save to clear the binding. Application profiles match the foreground window title when per-application macros are enabled. Physical G-key presses use the Corsair G Keys backend.
+
+**Razer Mouse** — The Windows tab supports the wired Razer DeathAdder Elite (USB ID 1532:005C) directly over HID. Choose Static, Spectrum cycling, Breathing, Reactive, or Off, set the logo and scroll-wheel colors where the effect uses them, and click **Apply lighting**. The mouse runs the effect in firmware. Use **Edit → Save everything** to keep the options and enable optional startup application. [OpenRazer Chroma protocol reference](https://github.com/openrazer/openrazer/blob/master/driver/razerchromacommon.c)
+
+Select **Enable mouse button macros** and edit the back side button, forward side button, or wheel click with the same Global and application profile editor as the keyboard. WindowsHelper runs the bindings when it receives a press from the DeathAdder Elite, and the buttons continue to perform their standard Windows actions. [Microsoft Raw Input documentation](https://learn.microsoft.com/en-us/windows/win32/inputdev/about-raw-input)
 
 **AntiLock** — Prevents Windows from locking due to inactivity by periodically pressing SCROLL LOCK and moving the mouse at a configured interval. Useful for workstations where idle timeout cannot be disabled or where activity is monitored.
 

@@ -18,7 +18,8 @@ class KeyboardKeyDialog final : public wxDialog
 {
 public:
     KeyboardKeyDialog(wxWindow* parent, const std::string& key, MacroSettings* macros,
-        std::optional<corsair_lighting::Rgb> effectColor, std::optional<corsair_lighting::Rgb> overrideColor);
+        std::optional<corsair_lighting::Rgb> effectColor, std::optional<corsair_lighting::Rgb> overrideColor,
+        std::string_view displayName = {});
     [[nodiscard]] std::optional<corsair_lighting::Rgb> ColorOverride() const;
     [[nodiscard]] bool MacroSaved() const { return m_macroSaved; }
 

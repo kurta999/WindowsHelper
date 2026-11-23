@@ -226,6 +226,18 @@
     <ClInclude Include="src\gui\KeyboardKeyDialog.hpp">
       <Filter>Header Files\gui</Filter>
     </ClInclude>
+    <ClInclude Include="src\RazerMouse.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\RazerMouseProtocol.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gui\RazerMousePanel.hpp">
+      <Filter>Header Files\gui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\utils\Rgb.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\platform\HidApiAccess.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -556,6 +568,12 @@
       <Filter>Source Files\gui</Filter>
     </ClCompile>
     <ClCompile Include="src\gui\KeyboardKeyDialog.cpp">
+      <Filter>Source Files\gui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\RazerMouse.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gui\RazerMousePanel.cpp">
       <Filter>Source Files\gui</Filter>
     </ClCompile>
     <ClCompile Include="src\TcpMessageExecutor.cpp">

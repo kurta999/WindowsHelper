@@ -28,8 +28,10 @@ wxString ActionLabel(const MacroActionEdit& action)
 }
 
 KeyboardKeyDialog::KeyboardKeyDialog(wxWindow* parent, const std::string& key, MacroSettings* macros,
-    std::optional<corsair_lighting::Rgb> effectColor, std::optional<corsair_lighting::Rgb> overrideColor)
-    : wxDialog(parent, wxID_ANY, Display(key) + (macros ? " key settings" : " lighting"),
+    std::optional<corsair_lighting::Rgb> effectColor, std::optional<corsair_lighting::Rgb> overrideColor,
+    std::string_view displayName)
+    : wxDialog(parent, wxID_ANY, Display(displayName.empty() ? std::string_view(key) : displayName) +
+        (macros ? " settings" : " lighting"),
         wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER),
       m_key(key), m_macros(macros)
 {

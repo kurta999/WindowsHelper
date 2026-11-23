@@ -3,9 +3,15 @@
 
 #include "SettingsDialog.hpp"
 #include "CorsairLightingPanel.hpp"
+#include "RazerMousePanel.hpp"
 
 MyFrame::~MyFrame()
 {
+#ifdef _WIN32
+	if(m_RazerMouse)
+		m_RazerMouse->StopButtonInput();
+	m_RazerMouse = nullptr;
+#endif
 	if(auto* sensors = Sensors::TryGet(); sensors != nullptr && main_panel != nullptr)
 		sensors->RemoveObserver(main_panel);
 
@@ -14,6 +20,15 @@ MyFrame::~MyFrame()
 		logger->SetLogHelper(nullptr);
 	m_mgr.UnInit();  /* deinitialize the frame manager */
 }
+
+#ifdef _WIN32
+WXLRESULT MyFrame::MSWWindowProc(WXUINT message, WXWPARAM wParam, WXLPARAM lParam)
+{
+	if(message == WM_INPUT && m_RazerMouse)
+		m_RazerMouse->HandleButtonInput(reinterpret_cast<void*>(lParam));
+	return wxFrame::MSWWindowProc(message, wParam, lParam);
+}
+#endif
 /* commitid.h is generated into src/, which only the CMake include path
    carries; MainFrameAccess.hpp sits next to this file and belongs outside the
    switch - leaving it inside broke the MSBuild build with C3861. */
@@ -459,6 +474,8 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 #ifdef _WIN32
 	CreatePage<CorsairLightingPanel>(true, "Keyboard RGB", wxART_TIP, this, *app.corsair_lighting,
 		app.GetMacroSettings(), [this] { if(main_panel) main_panel->UpdateKeybindings(); });
+	m_RazerMouse = app.razer_mouse.get();
+	CreatePage<RazerMousePanel>(true, "Razer Mouse", wxART_TIP, this, *m_RazerMouse, app.GetMacroSettings());
 #endif
 
 	/* The frame wires the view to the logger. The panel used to register

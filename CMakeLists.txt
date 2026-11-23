@@ -259,6 +259,7 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
     add_library(windowshelper_io STATIC
         src/CorsairHid.cpp
         src/CorsairLighting.cpp
+        src/RazerMouse.cpp
         src/Sensors.cpp
         src/SerialPort.cpp
         src/SerialPortBase.cpp
@@ -382,6 +383,7 @@ if(BUILD_TESTING)
         tests/CanModelsTests.cpp
         tests/CommandTextResolverTests.cpp
         tests/CorsairLightingTests.cpp
+        tests/RazerMouseTests.cpp
         tests/CryptoPriceParserTests.cpp
         tests/DirectoryBackupTests.cpp
         tests/HotkeyRegistryTests.cpp
@@ -616,6 +618,7 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/LogRecordingBar.cpp
     src/gui/NotificationPresenter.cpp
     src/gui/Prompts.cpp
+    src/gui/RazerMousePanel.cpp
     src/gui/SettingsDialog.cpp
     src/gui/StatusLabel.cpp
     src/gui/TimeTrackerPanel.cpp

@@ -38,6 +38,8 @@ bool IsBooleanSetting(std::string_view section, std::string_view key)
         "App.AlwaysOnNumLock",
         "CorsairHid.Enable",
         "CorsairLighting.Enable",
+        "RazerMouse.StartOnLaunch",
+        "RazerMouse.EnableMacros",
         "AntiLock.Enable",
         "AntiLock.StartScreenSaver",
         "TerminalHotkey.Enable",

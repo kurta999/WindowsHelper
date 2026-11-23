@@ -190,6 +190,13 @@ const std::vector<SettingName>& ConditionalSettings()
         { "CorsairLighting", "Color1" },
         { "CorsairLighting", "Color2" },
         { "CorsairLighting", "KeyColors" },
+        { "RazerMouse", "StartOnLaunch" },
+        { "RazerMouse", "EnableMacros" },
+        { "RazerMouse", "Effect" },
+        { "RazerMouse", "Brightness" },
+        { "RazerMouse", "ReactiveDuration" },
+        { "RazerMouse", "LogoColor" },
+        { "RazerMouse", "WheelColor" },
 
         /* Only read when the whole [AntiLock] section is present. */
         { "AntiLock", "Enable" },
