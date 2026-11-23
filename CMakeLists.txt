@@ -68,7 +68,8 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
 endif()
 
 if(WINDOWSHELPER_BUILD_APP)
-    find_package(Boost 1.74 REQUIRED COMPONENTS system program_options)
+    # Newer Boost distributions omit the compiled Boost.System stub.
+    find_package(Boost 1.74 REQUIRED COMPONENTS program_options)
 elseif(BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS)
     find_package(Boost 1.74 REQUIRED)
 endif()
@@ -494,9 +495,6 @@ if(BUILD_TESTING)
             GTest::gtest
             Boost::headers
         )
-        if(TARGET Boost::system)
-            target_link_libraries(WindowsHelperModbusTests PRIVATE Boost::system)
-        endif()
         if(WIN32)
             target_link_libraries(WindowsHelperModbusTests PRIVATE Ws2_32)
         endif()
@@ -552,6 +550,19 @@ endif()
 find_package(Threads REQUIRED)
 find_package(eclipse-paho-mqtt-c CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
+
+add_library(windowshelper_protocol_servers STATIC
+    src/ModbusSlave.cpp
+    src/ModbusSlaveService.cpp
+    src/MqttBroker.cpp
+)
+target_include_directories(windowshelper_protocol_servers PUBLIC src)
+target_link_libraries(windowshelper_protocol_servers PUBLIC Boost::headers Threads::Threads)
+if(WIN32)
+    target_compile_definitions(windowshelper_protocol_servers PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0601)
+    target_link_libraries(windowshelper_protocol_servers PUBLIC ws2_32 mswsock)
+endif()
+windowshelper_configure_own_target(windowshelper_protocol_servers)
 
 add_library(windowshelper_mqtt STATIC
     src/MqttClient.cpp
@@ -750,7 +761,7 @@ set(WINDOWSHELPER_APP_LIBRARIES
     WindowsHelper::Automation
     WindowsHelper::Platform
     ${WINDOWSHELPER_WX_LIBRARIES}
-    Boost::system
+    Boost::headers
     Boost::program_options
     ${WINDOWSHELPER_FMT_LIBRARY}
     Threads::Threads
@@ -828,6 +839,7 @@ install(TARGETS WindowsHelper ${WINDOWSHELPER_PANEL_PLUGINS}
     RUNTIME DESTINATION bin
     LIBRARY DESTINATION bin
 )
+set(WINDOWSHELPER_MOSQUITTO_DIR "" CACHE PATH "Directory containing the official Mosquitto 2.1.4 Windows runtime")
 if(WIN32)
     get_target_property(WINDOWSHELPER_PAHO_TYPE eclipse-paho-mqtt-c::paho-mqtt3as TYPE)
     if(WINDOWSHELPER_PAHO_TYPE STREQUAL "SHARED_LIBRARY")
@@ -858,11 +870,46 @@ endif()
 if(BUILD_TESTING)
     find_package(GTest CONFIG REQUIRED)
 
+    set(WINDOWSHELPER_MQTT_TEST_OPENSSL "" CACHE FILEPATH
+        "OpenSSL executable for running the broker integration tests with WINDOWSHELPER_MOSQUITTO_DIR")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WINDOWSHELPER_MQTT_TEST_OPENSSL)
+        find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    endif()
+
+    function(windowshelper_add_serial_integration_test name target)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            add_test(NAME ${name}
+                COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/run_virtual_serial_tests.py"
+                    $<TARGET_FILE:${target}> ${ARGN})
+        else()
+            add_test(NAME ${name} COMMAND ${target} ${ARGN})
+        endif()
+    endfunction()
+
     add_executable(WindowsHelperMqttTests tests/e2e/MqttClientTests.cpp)
-    target_link_libraries(WindowsHelperMqttTests PRIVATE windowshelper_mqtt GTest::gtest_main)
+    target_link_libraries(WindowsHelperMqttTests PRIVATE windowshelper_mqtt windowshelper_protocol_servers GTest::gtest_main)
     target_compile_definitions(WindowsHelperMqttTests PRIVATE $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS>)
     windowshelper_configure_own_target(WindowsHelperMqttTests)
-    add_test(NAME WindowsHelper.Mqtt COMMAND WindowsHelperMqttTests)
+    add_test(NAME WindowsHelper.Mqtt COMMAND WindowsHelperMqttTests --gtest_filter=MqttConfig.*)
+    if(WINDOWSHELPER_MQTT_TEST_OPENSSL)
+        if(NOT EXISTS "${WINDOWSHELPER_MOSQUITTO_DIR}/mosquitto.exe")
+            message(FATAL_ERROR "Set WINDOWSHELPER_MOSQUITTO_DIR to the Mosquitto runtime to run the broker tests")
+        endif()
+        add_test(NAME WindowsHelper.MqttBroker
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e/run_mqtt_broker_tests.py"
+                --mosquitto "${WINDOWSHELPER_MOSQUITTO_DIR}/mosquitto.exe"
+                --openssl "${WINDOWSHELPER_MQTT_TEST_OPENSSL}"
+                --tests $<TARGET_FILE:WindowsHelperMqttTests>)
+        set_tests_properties(WindowsHelper.MqttBroker PROPERTIES TIMEOUT 180)
+    endif()
+
+    add_executable(WindowsHelperProtocolServersTests tests/e2e/ProtocolServersTests.cpp)
+    target_link_libraries(WindowsHelperProtocolServersTests PRIVATE windowshelper_protocol_servers GTest::gtest_main)
+    target_compile_definitions(WindowsHelperProtocolServersTests PRIVATE
+        $<$<PLATFORM_ID:Windows>:WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;_CRT_SECURE_NO_WARNINGS>)
+    windowshelper_configure_own_target(WindowsHelperProtocolServersTests)
+    windowshelper_add_serial_integration_test(WindowsHelper.ProtocolServers WindowsHelperProtocolServersTests)
+    set_tests_properties(WindowsHelper.ProtocolServers PROPERTIES TIMEOUT 30)
 
     # Both application test targets need the same include paths, definitions and
     # libraries as the application itself.
@@ -955,6 +1002,7 @@ if(BUILD_TESTING)
         src/utils/XmlDocument.cpp
     )
     windowshelper_configure_app_test(WindowsHelperE2ETests)
+    target_link_libraries(WindowsHelperE2ETests PRIVATE windowshelper_protocol_servers)
 
     # Every case owns loopback sockets and worker threads, so the suite is
     # given a generous budget rather than the CTest default.
@@ -963,7 +1011,7 @@ if(BUILD_TESTING)
     # singletons, the working directory and the loopback interface, and a suite
     # that only ever runs in one order cannot see when one test depends on
     # another. The seed is printed with the results so a failure is repeatable.
-    add_test(NAME WindowsHelper.EndToEnd COMMAND WindowsHelperE2ETests --gtest_shuffle)
+    windowshelper_add_serial_integration_test(WindowsHelper.EndToEnd WindowsHelperE2ETests --gtest_shuffle)
     set_tests_properties(WindowsHelper.EndToEnd PROPERTIES TIMEOUT 900)
 
     # Unit tests for code that cannot leave the application build: it either

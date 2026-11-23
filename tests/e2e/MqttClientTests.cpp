@@ -1,8 +1,10 @@
 #include "MqttClient.hpp"
+#include "MqttBroker.hpp"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -98,6 +100,131 @@ TEST(MqttConfig, ValidatesTopicsPayloadsAndProtocolOptions)
     EXPECT_EQ(EncodeHex(DecodeHex("00 .80 \n ff")), "0080ff");
     EXPECT_EQ(WatchValue(R"({"sensor":{"value":1.25}})", "/sensor/value"), 1.25);
     EXPECT_EQ(WatchValue("-273.15", {}), -273.15);
+}
+
+TEST(ManagedMqttBroker, AuthenticatesAndRestoresRetainedMessagesAndSessionsAfterShutdown)
+{
+    const auto executable = Environment("WINDOWSHELPER_MANAGED_MQTT");
+    if(executable.empty())
+        GTEST_SKIP() << "Supply Mosquitto and test certificates through run_mqtt_broker_tests.py.";
+
+    mqtt::Broker broker;
+    BrokerOptions options;
+    options.executable = executable;
+    const auto directory = std::filesystem::path(Environment("WINDOWSHELPER_MQTT_TEST_RESTART"));
+    options.data_directory = directory / "managed data";
+    options.anonymous = false;
+    options.password_file = directory / "passwd";
+    options.acl_file = directory / "topic acl";
+    options.certificate = directory / "server.pem";
+    options.private_key = directory / "server.key";
+    options.listeners.clear();
+    const std::array names{"TCP", "TLS", "WS", "WSS"};
+    const std::array schemes{"tcp", "ssl", "ws", "wss"};
+    std::array<std::string, 4> uris;
+    for(std::size_t index = 0; index < names.size(); ++index)
+    {
+        const auto port_string = Environment((std::string("WINDOWSHELPER_MANAGED_MQTT_") + names[index]).c_str());
+        ASSERT_FALSE(port_string.empty());
+        const auto port = static_cast<std::uint16_t>(std::stoi(port_string));
+        options.listeners.push_back({port, index >= 2, index % 2 != 0});
+        uris[index] = std::string(schemes[index]) + "://127.0.0.1:" + port_string + (index >= 2 ? "/mqtt" : "");
+    }
+
+    auto await_broker = [&](BrokerState expected)
+    {
+        const auto deadline = std::chrono::steady_clock::now() + 12s;
+        do
+        {
+            const auto status = broker.Status();
+            if(status.state == expected)
+                return true;
+            if(status.state == BrokerState::Error)
+                break;
+            std::this_thread::sleep_for(20ms);
+        } while(std::chrono::steady_clock::now() < deadline);
+        const auto status = broker.Status();
+        std::cerr << status.error << '\n';
+        for(const auto& line : status.log)
+            std::cerr << line << '\n';
+        return false;
+    };
+
+    broker.Start(options);
+    ASSERT_TRUE(await_broker(BrokerState::Running));
+    Secrets credentials;
+    credentials.password = Environment("WINDOWSHELPER_MQTT_TEST_PASSWORD");
+    const auto username = Environment("WINDOWSHELPER_MQTT_TEST_USER");
+    for(std::size_t index = 0; index < uris.size(); ++index)
+    {
+        SCOPED_TRACE(uris[index]);
+        auto profile = Broker(uris[index], index != 0);
+        profile.username = username;
+        const auto topic = "managed/transport/" + profile.id;
+        profile.subscriptions.push_back({topic, "", 2});
+        Client client(profile, credentials);
+        std::vector<Event> events;
+        client.Connect();
+        ASSERT_TRUE(Await(client, [&] { return client.ConfirmedSubscriptions().size() == 1; }, events));
+        for(int qos = 0; qos <= 2; ++qos)
+        {
+            const auto payload = std::to_string(qos);
+            client.Send({.topic = topic, .payload = payload, .qos = qos});
+            ASSERT_TRUE(Await(client, [&] { return Seen(events, EventKind::Received, topic, payload); }, events));
+        }
+        client.Disconnect();
+        ASSERT_TRUE(Await(client, [&] { return client.GetState() == State::Offline; }, events));
+    }
+
+    std::vector<Event> events;
+    {
+        Client unauthenticated(Broker(uris.front()), {});
+        unauthenticated.Connect();
+        ASSERT_TRUE(Await(unauthenticated, [&] { return unauthenticated.GetState() == State::Error; }, events));
+    }
+    auto profile = Broker(uris.front());
+    profile.username = username;
+    profile.cleanStart = false;
+    profile.sessionExpiry = 120;
+    const std::string topic = "managed/persist";
+    profile.subscriptions.push_back({topic, "", 2});
+    Client client(profile, credentials);
+    events.clear();
+    client.Connect();
+    ASSERT_TRUE(Await(client, [&] { return client.ConfirmedSubscriptions().size() == 1; }, events));
+    client.Send({.topic = topic, .payload = "saved", .qos = 2, .retain = true});
+    ASSERT_TRUE(Await(client, [&] { return Seen(events, EventKind::Received, topic, "saved"); }, events));
+    const auto denied = client.Send({.topic = "forbidden/test", .payload = "denied", .qos = 1});
+    ASSERT_TRUE(Await(client, [&]
+    {
+        return std::ranges::any_of(events, [&](const auto& event)
+            { return event.requestId == denied && event.reason == 0x87; });
+    }, events));
+    client.Disconnect();
+    ASSERT_TRUE(Await(client, [&] { return client.GetState() == State::Offline; }, events));
+    EXPECT_GE(broker.Status().connections, 5u);
+    EXPECT_GE(broker.Status().publishes_received, 13u);
+    broker.Stop();
+    ASSERT_TRUE(await_broker(BrokerState::Stopped));
+    ASSERT_TRUE(std::filesystem::is_regular_file(options.data_directory / "mosquitto.db"));
+
+    broker.Start(options);
+    ASSERT_TRUE(await_broker(BrokerState::Running));
+    events.clear();
+    client.Connect();
+    ASSERT_TRUE(Await(client, [&]
+    {
+        return std::ranges::any_of(events, [](const auto& event) { return event.sessionPresent; });
+    }, events));
+    auto fresh = Broker(uris.front());
+    fresh.username = username;
+    fresh.subscriptions.push_back({topic, "", 2});
+    Client retained(fresh, credentials);
+    events.clear();
+    retained.Connect();
+    ASSERT_TRUE(Await(retained, [&] { return Seen(events, EventKind::Received, topic, "saved"); }, events));
+    broker.Stop();
+    EXPECT_TRUE(await_broker(BrokerState::Stopped));
 }
 
 TEST(MqttClient, RoundTripsAcrossConfiguredTransports)

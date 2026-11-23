@@ -22,7 +22,7 @@ CanSerialPort::CanSerialPort() : m_CircBuff(RX_CIRCBUFF_SIZE),
 
 CanSerialPort::~CanSerialPort()
 {
-
+    DeInitInternal();
 }
 
 void CanSerialPort::Init()
@@ -33,8 +33,8 @@ void CanSerialPort::Init()
            narrow it silently, so the conversion is spelled out here. */
         auto recv_f = [this](const char* data, std::size_t len) { OnDataReceived(data, static_cast<unsigned int>(len)); };
         auto send_f = std::bind(&CanSerialPort::OnDataSent, this, std::placeholders::_1);
-        InitInternal("CanSerialPort", CAN_SERIAL_PORT_TIMEOUT, CAN_SERIAL_PORT_EXCEPTION_TIMEOUT, recv_f, send_f);
         m_Device = m_DeviceFactory->Create(m_DeviceType);
+        InitInternal("CanSerialPort", CAN_SERIAL_PORT_TIMEOUT, CAN_SERIAL_PORT_EXCEPTION_TIMEOUT, recv_f, send_f, GetBaudrate());
     }
     else
     {

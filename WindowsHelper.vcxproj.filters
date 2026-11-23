@@ -53,6 +53,9 @@
   <ItemGroup>
     <ClInclude Include="src\plugins\BusPlugin.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\MqttClient.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\MqttBroker.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\ModbusSlave.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\ModbusSlaveService.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\MqttConfig.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\gui\MqttPanel.hpp"><Filter>Header Files\gui</Filter></ClInclude>
     <ClInclude Include="src\gui\MqttWorkspace.hpp"><Filter>Header Files\gui</Filter></ClInclude>

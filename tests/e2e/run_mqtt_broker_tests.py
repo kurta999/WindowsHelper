@@ -101,6 +101,7 @@ def exercise(args, directory):
         raise RuntimeError("Place mosquitto_passwd alongside mosquitto.")
     username, password = "mqtt-test", "test-password"
     run_quiet([passwd, "-b", "-c", "passwd", username, password], directory)
+    (directory / "topic acl").write_text(f"user {username}\ntopic readwrite managed/#\n", encoding="ascii")
     (directory / "broker.conf").write_text(broker_config(ports), encoding="ascii")
 
     prefix = "WINDOWSHELPER_MQTT_TEST_"
@@ -112,6 +113,11 @@ def exercise(args, directory):
         "CA": "ca.pem", "BAD_CA": "other-ca.pem", "CLIENT_CERT": "client.pem", "CLIENT_KEY": "client.key",
     }.items()})
     env.update({prefix + "USER": username, prefix + "PASSWORD": password, prefix + "RESTART": str(directory)})
+    env["WINDOWSHELPER_MANAGED_MQTT"] = str(args.mosquitto)
+    managed_ports = available_ports(("TCP", "TLS", "WS", "WSS"))
+    while set(managed_ports.values()) & set(ports.values()):
+        managed_ports = available_ports(managed_ports)
+    env.update({f"WINDOWSHELPER_MANAGED_MQTT_{name}": str(port) for name, port in managed_ports.items()})
 
     broker = tests = None
     log_path = directory / "broker.log"

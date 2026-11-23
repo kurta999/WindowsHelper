@@ -359,14 +359,17 @@ mklink "settings.ini" ..\..\settings.ini
 | `WindowsHelper.Core` | nothing | the dependency-free logic: protocol parsers, codecs, the settings schema, string and script helpers |
 | `WindowsHelper.External` | SQLite, Boost | the JSON configuration format and the time tracker's storage |
 | `WindowsHelper.Modbus` | Boost, GTest | the Modbus protocol layer, register grouping and the presentation models |
-| `WindowsHelper.EndToEnd` | the application build | the transports, handlers and the TCP backend driven over real sockets against simulated hardware; see [tests/e2e/README.md](tests/e2e/README.md) |
+| `WindowsHelper.EndToEnd` | the application build | Modbus, CAN, UDS, and sensor TCP integration, including virtual serial and reconnect cases |
+| `WindowsHelper.ProtocolServers` | the application build | Modbus slave validation, TCP and RTU, and broker configuration |
+| `WindowsHelper.Mqtt` | the application build | MQTT configuration and validation |
+| `WindowsHelper.MqttBroker` | Mosquitto and OpenSSL on Windows | MQTT TCP, TLS, WebSocket, authentication, reconnects, and persistence |
 | `WindowsHelper.App` | the application build | unit tests for code that cannot leave the application build: alarms, the command board, the XML loaders, the measurement database, backups |
 
-The two application suites are shuffled on every run, because they share one process with singletons, the working directory and the loopback interface.
+The application and end-to-end suites are shuffled on every run to catch test order dependencies. See the [integration test guide](tests/e2e/README.md) for the virtual serial and broker setup.
 
 ## Continuous integration
 
-GitHub Actions builds the dependency-free core on Windows with MSVC and on Ubuntu with both GCC and Clang. All three builds treat project warnings as errors. A separate Clang job runs ASan and UBSan over that core, and a second one builds the whole application on Ubuntu and runs the end-to-end and application suites under ASan, UBSan and LeakSanitizer — that is where the worker threads, sockets and locks are actually checked. The full Windows Release job restores a vcpkg binary cache, builds the desktop application, runs all tests, and publishes the executable as a workflow artifact.
+GitHub Actions runs the CI workflow on every branch push and on pull requests targeting `master`. Ubuntu runs the unit and integration tests, including Modbus RTU and CAN over virtual serial, with Clang sanitizers and a GCC coverage build. The Windows Release job builds the desktop application, runs the tests including the Mosquitto integration suite, and publishes the executable. The Ubuntu sanitizer and Windows Release jobs upload their CTest logs and JUnit reports.
 
 CodeQL performs a weekly and per-change C/C++ analysis of the full Windows application. The coverage job always publishes `coverage.xml` as a workflow artifact and makes a non-blocking OIDC upload to Codecov; connect the repository in Codecov to activate the coverage badge.
 

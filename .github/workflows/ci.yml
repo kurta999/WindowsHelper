@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: ['**']
   pull_request:
     branches: [master]
   workflow_dispatch:
@@ -56,7 +56,7 @@ jobs:
         run: cmake --build build/core --config Release --parallel
 
       - name: Test
-        run: ctest --test-dir build/core -C Release --output-on-failure
+        run: ctest --test-dir build/core -C Release --output-on-failure --no-tests=error
 
   sanitizers:
     name: Core / Clang ASan + UBSan
@@ -89,7 +89,7 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
-        run: ctest --test-dir build/sanitizers --output-on-failure
+        run: ctest --test-dir build/sanitizers --output-on-failure --no-tests=error
 
   app-sanitizers:
     name: App / Clang ASan + UBSan
@@ -98,10 +98,8 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v6
 
-      # The end-to-end suite is where every worker thread, socket and lock in
-      # this project lives, and it only exists in an application build. Running
-      # it under the sanitizers is the only place a data race or a dangling
-      # listener in that code gets caught.
+      # The application tests exercise worker lifetimes, sockets and virtual
+      # serial links under ASan and UBSan.
       - name: Install toolchain and application dependencies
         run: |
           sudo apt-get update
@@ -138,14 +136,24 @@ jobs:
         run: >-
           cmake --build build/app-sanitizers --parallel
           --target WindowsHelperCoreTests WindowsHelperExternalTests WindowsHelperModbusTests
-          WindowsHelperE2ETests WindowsHelperAppTests
+          WindowsHelperE2ETests WindowsHelperAppTests WindowsHelperProtocolServersTests WindowsHelperMqttTests
 
-      # No wxApp is created by either suite, so no display is needed.
       - name: Test
         env:
           ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
-        run: ctest --test-dir build/app-sanitizers --output-on-failure
+        run: >-
+          ctest --test-dir build/app-sanitizers --output-on-failure --no-tests=error
+          --output-junit test-results.xml
+
+      - name: Upload Ubuntu test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ubuntu-test-results
+          path: |
+            build/app-sanitizers/test-results.xml
+            build/app-sanitizers/Testing/Temporary/LastTest.log
 
   fuzz-smoke:
     name: Core / Clang libFuzzer smoke
@@ -225,7 +233,7 @@ jobs:
       - name: Build and test
         run: |
           cmake --build build/coverage --parallel
-          ctest --test-dir build/coverage --output-on-failure
+          ctest --test-dir build/coverage --output-on-failure --no-tests=error
 
       - name: Install coverage reporter
         run: |
@@ -288,6 +296,20 @@ jobs:
         shell: pwsh
         run: .\vcpkg\bootstrap-vcpkg.bat -disableMetrics
 
+      - name: Stage pinned Mosquitto runtime
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "mosquitto-2.1.4-x64.exe"
+          $runtime = Join-Path $env:RUNNER_TEMP "windowshelper-mosquitto"
+          Invoke-WebRequest "https://mosquitto.org/files/binary/win64/mosquitto-2.1.4-install-windows-x64.exe" -OutFile $installer
+          $expected = "034017C8F8E3B5B86BDBD971F6C5184370311058E4DE7B96A0F10204BBB9E7C8"
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $expected) {
+            throw "Mosquitto installer checksum mismatch"
+          }
+          & "${env:ProgramFiles}\7-Zip\7z.exe" x $installer "-o$runtime" -y
+          if ($LASTEXITCODE -ne 0) { throw "Mosquitto runtime extraction failed" }
+          "WINDOWSHELPER_MOSQUITTO_RUNTIME=$runtime" >> $env:GITHUB_ENV
+
       - name: Configure Release build
         shell: pwsh
         run: >-
@@ -299,13 +321,26 @@ jobs:
           -DWINDOWSHELPER_BUILD_APP=ON
           -DWINDOWSHELPER_BUILD_EXTERNAL_TESTS=ON
           -DWINDOWSHELPER_WARNINGS_AS_ERRORS=ON
+          -DWINDOWSHELPER_MOSQUITTO_DIR="$env:WINDOWSHELPER_MOSQUITTO_RUNTIME"
+          -DWINDOWSHELPER_MQTT_TEST_OPENSSL="${env:ProgramFiles}/Git/mingw64/bin/openssl.exe"
           -DBUILD_TESTING=ON
 
       - name: Build Release
         run: cmake --build build/full --config Release --parallel
 
       - name: Test Release
-        run: ctest --test-dir build/full -C Release --output-on-failure
+        run: >-
+          ctest --test-dir build/full -C Release --output-on-failure --no-tests=error
+          --output-junit test-results.xml
+
+      - name: Upload Windows test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-test-results
+          path: |
+            build/full/test-results.xml
+            build/full/Testing/Temporary/LastTest.log
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v7

@@ -1,12 +1,11 @@
 # End-to-end tests
 
-These tests run the production code for real. Nothing is stubbed at a seam
-inside the application: `ModbusMasterSerialPort`, `ModbusEntryHandler`,
+These tests run the production protocol paths. `ModbusMasterSerialPort`, `ModbusEntryHandler`,
 `CanSerialPort`, the STM32 and Lawicel wire codecs, `CanEntryHandler`'s ISO-TP
 link, `CanScriptHandler`'s interpreter, `DidHandler`'s worker thread, `Sensors`
 and the `Server`/`Session`/`TcpMessageExecutor` TCP backend all execute exactly
-as they do in the application, on their own threads, with bytes travelling over
-a real socket.
+as they do in the application, on their own threads. Bytes travel over loopback
+sockets or virtual serial ports.
 
 What *is* simulated is the hardware at the far end of the cable, and the two
 collaborators that only exist to talk to the GUI.
@@ -14,6 +13,7 @@ collaborators that only exist to talk to the GUI.
 | File | What it simulates |
 | --- | --- |
 | `support/TcpWireServer` (in `E2ESupport`) | the cable: a loopback TCP connection the production `AsyncSerial` connects to |
+| `support/SerialWireLink` | the device side of a virtual serial connection |
 | `support/ModbusSlaveSimulator` | a Modbus slave with a register model, RTU/MBAP framing, CRC, exceptions and silence |
 | `support/CanBusSimulator` | a CAN adapter speaking the STM32 binary or Lawicel ASCII protocol, plus the bus behind it |
 | `support/UdsEcuSimulator` | an ECU answering UDS over its own ISO-TP link |
@@ -30,9 +30,10 @@ encodes with the same code it decodes with proves nothing.
 
 | File | Subject |
 | --- | --- |
-| `ModbusE2ETests` | `ModbusMasterSerialPort`: one request, one response, every function code |
+| `ModbusE2ETests` | Every supported master function code, TCP and RTU responses and faults, and exchange with the production slave listener across a restart |
 | `ModbusEntryHandlerE2ETests` | `ModbusEntryHandler`: polling, register grouping, writes, bitfields, recording, supervision, multi-device configurations |
-| `CanTransportE2ETests` | `CanSerialPort` and the two wire codecs |
+| `CanTransportE2ETests` | STM32 and Lawicel over TCP and virtual serial, including bidirectional traffic after a TCP reconnect |
+| `ProtocolServersTests` | Modbus slave request validation, TCP fragmentation and pipelining, and RTU broadcast writes |
 | `IsoTpUdsE2ETests` | `CanEntryHandler`'s ISO-TP link |
 | `CanScriptE2ETests` | `CanScriptHandler`: the script language, from source text to bytes on the bus |
 | `DidReaderE2ETests` | `DidHandler`: reads, writes, negative responses, the XML list and the on-disk cache |
@@ -57,10 +58,8 @@ printed with the results, and `--gtest_shuffle --gtest_random_seed=N` replays a
 failing order. `--gtest_repeat=N` is worth a run before touching anything that
 holds a lock or a thread.
 
-CI also builds this target on Linux with Clang under AddressSanitizer,
-UndefinedBehaviorSanitizer and LeakSanitizer (the `App / Clang ASan + UBSan`
-job). That is the only place the threading in this project is checked by a tool
-rather than by hope, so a change here is worth running there before it lands:
+The Ubuntu CI sanitizer job runs the suites with Clang under AddressSanitizer,
+UndefinedBehaviorSanitizer and LeakSanitizer:
 
 ```
 cmake -S . -B build/asan -G Ninja -DCMAKE_BUILD_TYPE=Debug \
@@ -90,24 +89,26 @@ precompiled header.
 | `UtilsHexTests` | the hex and colour helpers every configuration format depends on |
 | `XmlLoaderTests` | the transmit list, receive list and frame mapping loaders |
 
-## Modbus RTU over a real UART
+## Virtual serial ports
 
-`ModbusMasterSerialPort` ties the framing choice to the transport: MBAP framing
-goes over a socket, RTU framing goes over a serial port. The RTU tests
-therefore need a real UART on both ends and skip themselves unless the host
-provides a virtual serial pair:
+On Linux, CTest uses Python 3 to create and connect a pair of raw
+pseudoterminals for each test executable. The Modbus master and slave RTU
+cases and both CAN adapter cases run automatically through the production
+serial code with simulated devices.
 
-```
-set WINDOWSHELPER_E2E_RTU_MASTER_PORT=10
-set WINDOWSHELPER_E2E_RTU_DEVICE_PORT=11
-```
+On Windows, the serial cases run when a connected pair, such as a pair created
+by com0com, is supplied. Use the same pair for all cases when running CTest
+serially. The test binaries also accept these variables when run directly.
 
-The values are COM port numbers on Windows (`com0com` creates such a pair) and
-`/dev/ttyUSB` indices on Linux (`socat -d -d pty,raw pty,raw` plus symlinks);
-a full device path is also accepted. Everything else the RTU tests need — CRC
-checking, exception responses, all seven function codes — is covered over the
-socket transport by `ModbusTcpE2ETest`, so skipping them still leaves every
-function code exercised end to end.
+| Cases | Host or client port | Device or server port |
+| --- | --- | --- |
+| Modbus master | `WINDOWSHELPER_E2E_RTU_MASTER_PORT` | `WINDOWSHELPER_E2E_RTU_DEVICE_PORT` |
+| CAN adapters | `WINDOWSHELPER_E2E_CAN_HOST_PORT` | `WINDOWSHELPER_E2E_CAN_ADAPTER_PORT` |
+| Modbus slave | `WINDOWSHELPER_SLAVE_RTU_CLIENT_PORT` | `WINDOWSHELPER_SLAVE_RTU_PORT` |
+
+The Modbus master and CAN tests accept a COM number or full device path. The
+slave test accepts a full device name such as `COM7` and uses 9600 baud with
+no parity and two stop bits.
 
 ## Timing
 
@@ -158,9 +159,12 @@ that only shows up on a real link:
 
 ## MQTT broker integration tests
 
-Build the `WindowsHelperMqttTests` CMake target. The MQTT configuration cases run
-with `ctest --test-dir <build-dir> -R WindowsHelper.Mqtt`. To also run the broker
-cases, point the runner at Mosquitto, OpenSSL, and the built test executable.
+Build the `WindowsHelperMqttTests` CMake target. `WindowsHelper.Mqtt` runs the
+configuration cases. On Windows, configure CMake with
+`-DWINDOWSHELPER_MOSQUITTO_DIR=<runtime-directory>` and
+`-DWINDOWSHELPER_MQTT_TEST_OPENSSL=<openssl-executable>` to register
+`WindowsHelper.MqttBroker` as well. The Windows Release CI job uses this setup.
+You can also point the runner at Mosquitto, OpenSSL, and the built test executable.
 Place `mosquitto_passwd` next to the broker executable and use a broker build
 with TLS and WebSocket support.
 
@@ -171,3 +175,6 @@ python tests/e2e/run_mqtt_broker_tests.py --mosquitto /path/to/mosquitto \
 
 The runner chooses loopback ports, creates temporary test certificates, and
 restarts its own broker to verify reconnects and subscription recovery.
+The same runner also exercises the broker process manager with an isolated
+broker. Use Mosquitto 2.1 or later on Windows and place `mosquitto_signal.exe`
+next to the broker to test graceful shutdown and persistence.

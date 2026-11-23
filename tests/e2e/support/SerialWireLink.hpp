@@ -1,10 +1,6 @@
 #pragma once
 
-// Attaches an IWireDevice to a real serial port.
-//
-// Used by the RTU tests, which need a genuine UART on both ends. The tests are
-// skipped unless a virtual serial pair is configured, because CI machines have
-// no such hardware; see tests/e2e/README.md.
+// Attaches a simulated Modbus slave or CAN adapter to a virtual serial port.
 
 #include "support/E2ESupport.hpp"
 

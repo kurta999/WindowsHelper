@@ -60,6 +60,8 @@ ModbusMasterSerialPort::ModbusMasterSerialPort() = default;
 
 ModbusMasterSerialPort::~ModbusMasterSerialPort()
 {
+    DeInitInternal();
+    Close();
     std::unique_lock lock{ m_RecvMutex };
     m_RecvData.push_back(10);
     m_RecvCv.notify_all();
@@ -333,7 +335,7 @@ void ModbusMasterSerialPort::Init()
         /* The transport hands out a size_t length; narrowing it is the caller's job. */
         auto recv_f = [this](const char* data, std::size_t len) { OnUartDataReceived(data, static_cast<unsigned int>(len)); };
         auto send_f = [this](CallbackAsyncSerial& serial_port) { OnDataSent(serial_port); };
-        InitInternal("ModbusMasterSerialPort", SERIAL_PORT_TIMEOUT, SERIAL_PORT_EXCEPTION_TIMEOUT, recv_f, send_f, 0, false);
+        InitInternal("ModbusMasterSerialPort", SERIAL_PORT_TIMEOUT, SERIAL_PORT_EXCEPTION_TIMEOUT, recv_f, send_f, GetBaudrate(), false);
     }
     else
     {

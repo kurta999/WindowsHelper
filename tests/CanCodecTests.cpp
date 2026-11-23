@@ -26,11 +26,11 @@ TEST_CASE(Stm32CodecEncodesValidFrameAndCrc)
 {
     const can_codec::Frame frame{0x18DAF110, {0x02, 0x10, 0x03}};
     const auto wire = can_codec::EncodeStm32(frame);
-    EXPECT_TRUE(wire.has_value());
-    EXPECT_EQ((*wire)[8], std::uint8_t{3});
-    const auto crc = can_codec::ModbusCrc(std::span<const std::uint8_t>(*wire).first(17));
-    EXPECT_EQ((*wire)[17], static_cast<std::uint8_t>(crc));
-    EXPECT_EQ((*wire)[18], static_cast<std::uint8_t>(crc >> 8));
+    ASSERT_TRUE(wire.has_value());
+    const std::array<std::uint8_t, can_codec::Stm32WireSize> expected{
+        0xdd, 0xcc, 0xbb, 0xaa, 0x10, 0xf1, 0xda, 0x18, 3, 0x02, 0x10, 0x03, 0, 0, 0, 0, 0, 0xb0, 0x7b
+    };
+    EXPECT_EQ(*wire, expected);
 }
 
 TEST_CASE(Stm32CodecRecoversAfterNoiseAndInvalidMagic)
@@ -64,17 +64,21 @@ TEST_CASE(Stm32CodecRejectsInvalidLengthAndBadCrc)
 
 TEST_CASE(Stm32CodecHandlesFragmentedAndMultipleFrames)
 {
-    const auto first = ReceiveWire({0x101, {1}});
-    const auto second = ReceiveWire({0x102, {2, 3}});
-    can_codec::Stm32StreamDecoder decoder;
+    const can_codec::Frame first{0x101, {1}};
+    const can_codec::Frame second{0x102, {2, 3}};
+    const auto first_wire = ReceiveWire(first);
+    const auto second_wire = ReceiveWire(second);
 
-    EXPECT_TRUE(decoder.Feed(std::span<const std::uint8_t>(first).first(7)).empty());
-    std::vector<std::uint8_t> tail(first.begin() + 7, first.end());
-    tail.insert(tail.end(), second.begin(), second.end());
-    const auto frames = decoder.Feed(tail);
-    EXPECT_EQ(frames.size(), size_t{2});
-    EXPECT_EQ(frames[0].id, std::uint32_t{0x101});
-    EXPECT_EQ(frames[1].id, std::uint32_t{0x102});
+    for(std::size_t split = 1; split < first_wire.size(); ++split)
+    {
+        can_codec::Stm32StreamDecoder decoder;
+        EXPECT_TRUE(decoder.Feed(std::span(first_wire).first(split)).empty());
+        const auto remainder = std::span(first_wire).subspan(split);
+        std::vector<std::uint8_t> tail(remainder.begin(), remainder.end());
+        tail.insert(tail.end(), second_wire.begin(), second_wire.end());
+        EXPECT_EQ(decoder.Feed(tail), (std::vector{first, second}));
+        EXPECT_EQ(decoder.BufferedBytes(), std::size_t{0});
+    }
 }
 
 TEST_CASE(LawicelCodecSupportsStandardAndExtendedFrames)

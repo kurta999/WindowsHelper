@@ -6,12 +6,15 @@
 // supports is exercised against the device model, and the device model is then
 // re-read to prove that the writes actually landed.
 
+#include "ModbusSlave.hpp"
+#include "ModbusSlaveService.hpp"
 #include "support/ModbusSlaveSimulator.hpp"
 #include "support/SerialLinkSupervisor.hpp"
 #include "support/SerialWireLink.hpp"
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <atomic>
 #include <numeric>
 #include <stop_token>
@@ -343,15 +346,71 @@ TEST_F(ModbusTcpE2ETest, SilenceFromTheDeviceIsCountedAsATimeout)
 TEST_F(ModbusTcpE2ETest, TheMasterRecoversAfterTheDeviceDropsTheConnection)
 {
     Slave().SetHoldingRegister(0x0001, 0xAAAA);
-    ASSERT_TRUE(Master().ReadHoldingRegister(SLAVE_ID, 0x0001, 1).has_value());
+    const auto initial = Master().ReadHoldingRegister(SLAVE_ID, 0x0001, 1);
+    ASSERT_TRUE(initial.has_value());
+    EXPECT_EQ(*initial, (std::vector<std::uint16_t>{0xAAAA}));
 
+    const auto connections = Server().AcceptedConnections();
+    Slave().SetHoldingRegister(0x0001, 0xBBBB);
     Server().DropConnection();
-    ASSERT_TRUE(WaitUntil([this]() { return Server().AcceptedConnections() >= 2 && Master().IsOpen(); },
-        std::chrono::seconds(15))) << "the master never reconnected";
+    ASSERT_TRUE(WaitUntil([&]()
+    {
+        return Server().AcceptedConnections() > connections && Server().IsConnected() && Master().IsOpen();
+    }, 15s)) << "the master never reconnected";
 
     const auto after_reconnect = Master().ReadHoldingRegister(SLAVE_ID, 0x0001, 1);
     ASSERT_TRUE(after_reconnect.has_value()) << "the link did not recover";
-    EXPECT_EQ((*after_reconnect)[0], 0xAAAA);
+    EXPECT_EQ(*after_reconnect, (std::vector<std::uint16_t>{0xBBBB}));
+    EXPECT_EQ(Master().GetTimeoutPackets(), 0u);
+}
+
+TEST(ModbusMasterSlaveE2ETest, ExchangesValuesWithTheApplicationSlaveAndReconnectsAfterRestart)
+{
+    using namespace modbus;
+    Slave slave;
+    const std::array registers{
+        SlaveRegister{SLAVE_ID, SlaveTable::HoldingRegister, 0, 0x1234},
+        SlaveRegister{SLAVE_ID + 1, SlaveTable::HoldingRegister, 0, 0x5678}
+    };
+    slave.Set(registers);
+
+    SlaveService service(slave);
+    SlaveOptions options;
+    options.port = 0;
+    service.Start(options);
+    options.port = service.Status().tcp_port;
+    ASSERT_NE(options.port, 0);
+
+    std::stop_token token;
+    ModbusMasterSerialPort master;
+    master.SetStopToken(token);
+    master.SetTcp(true);
+    master.SetTcpIp("127.0.0.1");
+    master.SetTcpPort(options.port);
+    master.m_ResponseTimeout = RESPONSE_TIMEOUT_MS;
+    master.Init();
+    SerialLinkSupervisor supervisor(master);
+    ASSERT_TRUE(WaitUntil([&]() { return master.IsOpen() && service.Status().clients == 1; }));
+
+    const auto initial = master.ReadHoldingRegister(SLAVE_ID, 0, 1);
+    ASSERT_TRUE(initial.has_value());
+    EXPECT_EQ(*initial, (std::vector<std::uint16_t>{0x1234}));
+    ASSERT_TRUE(master.WriteHoldingRegister(SLAVE_ID, 0, 1, {0xABCD}).has_value());
+    EXPECT_EQ(slave.Registers(SLAVE_ID, SlaveTable::HoldingRegister, 0, 1),
+        (std::vector<SlaveRegister>{{SLAVE_ID, SlaveTable::HoldingRegister, 0, 0xABCD}}));
+
+    service.Stop();
+    EXPECT_FALSE(service.Status().running);
+    ASSERT_TRUE(WaitUntil([&]() { return !master.IsOpen(); }));
+    service.Start(options);
+    ASSERT_TRUE(WaitUntil([&]() { return master.IsOpen() && service.Status().clients == 1; }, 15s));
+
+    const auto written = master.ReadHoldingRegister(SLAVE_ID, 0, 1);
+    ASSERT_TRUE(written.has_value());
+    EXPECT_EQ(*written, (std::vector<std::uint16_t>{0xABCD}));
+    const auto other_unit = master.ReadHoldingRegister(SLAVE_ID + 1, 0, 1);
+    ASSERT_TRUE(other_unit.has_value());
+    EXPECT_EQ(*other_unit, (std::vector<std::uint16_t>{0x5678}));
 }
 
 TEST_F(ModbusTcpE2ETest, ASlowDeviceStillWithinTheTimeoutIsAnsweredNormally)
@@ -554,13 +613,7 @@ TEST_F(ModbusTcpE2ETest, AnExceptionForOneRequestDoesNotDisturbTheNextOne)
     EXPECT_EQ((*after)[0], 0x7777);
 }
 
-/* --- Modbus RTU over a real UART ---
- *
- * ModbusMasterSerialPort ties the framing choice to the transport: RTU framing
- * only happens on a real serial port. These tests therefore need a virtual
- * serial pair (com0com on Windows, socat on Linux) and skip themselves when the
- * host does not provide one. See tests/e2e/README.md.
- */
+/* --- Modbus RTU over a virtual serial pair --- */
 
 namespace
 {
@@ -589,7 +642,7 @@ protected:
         master = std::make_unique<ModbusMasterSerialPort>();
         master->SetStopToken(token);
         master->SetTcp(false);
-        master->SetComPort(static_cast<std::uint16_t>(std::stoul(*master_port)));
+        master->SetSerialDevicePath(SerialDeviceName(*master_port));
         master->SetBaudrate(RTU_BAUD_RATE);
         master->SetEnabled(true);
         master->m_ResponseTimeout = RESPONSE_TIMEOUT_MS;
@@ -598,6 +651,7 @@ protected:
 
         ASSERT_TRUE(WaitUntil([this]() { return master->IsOpen(); }))
             << "could not open the master end of the serial pair";
+        EXPECT_EQ(master->GetBaudrate(), RTU_BAUD_RATE);
     }
 
     void TearDown() override
@@ -618,7 +672,7 @@ protected:
 };
 }
 
-TEST_F(ModbusRtuE2ETest, EverySupportedFunctionCodeRoundTripsOverARealUart)
+TEST_F(ModbusRtuE2ETest, EverySupportedFunctionCodeRoundTripsOverSerial)
 {
     slave->SetCoil(0x0000, true);
     slave->SetDiscreteInput(0x0000, true);
@@ -651,7 +705,7 @@ TEST_F(ModbusRtuE2ETest, EverySupportedFunctionCodeRoundTripsOverARealUart)
     EXPECT_EQ(slave->GetHoldingRegister(0x0021), 0x2222);
 }
 
-TEST_F(ModbusRtuE2ETest, ACorruptedCrcOnTheWireIsDetected)
+TEST_F(ModbusRtuE2ETest, ACorruptedCrcIsRejectedAndTheNextReadSucceeds)
 {
     slave->SetHoldingRegister(0x0000, 0x1234);
     slave->CorruptNextResponse();
@@ -660,9 +714,32 @@ TEST_F(ModbusRtuE2ETest, ACorruptedCrcOnTheWireIsDetected)
 
     ASSERT_FALSE(result.has_value());
     EXPECT_EQ(result.error(), ModbusError::Crc);
+
+    const auto next = master->ReadHoldingRegister(SLAVE_ID, 0x0000, 1);
+    ASSERT_TRUE(next.has_value());
+    EXPECT_EQ(*next, (std::vector<std::uint16_t>{0x1234}));
 }
 
-TEST_F(ModbusRtuE2ETest, AnExceptionResponseIsReportedOverARealUart)
+TEST_F(ModbusRtuE2ETest, ThePortCanBeReopenedAndCarryASecondExchange)
+{
+    slave->SetHoldingRegister(0, 0x1234);
+    const auto initial = master->ReadHoldingRegister(SLAVE_ID, 0, 1);
+    ASSERT_TRUE(initial.has_value());
+    EXPECT_EQ(*initial, (std::vector<std::uint16_t>{0x1234}));
+
+    supervisor.reset();
+    master->Close();
+    EXPECT_EQ(master->GetConnectionState(), SerialPortConnectionState::Disconnected);
+    slave->SetHoldingRegister(0, 0x5678);
+    master->Open();
+    ASSERT_TRUE(master->IsOpen());
+
+    const auto reopened = master->ReadHoldingRegister(SLAVE_ID, 0, 1);
+    ASSERT_TRUE(reopened.has_value());
+    EXPECT_EQ(*reopened, (std::vector<std::uint16_t>{0x5678}));
+}
+
+TEST_F(ModbusRtuE2ETest, AnExceptionResponseIsReportedOverSerial)
 {
     slave->InjectException(0x03, ModbusExceptionCode::SlaveDeviceFailure);
 

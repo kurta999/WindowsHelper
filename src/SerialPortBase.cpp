@@ -124,18 +124,10 @@ void SerialPortBase::Open()
     {
         DBG("[SERIAL] Open begin name=%s tcp=%d ip=%s port=%u com=%u\n", m_SerialName.c_str(), is_tcp ? 1 : 0,
             m_TcpIp.c_str(), static_cast<unsigned>(m_TcpPort), static_cast<unsigned>(com_port));
-        if (!is_tcp)
-        {
-#ifdef _WIN32
-            m_serial->open("\\\\.\\COM" + std::to_string(com_port), m_Baudrate);
-#else
-            m_serial->open("/dev/ttyUSB" + std::to_string(com_port), m_Baudrate);
-#endif
-        }
+        if(!is_tcp)
+            m_serial->open(GetSerialDevicePathLocked(), m_Baudrate);
         else
-        {
             m_serial->open(m_TcpIp, m_TcpPort);
-        }
         PublishTransportConnectionStateLocked();
         DBG("[SERIAL] Open end name=%s isOpen=%d err=%d\n", m_SerialName.c_str(), m_serial && m_serial->isOpen() ? 1 : 0,
             m_serial && m_serial->errorStatus() ? 1 : 0);
@@ -180,6 +172,24 @@ void SerialPortBase::Close()
 void SerialPortBase::SetComPort(uint16_t port)
 {
     com_port = port;
+}
+
+void SerialPortBase::SetSerialDevicePath(std::string path)
+{
+    std::scoped_lock lock(m_serialMutex);
+    m_serialDevicePath = std::move(path);
+}
+
+std::string SerialPortBase::GetSerialDevicePathLocked() const
+{
+    if(!m_serialDevicePath.empty())
+        return m_serialDevicePath;
+
+#ifdef _WIN32
+    return "\\\\.\\COM" + std::to_string(com_port);
+#else
+    return "/dev/ttyUSB" + std::to_string(com_port);
+#endif
 }
 
 uint16_t SerialPortBase::GetComPort() const
@@ -243,18 +253,10 @@ void SerialPortBase::WorkerThread(std::stop_token token)
             {
                 std::scoped_lock serial_lock(m_serialMutex);
                 m_serialConstructed = 0;
-                if (!is_tcp)
-                {
-#ifdef _WIN32
-                    m_serial = std::make_unique<CallbackAsyncSerial>("\\\\.\\COM" + std::to_string(com_port), m_Baudrate);
-#else
-                    m_serial = std::make_unique<CallbackAsyncSerial>("/dev/ttyUSB" + std::to_string(com_port), m_Baudrate);
-#endif
-                }
+                if(!is_tcp)
+                    m_serial = std::make_unique<CallbackAsyncSerial>(GetSerialDevicePathLocked(), m_Baudrate);
                 else
-                {
                     m_serial = std::make_unique<CallbackAsyncSerial>(m_TcpIp, m_TcpPort);
-                }
                 m_serial->setCallback(m_RecvFunction);
                 m_serialConstructed = 1;
                 PublishTransportConnectionStateLocked();

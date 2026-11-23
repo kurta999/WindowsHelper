@@ -8,6 +8,7 @@
 
 #include "support/CanBusSimulator.hpp"
 #include "support/SerialLinkSupervisor.hpp"
+#include "support/SerialWireLink.hpp"
 #include "support/TestLoaders.hpp"
 
 #include "platform/SystemClock.hpp"
@@ -308,20 +309,32 @@ TEST_P(CanTransportE2ETest, TrafficArrivingWithNoListenerAttachedIsHarmless)
 
 TEST_P(CanTransportE2ETest, TheTransportRecoversAfterTheAdapterDropsTheConnection)
 {
-    Port().Send(0x101, std::vector<std::uint8_t>{ 0x01 });
-    ASSERT_TRUE(WaitUntil([this]() { return Bus().ReceivedFrameCount() >= 1; }, std::chrono::seconds(10)));
-
-    fixture->server.DropConnection();
-    ASSERT_TRUE(WaitUntil([this]()
+    const SimulatedCanFrame first_tx{0x101, {0x01}};
+    const SimulatedCanFrame first_rx{0x201, {0x02}};
+    Port().Send(first_tx.id, first_tx.data);
+    Bus().InjectFrame(first_rx.id, first_rx.data);
+    ASSERT_TRUE(WaitUntil([&]()
     {
-        return fixture->server.AcceptedConnections() >= 2 && Port().IsOpen();
-    }, std::chrono::seconds(15))) << "the transport never reconnected";
+        return Bus().ReceivedFrameCount() >= 1 && Listener().ReceivedCount() >= 1;
+    }, 10s));
 
-    const std::size_t before = Bus().ReceivedFrameCount();
-    Port().Send(0x102, std::vector<std::uint8_t>{ 0x02 });
-    ASSERT_TRUE(WaitUntil([this, before]() { return Bus().ReceivedFrameCount() > before; },
-        std::chrono::seconds(10))) << "no traffic after the reconnect";
-    EXPECT_EQ(Bus().ReceivedFrames().back().id, 0x102u);
+    const auto connections = fixture->server.AcceptedConnections();
+    fixture->server.DropConnection();
+    ASSERT_TRUE(WaitUntil([&]()
+    {
+        return fixture->server.AcceptedConnections() > connections && fixture->server.IsConnected() && Port().IsOpen();
+    }, 15s)) << "the transport never reconnected";
+
+    const SimulatedCanFrame second_tx{0x102, {0x00, 0xff}};
+    const SimulatedCanFrame second_rx{0x202, {0x0d, 0x03}};
+    Port().Send(second_tx.id, second_tx.data);
+    Bus().InjectFrame(second_rx.id, second_rx.data);
+    ASSERT_TRUE(WaitUntil([&]()
+    {
+        return Bus().ReceivedFrameCount() >= 2 && Listener().ReceivedCount() >= 2;
+    }, 10s)) << "traffic did not resume in both directions";
+    EXPECT_EQ(Bus().ReceivedFrames(), (std::vector{first_tx, second_tx}));
+    EXPECT_EQ(Listener().Received(), (std::vector{first_rx, second_rx}));
 }
 
 TEST_P(CanTransportE2ETest, AFrameLongerThanTheBusAllowsIsTruncatedRatherThanRejected)
@@ -339,6 +352,52 @@ TEST_P(CanTransportE2ETest, AFrameLongerThanTheBusAllowsIsTruncatedRatherThanRej
 }
 
 INSTANTIATE_TEST_SUITE_P(WireProtocols, CanTransportE2ETest,
+    ::testing::Values(CanWire::Stm32, CanWire::Lawicel),
+    [](const ::testing::TestParamInfo<CanWire>& info)
+    {
+        return info.param == CanWire::Stm32 ? "Stm32" : "Lawicel";
+    });
+
+namespace
+{
+class CanSerialE2ETest : public ::testing::TestWithParam<CanWire> {};
+}
+
+TEST_P(CanSerialE2ETest, RoundTripsBinaryPayloadsThroughTheSerialAdapter)
+{
+    const auto host_port = SerialPortFromEnvironment("WINDOWSHELPER_E2E_CAN_HOST_PORT");
+    const auto adapter_port = SerialPortFromEnvironment("WINDOWSHELPER_E2E_CAN_ADAPTER_PORT");
+    if(!host_port || !adapter_port)
+        GTEST_SKIP() << "Supply a virtual serial pair for the CAN adapter.";
+
+    constexpr unsigned baud = 115200;
+    EchoCanNode echo;
+    CanBusSimulator bus(GetParam());
+    bus.AddNode(echo);
+    SerialWireLink adapter(*adapter_port, baud, bus);
+    ASSERT_TRUE(adapter.IsOpen());
+
+    RecordingCanListener listener;
+    CanSerialPort port;
+    port.SetDeviceType(GetParam() == CanWire::Stm32 ? CanDeviceType::STM32 : CanDeviceType::LAWICEL);
+    port.SetSerialDevicePath(SerialDeviceName(*host_port));
+    port.SetBaudrate(baud);
+    port.SetListener(&listener);
+    port.Init();
+    SerialLinkSupervisor supervisor(port);
+    ASSERT_TRUE(WaitUntil([&]() { return port.IsOpen(); }));
+    EXPECT_EQ(port.GetBaudrate(), baud);
+
+    const SimulatedCanFrame sent{0x18daf101, {0x00, 0x0a, 0x0d, 0x11, 0x13, 0x7f, 0x80, 0xff}};
+    port.Send(sent.id, sent.data);
+    ASSERT_TRUE(WaitUntil([&]() { return listener.ReceivedCount() >= 1; }));
+    EXPECT_EQ(bus.ReceivedFrames(), (std::vector{sent}));
+    EXPECT_EQ(listener.Received(), (std::vector{SimulatedCanFrame{sent.id + 0x100, sent.data}}));
+    if(GetParam() == CanWire::Lawicel)
+        EXPECT_TRUE(bus.SawLawicelChannelOpen());
+}
+
+INSTANTIATE_TEST_SUITE_P(WireProtocols, CanSerialE2ETest,
     ::testing::Values(CanWire::Stm32, CanWire::Lawicel),
     [](const ::testing::TestParamInfo<CanWire>& info)
     {
