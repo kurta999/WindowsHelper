@@ -7,6 +7,7 @@
 #include "SettingsWriter.hpp"
 #include <ostream>
 #include "interface/IKeySink.hpp"
+#include "platform/HidApiAccess.hpp"
 
 using namespace std::chrono_literals;
 
@@ -27,7 +28,7 @@ bool CorsairHid::Init()
     if(m_IsEnabled)
     {
         LOG(LogLevel::Notification, "CorsairHid::Init");
-        if(hid_inited)
+        if(m_worker)
             DestroyWorkingThread();
 
         m_worker = utils::StartNamedWorker("CorsairHid", std::bind_front(&CorsairHid::ThreadFunc, this));
@@ -80,17 +81,12 @@ bool CorsairHid::ExecuteInitSequence()
 #ifdef USE_HIDAPI
     m_IsOk = false;
     LOG(LogLevel::Notification, "CorsairHid::ExecuteInitSequence");
-    int ret = hid_init();  /* Initialize the hidapi library */
-    if(ret)
-    {
-        LOG(LogLevel::Critical, "hid_init failed");
-        return false;
-    }
-
-    hid_inited = true;
+    const std::lock_guard lock(platform::hidApiDiscoveryMutex);
     const char* hid_path = nullptr;
 
-    hid_device_info* device_info = hid_enumerate(0, 0);  /* Enumerate over all HID devices */
+    const std::unique_ptr<hid_device_info, decltype(&hid_free_enumeration)> devices(
+        hid_enumerate(0, 0), hid_free_enumeration);
+    auto* device_info = devices.get();
     while(device_info != nullptr)
     {
         LOG(LogLevel::Normal, L"HID Device: \"{}\", VID: 0x{:X}, PID: 0x{:X}, UsagePage: 0x{:X}, Usage: 0x{:X}",
@@ -105,7 +101,8 @@ bool CorsairHid::ExecuteInitSequence()
             break;
         }
 
-        if(std::wstring(device_info->product_string).find(L"Corsair Gaming K95") != std::wstring::npos)  /* Corsair Gaming K95 RGB PLATINUM Keyboard */
+        if(device_info->product_string &&
+            std::wstring(device_info->product_string).find(L"Corsair Gaming K95") != std::wstring::npos)  /* Corsair Gaming K95 RGB PLATINUM Keyboard */
         {
             m_DeviceType = CorsairDeviceType::K95_PLATINUM;
             m_DeviceName = "Corsair K95 RGB PLATINUM";
@@ -152,11 +149,6 @@ void CorsairHid::DestroyWorkingThread()
         hid_close(hid_handle);
     hid_handle = nullptr;
 
-    if(hid_inited)
-    {
-        hid_exit();
-        hid_inited = false;
-    }
 #endif
 }
 

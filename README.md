@@ -100,6 +100,7 @@ Creating a shell alias for this command is recommended.
 | **CustomMacro** | Connect a second keyboard and bind macros to its keys, with full GUI macro editing and a macro recorder |
 | **Sensors** | TCP backend for sensors with SQLite storage and an HTTP server for viewing graphs at `http://localhost:2005/graphs` |
 | **Corsair G Keys backend** | Bind macros to Corsair G keys without installing iCUE |
+| **Keyboard RGB** | Control per-key lighting on the original Corsair K95 RGB over USB HID |
 | **AntiLock** | Prevents Windows from locking due to inactivity |
 | **AntiNumLock** | Re-enables NumLock immediately if it gets turned off |
 | **CPU Power Saver** | Reduces CPU frequency after an idle period and restores it when load rises |
@@ -117,6 +118,8 @@ Creating a shell alias for this command is recommended.
 **Sensors** — The backend is a simple TCP server that receives measurements from connected sensors. The average of measurements within a configured integration period is stored in an SQLite database. Graphs are generated from the last 30 measurements plus daily and weekly averages by default (configurable in `settings.ini`). The database updates every 10 minutes, or manually via the "Generate graphs" button. Graphs are accessible at `your_local_ip:2005/graphs` and can be viewed from any device on the network, including a phone. STM32 sensor source code: [AirQualitySensors](https://github.com/kurta999/AirQualitySensors).
 
 **Backend for Corsair's G Keys** — iCUE's memory usage can sometimes grow to 500 MB, which is excessive for a background macro application. This feature provides an alternative: G key presses are received via a simple HID API and routed through the CustomMacro system, without iCUE installed. Supported devices: K95 RGB (18 G keys) and K95 RGB Platinum.
+
+**Keyboard RGB** — On Windows, open **Keyboard RGB** and select **Control keyboard lighting** to animate the original Corsair K95 RGB (18 G-keys, USB ID 1B1C:1B11). It uses HIDAPI directly and requires no Corsair software or SDK. Rainbow and Color wave travel continuously in the selected direction, with adjustable speed and width. Breathing blends two colors across the board, Sparkle adds adjustable-density flashes, and Solid sets one color. The tab previews changes live. Use **Save everything** to keep your settings. Clearing the checkbox or exiting sends the keyboard back to its onboard lighting mode. The device's 512-color protocol limits the colors displayed on the hardware. [Corsair HID protocol reference](https://github.com/ckb-next/ckb-next/wiki/Maintainers-Corsair-Protocol)
 
 **AntiLock** — Prevents Windows from locking due to inactivity by periodically pressing SCROLL LOCK and moving the mouse at a configured interval. Useful for workstations where idle timeout cannot be disabled or where activity is monitored.
 

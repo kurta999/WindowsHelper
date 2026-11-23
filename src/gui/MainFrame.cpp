@@ -2,6 +2,7 @@
 #include "platform/KeyboardInput.hpp"
 
 #include "SettingsDialog.hpp"
+#include "CorsairLightingPanel.hpp"
 
 MyFrame::~MyFrame()
 {
@@ -83,7 +84,9 @@ SOFTWARE." + "\n\nUsed 3rd party libraries:\n"
 "wxWidgets: " + wxwidgets_version + "\n" +
 "boost: " + BOOST_LIB_VERSION + "\n" +
 "lodepng: " + LODEPNG_VERSION_STRING + "\n" +
+#ifdef USE_HIDAPI
 "HIDAPI: " + HID_API_VERSION_STR + "\n" +
+#endif
 //"opencv: " + CV_VERSION + "\n" +
 "Build info:\n" +
 "Compiler: " + BOOST_COMPILER + "\n"
@@ -453,6 +456,9 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	backup_panel        = CreatePage<BackupPanel>(used_pages.backup(), "Backups", wxART_HARDDISK, this, m_Backups);
 	Logger* logger = Logger::Get();
 	log_panel           = CreatePage<LogPanel>(used_pages.log(), "Log", wxART_TIP, this, *logger);
+#ifdef _WIN32
+	CreatePage<CorsairLightingPanel>(true, "Keyboard RGB", wxART_TIP, this, *app.corsair_lighting);
+#endif
 
 	/* The frame wires the view to the logger. The panel used to register
 	   itself from its own constructor, which inverted ILogHelper: the port

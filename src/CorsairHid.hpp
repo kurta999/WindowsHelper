@@ -17,6 +17,8 @@ extern "C"
 }
 #endif
 
+struct hid_device_;
+
 enum class CorsairDeviceType
 {
     NONE,
@@ -91,13 +93,8 @@ private:
     // !\brief Handle keypress (like bounce checking)
     void HandleKeypress(const std::string& key);
 
-    // !\brief Is HID inited?
-    bool hid_inited = false;
-
-#ifdef USE_HIDAPI
     // !\brief HID Handle
-    hid_device* hid_handle = nullptr;
-#endif
+    hid_device_* hid_handle = nullptr;
 
     // !\brief Timepoint when the key was pressed
     std::chrono::steady_clock::time_point last_keypress;

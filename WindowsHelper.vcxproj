@@ -457,6 +457,10 @@
     <ClInclude Include="src\UdsCodes.hpp" />
     <ClInclude Include="src\UdsRawScript.hpp" />
     <ClInclude Include="src\CorsairHid.hpp" />
+    <ClInclude Include="src\CorsairLighting.hpp" />
+    <ClInclude Include="src\CorsairLightingEffects.hpp" />
+    <ClInclude Include="src\gui\CorsairLightingPanel.hpp" />
+    <ClInclude Include="src\platform\HidApiAccess.hpp" />
     <ClInclude Include="src\CryptoPrice.hpp" />
     <ClInclude Include="src\commitid.h" />
     <ClInclude Include="src\gui\TimeTrackerPanel.hpp" />
@@ -734,6 +738,13 @@
     <ClCompile Include="src\CorsairHid.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\CorsairLighting.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\CorsairLightingEffects.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\gui\CorsairLightingPanel.cpp" />
     <ClCompile Include="src\CryptoPrice.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>

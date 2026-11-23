@@ -37,6 +37,7 @@ void MyApp::RegisterSettingsBindings()
     settings->RegisterBinding(*modbus_handler);
     settings->RegisterBinding(*settings);
     settings->RegisterBinding(*corsair_hid);
+    settings->RegisterBinding(*corsair_lighting);
     settings->RegisterBinding(*screenshots);
     settings->RegisterBinding(*path_separator);
     settings->RegisterBinding(*anti_lock);
@@ -132,6 +133,7 @@ bool MyApp::OnInit()
 
     can_port = std::make_unique<CanSerialPort>();
     corsair_hid = std::make_unique<CorsairHid>();
+    corsair_lighting = std::make_unique<corsair_lighting::Controller>();
     directory_backup = std::make_unique<DirectoryBackup>();
     can_entry = std::make_unique<CanEntryHandler>(xml, rx_xml, mapping_xml, *can_port, clock, this);
     cmd_executor = std::make_unique<CmdExecutor>(command_runner, command_text_resolver);
@@ -236,6 +238,7 @@ int MyApp::OnExit()
     path_separator.reset();
     anti_lock.reset();
     screenshots.reset();
+    corsair_lighting.reset();
     corsair_hid.reset();
     /* The destructor joins a running backup worker; the sink goes first so
        that worker cannot call back into an app that is mid-teardown. */

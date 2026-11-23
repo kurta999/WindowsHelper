@@ -214,6 +214,18 @@
     <ClInclude Include="src\CorsairHid.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\CorsairLighting.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\CorsairLightingEffects.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\gui\CorsairLightingPanel.hpp">
+      <Filter>Header Files\gui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\platform\HidApiAccess.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="src\interface\ILogHelper.hpp">
       <Filter>Header Files\interface</Filter>
     </ClInclude>
@@ -530,6 +542,15 @@
     </ClCompile>
     <ClCompile Include="src\CorsairHid.cpp">
       <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\CorsairLighting.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\CorsairLightingEffects.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\gui\CorsairLightingPanel.cpp">
+      <Filter>Source Files\gui</Filter>
     </ClCompile>
     <ClCompile Include="src\TcpMessageExecutor.cpp">
       <Filter>Source Files</Filter>

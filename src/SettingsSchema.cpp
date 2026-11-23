@@ -178,6 +178,16 @@ const std::vector<SettingName>& ConditionalSettings()
         { "Macro_Config", "ScriptLauncherKey" },
         { "Sensors", "ListeningIp" },
         { "ModbusMaster", "Device" },
+        { "CorsairLighting", "Enable" },
+        { "CorsairLighting", "Effect" },
+        { "CorsairLighting", "Direction" },
+        { "CorsairLighting", "Speed" },
+        { "CorsairLighting", "Brightness" },
+        { "CorsairLighting", "Width" },
+        { "CorsairLighting", "Density" },
+        { "CorsairLighting", "Saturation" },
+        { "CorsairLighting", "Color1" },
+        { "CorsairLighting", "Color2" },
 
         /* Only read when the whole [AntiLock] section is present. */
         { "AntiLock", "Enable" },

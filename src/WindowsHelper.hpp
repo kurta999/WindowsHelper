@@ -1,5 +1,7 @@
 #pragma once
 
+#include "CorsairLighting.hpp"
+
 #include "platform/ScreenAutomation.hpp"
 
 #ifdef _WIN32
@@ -127,6 +129,7 @@ public:
     std::unique_ptr<AntiLock> anti_lock;
     std::unique_ptr<PrintScreenSaver> screenshots;
     std::unique_ptr<CorsairHid> corsair_hid;
+    std::unique_ptr<corsair_lighting::Controller> corsair_lighting;
     std::unique_ptr<DirectoryBackup> directory_backup;
 
     /* Constructed before can_entry, which holds it as an ICanTransport&. */

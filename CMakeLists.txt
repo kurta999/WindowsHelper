@@ -140,6 +140,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
     windowshelper_configure_own_target(windowshelper_automation)
 
     add_library(windowshelper_platform STATIC
+        src/CorsairLightingEffects.cpp
         src/platform/StandardBackupFileSystem.cpp
         src/platform/StandardFileSystem.cpp
         src/platform/KeyboardInput.cpp
@@ -257,6 +258,7 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
 
     add_library(windowshelper_io STATIC
         src/CorsairHid.cpp
+        src/CorsairLighting.cpp
         src/Sensors.cpp
         src/SerialPort.cpp
         src/SerialPortBase.cpp
@@ -379,6 +381,7 @@ if(BUILD_TESTING)
         tests/CanCodecTests.cpp
         tests/CanModelsTests.cpp
         tests/CommandTextResolverTests.cpp
+        tests/CorsairLightingTests.cpp
         tests/CryptoPriceParserTests.cpp
         tests/DirectoryBackupTests.cpp
         tests/HotkeyRegistryTests.cpp
@@ -593,6 +596,7 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/CanPanel/CanUdsRawDialog.cpp
     src/gui/CmdExecutorPanel.cpp
     src/gui/ConfigurationBackup.cpp
+    src/gui/CorsairLightingPanel.cpp
     src/gui/DebugPanel.cpp
     src/gui/DidPanel.cpp
     src/gui/EscaperPanel.cpp
@@ -712,6 +716,10 @@ target_link_libraries(WindowsHelper PRIVATE
 if(WINDOWSHELPER_USE_HIDAPI)
     target_link_libraries(windowshelper_gui PRIVATE hidapi::hidapi)
     target_link_libraries(WindowsHelper PRIVATE hidapi::hidapi)
+    if(WIN32)
+        target_compile_definitions(windowshelper_io PRIVATE USE_HIDAPI)
+        target_link_libraries(windowshelper_io PRIVATE hidapi::hidapi)
+    endif()
 endif()
 
 if(WINDOWSHELPER_USE_OPENCV)
