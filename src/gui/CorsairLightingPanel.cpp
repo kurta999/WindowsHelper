@@ -8,6 +8,10 @@
 #include <algorithm>
 #include <cmath>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 namespace
 {
 using namespace corsair_lighting;
@@ -37,6 +41,48 @@ PreviewGeometry Geometry(const wxWindow& preview)
         (size.y - 2 * padding) / KeyboardHeight);
     return { scale, (size.x - scale * KeyboardWidth) * 0.5, (size.y - scale * KeyboardHeight) * 0.5 };
 }
+
+#ifdef _WIN32
+// The LED addresses follow the K95, while Windows labels follow physical scan codes.
+constexpr auto KeyScanCodes = []
+{
+    std::array<unsigned char, LedCount> codes{};
+    const auto row = [&](unsigned char scanCode, std::initializer_list<unsigned char> leds)
+    {
+        for(const auto led : leds)
+            codes[led] = scanCode++;
+    };
+    row(0x02, { 0x0d, 0x19, 0x25, 0x31, 0x3d, 0x49, 0x55, 0x61, 0x6d, 0x79, 0x85, 0x07 });
+    row(0x10, { 0x0e, 0x1a, 0x26, 0x32, 0x3e, 0x4a, 0x56, 0x62, 0x6e, 0x7a, 0x86, 0x5a });
+    row(0x1e, { 0x0f, 0x1b, 0x27, 0x33, 0x3f, 0x4b, 0x57, 0x63, 0x6f, 0x7b, 0x87 });
+    row(0x2c, { 0x1c, 0x28, 0x34, 0x40, 0x4c, 0x58, 0x64, 0x70, 0x7c, 0x88 });
+    codes[0x01] = 0x29; // The key to the left of 1.
+    codes[0x66] = codes[0x72] = 0x2b; // ANSI backslash and the key beside ISO Enter.
+    codes[0x10] = 0x56; // The key beside ISO Left Shift.
+    codes[0x13] = 0x7d; // JIS Yen.
+    codes[0x8a] = 0x73; // JIS Ro.
+    codes[0x8d] = 0x53; // Numpad decimal.
+    return codes;
+}();
+
+wxString CharacterLabel(std::uint8_t led, HKL layout)
+{
+    const auto scanCode = KeyScanCodes[led];
+    if(!scanCode || !layout)
+        return {};
+    const auto key = led == 0x8d ? VK_DECIMAL : MapVirtualKeyExW(scanCode, MAPVK_VSC_TO_VK_EX, layout);
+    constexpr BYTE unmodified[256]{};
+    constexpr UINT preserveKeyboardState = 1 << 2;
+    wchar_t characters[8]{};
+    const int count = ToUnicodeEx(key, scanCode, unmodified, characters,
+        static_cast<int>(std::size(characters)), preserveKeyboardState, layout);
+    if(count == 0 || !characters[0])
+        return {};
+    const auto length = std::min(static_cast<int>(std::size(characters)), count < 0 ? 1 : count);
+    CharUpperBuffW(characters, length);
+    return wxString(characters, length);
+}
+#endif
 
 wxString StatusText(Status status)
 {
@@ -149,6 +195,7 @@ CorsairLightingPanel::CorsairLightingPanel(wxWindow* parent, Controller& control
     m_first->Bind(wxEVT_COLOURPICKER_CHANGED, [this](wxColourPickerEvent&) { ApplyControls(); });
     m_second->Bind(wxEVT_COLOURPICKER_CHANGED, [this](wxColourPickerEvent&) { ApplyControls(); });
     UpdateControls(m_controller.GetOptions());
+    UpdateKeyLabels();
     UpdateStatus();
 }
 
@@ -223,8 +270,35 @@ void CorsairLightingPanel::On100msTimer()
     if(changed)
         UpdateControls(options);
     UpdateStatus();
-    if(changed || !IsStatic(options.effect))
+    const bool labelsChanged = UpdateKeyLabels();
+    if(changed || labelsChanged || !IsStatic(options.effect))
         m_preview->Refresh(false);
+}
+
+bool CorsairLightingPanel::UpdateKeyLabels()
+{
+#ifdef _WIN32
+    const auto layout = GetKeyboardLayout(0);
+    const auto inputLayout = reinterpret_cast<std::uintptr_t>(layout);
+#else
+    constexpr std::uintptr_t inputLayout = 0;
+#endif
+    if(m_inputLayout == inputLayout)
+        return false;
+    m_inputLayout = inputLayout;
+
+    for(const auto& key : K95Keys())
+    {
+        auto& text = m_keyLabels[key.led];
+#ifdef _WIN32
+        text = CharacterLabel(key.led, layout);
+        if(!text.empty())
+            continue;
+#endif
+        const auto label = KeyLabel(key.led);
+        text = wxString::FromUTF8(label.data(), label.size());
+    }
+    return true;
 }
 
 void CorsairLightingPanel::PaintPreview()
@@ -238,7 +312,11 @@ void CorsairLightingPanel::PaintPreview()
     if(geometry.scale < 2.0)
         return;
 
-    dc.SetFont(wxFont(wxFontInfo(7)));
+    const int fontSize = std::clamp(static_cast<int>(std::lround(geometry.scale * 0.33)),
+        m_preview->FromDIP(8), m_preview->FromDIP(14));
+    const wxFont keyFont(wxFontInfo(wxSize(0, fontSize)));
+    const wxFont smallerFont(wxFontInfo(wxSize(0, fontSize - m_preview->FromDIP(2))));
+    dc.SetFont(keyFont);
     const auto frame = m_controller.RenderPreview();
     for(const auto& definition : K95Keys())
     {
@@ -249,18 +327,23 @@ void CorsairLightingPanel::PaintPreview()
         const auto bounds = geometry.Bounds(*key);
         dc.SetBrush(wxBrush(ToWxColour(color)));
         dc.DrawRoundedRectangle(bounds, geometry.scale * 0.14);
-        if(IsStatic(m_options.effect) || IsMacroKey(key->led))
+        const auto& label = m_keyLabels[key->led];
+        const auto text = label.StartsWith("Num ") ? label.Mid(4) : label;
+        auto textSize = dc.GetTextExtent(text);
+        const bool useSmallerFont = textSize.x + 2 > bounds.width || textSize.y > bounds.height;
+        if(useSmallerFont)
         {
-            const auto label = KeyLabel(key->led);
-            const auto text = wxString::FromUTF8(label.data(), label.size());
-            const auto textSize = dc.GetTextExtent(text);
-            if(textSize.x + 2 < bounds.width && textSize.y < bounds.height)
-            {
-                dc.SetTextForeground(3 * color.r + 6 * color.g + color.b > 1400 ? *wxBLACK : *wxWHITE);
-                dc.DrawText(text, bounds.x + (bounds.width - textSize.x) / 2,
-                    bounds.y + (bounds.height - textSize.y) / 2);
-            }
+            dc.SetFont(smallerFont);
+            textSize = dc.GetTextExtent(text);
         }
+        if(textSize.x + 2 <= bounds.width && textSize.y <= bounds.height)
+        {
+            dc.SetTextForeground(3 * color.r + 6 * color.g + color.b > 1400 ? *wxBLACK : *wxWHITE);
+            dc.DrawText(text, bounds.x + (bounds.width - textSize.x) / 2,
+                bounds.y + (bounds.height - textSize.y) / 2);
+        }
+        if(useSmallerFont)
+            dc.SetFont(keyFont);
     }
 }
 
@@ -288,8 +371,9 @@ void CorsairLightingPanel::EditKey(const wxPoint& position)
             base.brightness = 100;
             effectColor = Render(base, 0.0)[key->led];
         }
+        const auto displayName = m_keyLabels[key->led].ToStdString(wxConvUTF8);
         KeyboardKeyDialog dialog(this, std::string(KeyLabel(key->led)), macro ? &m_macros : nullptr,
-            effectColor, overrideColor);
+            effectColor, overrideColor, displayName);
         if(dialog.ShowModal() == wxID_OK)
         {
             if(custom)

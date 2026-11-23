@@ -16,6 +16,37 @@ enum class Effect { Static, Spectrum, Breathing, Reactive, Off };
 enum class Zone : unsigned char { Wheel = 0x01, Logo = 0x04 };
 inline constexpr std::array Zones{ Zone::Logo, Zone::Wheel };
 
+// Rotate hue while keeping the chosen color's saturation and value.
+[[nodiscard]] constexpr utils::Rgb RotateHue(utils::Rgb color, unsigned degrees)
+{
+    const auto [low, high] = std::minmax({ color.r, color.g, color.b });
+    const int chroma = high - low;
+    if(chroma == 0)
+        return color;
+
+    // Each of the six hue sectors spans one chroma, so zero rotation is exact.
+    int hue = color.g - color.b;
+    if(high == color.g)
+        hue = 2 * chroma + color.b - color.r;
+    else if(high == color.b)
+        hue = 4 * chroma + color.r - color.g;
+
+    const int fullTurn = 6 * chroma;
+    hue = (hue + fullTurn + static_cast<int>(degrees % 360) * chroma / 60) % fullTurn;
+    const int step = hue % chroma;
+    const auto rising = static_cast<unsigned char>(low + step);
+    const auto falling = static_cast<unsigned char>(high - step);
+    switch(hue / chroma)
+    {
+        case 0: return { high, rising, low };
+        case 1: return { falling, high, low };
+        case 2: return { low, high, rising };
+        case 3: return { low, falling, high };
+        case 4: return { rising, low, high };
+        default: return { high, low, falling };
+    }
+}
+
 // Values match the button-down flags in RAWMOUSE.usButtonFlags.
 struct Button
 {

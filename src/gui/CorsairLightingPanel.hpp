@@ -23,6 +23,7 @@ private:
     void ApplyControls();
     void UpdateControls(const corsair_lighting::Options& options);
     void UpdateStatus();
+    bool UpdateKeyLabels();
     void PaintPreview();
     void EditKey(const wxPoint& position);
 
@@ -30,6 +31,8 @@ private:
     MacroSettings& m_macros;
     std::function<void()> m_macrosChanged;
     corsair_lighting::Options m_options;
+    std::optional<std::uintptr_t> m_inputLayout;
+    std::array<wxString, corsair_lighting::LedCount> m_keyLabels;
     wxCheckBox* m_enabled = nullptr;
     wxCheckBox* m_startOnLaunch = nullptr;
     wxStaticText* m_status = nullptr;

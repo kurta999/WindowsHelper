@@ -59,20 +59,29 @@ bool Send(hid_device* device, const Report& command)
     return false;
 }
 
-Status Apply(const Lighting& lighting)
+Status Apply(hid_device* device, const Lighting& lighting)
 {
-    bool found = false;
-    const auto device = OpenMouse(found);
-    if(!device)
-        return found ? Status::Failed : Status::Missing;
+    // The firmware's spectrum effect accepts no color. Drive it with volatile color updates.
+    const auto effect = lighting.effect == Effect::Spectrum ? Effect::Static : lighting.effect;
     for(std::size_t i = 0; i < Zones.size(); ++i)
     {
         const Zone zone = Zones[i];
-        if(!Send(device.get(), EffectReport(zone, lighting.effect, lighting.colors[i], lighting.reactiveDuration)) ||
-            (lighting.effect != Effect::Off && !Send(device.get(), BrightnessReport(zone, lighting.brightness))))
+        if(!Send(device, EffectReport(zone, effect, lighting.ColorAt(i), lighting.reactiveDuration)) ||
+            (effect != Effect::Off && !Send(device, BrightnessReport(zone, lighting.brightness))))
             return Status::Failed;
     }
     return Status::Applied;
+}
+
+bool UpdateSpectrum(hid_device* device, const Lighting& lighting, unsigned degrees)
+{
+    for(std::size_t i = 0; i < Zones.size(); ++i)
+    {
+        if(lighting.Cycles(i) &&
+            !Send(device, EffectReport(Zones[i], Effect::Static, lighting.ColorAt(i, degrees), lighting.reactiveDuration)))
+            return false;
+    }
+    return true;
 }
 #endif
 }
@@ -110,6 +119,7 @@ void Controller::LoadSettings(SettingsReader& reader)
             auto& color = options.lighting.colors[i];
             color = utils::UnpackRgb(section->get(Zones[i] == Zone::Logo ? "LogoColor" : "WheelColor",
                 utils::PackRgb(color)), color);
+            options.lighting.cycle[i] = section->get(Zones[i] == Zone::Logo ? "CycleLogo" : "CycleWheel", 1) != 0;
         }
     }
     SetOptions(options);
@@ -124,6 +134,9 @@ void Controller::SaveSettings(std::ostream& out) const
         .Key("Effect", static_cast<int>(m_options.lighting.effect))
         .Key("Brightness", m_options.lighting.brightness)
         .Key("ReactiveDuration", m_options.lighting.reactiveDuration)
+        .Comment("Spectrum cycling can be enabled separately for each light.")
+        .Key("CycleLogo", m_options.lighting.cycle[0])
+        .Key("CycleWheel", m_options.lighting.cycle[1])
         .Comment("Colors use packed 24-bit RGB in decimal.")
         .Key("LogoColor", utils::PackRgb(m_options.lighting.colors[0]))
         .Key("WheelColor", utils::PackRgb(m_options.lighting.colors[1]))
@@ -156,10 +169,42 @@ void Controller::RunLighting(std::stop_token stop)
             lighting = *m_pendingLighting;
             m_pendingLighting.reset();
         }
-        const auto result = Apply(lighting);
-        const std::lock_guard lock(m_lightingMutex);
-        if(!m_pendingLighting)
-            m_status = lighting == m_options.lighting ? result : Status::Ready;
+        const auto publishStatus = [this, &lighting](Status status)
+        {
+            const std::lock_guard lock(m_lightingMutex);
+            if(!m_pendingLighting)
+                m_status = lighting == m_options.lighting ? status : Status::Ready;
+        };
+
+        bool found = false;
+        const auto device = OpenMouse(found);
+        const auto result = device ? Apply(device.get(), lighting) : (found ? Status::Failed : Status::Missing);
+        publishStatus(result);
+        if(result != Status::Applied || lighting.effect != Effect::Spectrum ||
+            !std::ranges::any_of(lighting.cycle, std::identity{}))
+            continue;
+
+        using namespace std::chrono;
+        constexpr auto cyclePeriod = 8s;
+        constexpr auto frameInterval = 60ms;
+        const auto start = steady_clock::now();
+        while(!stop.stop_requested())
+        {
+            {
+                std::unique_lock lock(m_lightingMutex);
+                if(m_lightingChanged.wait_for(lock, stop, frameInterval, [this] { return m_pendingLighting.has_value(); }) ||
+                    stop.stop_requested())
+                    break;
+            }
+
+            const auto elapsed = duration_cast<milliseconds>(steady_clock::now() - start) % cyclePeriod;
+            const auto degrees = static_cast<unsigned>(elapsed * 360 / cyclePeriod);
+            if(!UpdateSpectrum(device.get(), lighting, degrees))
+            {
+                publishStatus(Status::Failed);
+                break;
+            }
+        }
     }
 #endif
 }

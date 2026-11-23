@@ -197,6 +197,8 @@ const std::vector<SettingName>& ConditionalSettings()
         { "RazerMouse", "Effect" },
         { "RazerMouse", "Brightness" },
         { "RazerMouse", "ReactiveDuration" },
+        { "RazerMouse", "CycleLogo" },
+        { "RazerMouse", "CycleWheel" },
         { "RazerMouse", "LogoColor" },
         { "RazerMouse", "WheelColor" },
 

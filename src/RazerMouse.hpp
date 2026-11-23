@@ -19,7 +19,26 @@ struct Lighting
     Effect effect = Effect::Static;
     int brightness = 70;
     int reactiveDuration = 2;
-    std::array<utils::Rgb, Zones.size()> colors{{ { 0, 255, 80 }, { 0, 160, 255 } }};
+    static constexpr std::array<utils::Rgb, Zones.size()> DefaultColors{{ { 0, 255, 80 }, { 0, 160, 255 } }};
+
+    std::array<utils::Rgb, Zones.size()> colors = DefaultColors;
+    std::array<bool, Zones.size()> cycle{ true, true };
+
+    [[nodiscard]] constexpr bool Cycles(std::size_t zone) const
+    {
+        return effect == Effect::Spectrum && cycle[zone];
+    }
+
+    [[nodiscard]] constexpr utils::Rgb ColorAt(std::size_t zone, unsigned degrees = 0) const
+    {
+        const auto color = colors[zone];
+        if(!Cycles(zone))
+            return color;
+        // A neutral color has no hue, so start from this zone's default.
+        const bool neutral = color.r == color.g && color.g == color.b;
+        return RotateHue(neutral ? DefaultColors[zone] : color, degrees);
+    }
+
     bool operator==(const Lighting&) const = default;
 };
 

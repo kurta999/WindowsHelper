@@ -1,5 +1,5 @@
 #include "TestFramework.hpp"
-#include "RazerMouseProtocol.hpp"
+#include "RazerMouse.hpp"
 
 #include <span>
 
@@ -35,6 +35,25 @@ TEST_CASE(DeathAdderEliteEncodesPerZoneColorsAndBrightness)
     EXPECT_EQ(bright[10], 1);
     EXPECT_EQ(bright[11], 179);
     EXPECT_EQ(BrightnessReport(Zone::Logo, 115)[11], 255);
+}
+
+TEST_CASE(DeathAdderEliteCyclesSelectedZonesFromTheirOwnColors)
+{
+    Lighting lighting;
+    lighting.effect = Effect::Spectrum;
+    lighting.colors = { utils::Rgb{ 220, 35, 20 }, utils::Rgb{ 0, 0, 255 } };
+
+    EXPECT_TRUE(lighting.ColorAt(0) == lighting.colors[0]);
+    EXPECT_TRUE(lighting.ColorAt(1) == lighting.colors[1]);
+    EXPECT_TRUE((lighting.ColorAt(0, 120) == utils::Rgb{ 20, 220, 35 }));
+    EXPECT_TRUE((lighting.ColorAt(1, 120) == utils::Rgb{ 255, 0, 0 }));
+    EXPECT_TRUE(lighting.ColorAt(0, 360) == lighting.colors[0]);
+
+    lighting.cycle[0] = false;
+    EXPECT_TRUE(lighting.ColorAt(0, 120) == lighting.colors[0]);
+    EXPECT_TRUE(lighting.ColorAt(1, 120) != lighting.colors[1]);
+    lighting.effect = Effect::Breathing;
+    EXPECT_TRUE(lighting.ColorAt(1, 120) == lighting.colors[1]);
 }
 
 TEST_CASE(DeathAdderEliteRejectsAnUnrelatedOrCorruptHidResponse)

@@ -29,6 +29,7 @@ private:
     wxSlider* m_brightness = nullptr;
     wxChoice* m_duration = nullptr;
     std::array<wxColourPickerCtrl*, razer_mouse::Zones.size()> m_colors{};
+    std::array<wxCheckBox*, razer_mouse::Zones.size()> m_cycle{};
     wxCheckBox* m_startOnLaunch = nullptr;
     wxCheckBox* m_enableMacros = nullptr;
     wxButton* m_apply = nullptr;

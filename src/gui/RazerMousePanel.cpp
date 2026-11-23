@@ -56,8 +56,21 @@ RazerMousePanel::RazerMousePanel(wxWindow* parent, Controller& controller, Macro
     {
         m_colors[i] = new wxColourPickerCtrl(lightPanel, wxID_ANY, *wxBLACK,
             wxDefaultPosition, wxDefaultSize, wxCLRP_DEFAULT_STYLE | wxCLRP_SHOW_LABEL);
-        add(Zones[i] == Zone::Logo ? "Logo color" : "Scroll-wheel color", m_colors[i]);
+        const bool logo = Zones[i] == Zone::Logo;
+        const auto* label = logo ? "Logo color" : "Scroll-wheel color";
+        m_colors[i]->SetName(label);
+        m_colors[i]->SetToolTip("Set the starting color when this light cycles.");
+        m_cycle[i] = new wxCheckBox(lightPanel, wxID_ANY, "Cycle");
+        m_cycle[i]->SetName(logo ? "Cycle logo light" : "Cycle scroll-wheel light");
+
+        auto* zoneControls = new wxBoxSizer(wxHORIZONTAL);
+        zoneControls->Add(m_colors[i], 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, spacing);
+        zoneControls->Add(m_cycle[i], 0, wxALIGN_CENTER_VERTICAL);
+        grid->Add(new wxStaticText(lightPanel, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
+        grid->Add(zoneControls, 0, wxEXPAND);
+
         m_colors[i]->Bind(wxEVT_COLOURPICKER_CHANGED, [this](wxColourPickerEvent&) { ReadControls(); });
+        m_cycle[i]->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { ReadControls(); });
     }
     m_duration = new wxChoice(lightPanel, wxID_ANY);
     for(const char* name : { "Short", "Medium", "Long" })
@@ -127,6 +140,7 @@ void RazerMousePanel::ReadControls()
     {
         const auto color = m_colors[i]->GetColour();
         options.lighting.colors[i] = { color.Red(), color.Green(), color.Blue() };
+        options.lighting.cycle[i] = m_cycle[i]->GetValue();
     }
     options.startOnLaunch = m_startOnLaunch->GetValue();
     options.macrosEnabled = m_enableMacros->GetValue();
@@ -139,7 +153,6 @@ void RazerMousePanel::UpdateControls(const Options& options)
 {
     m_options = options;
     const auto effect = options.lighting.effect;
-    const bool useColor = effect == Effect::Static || effect == Effect::Breathing || effect == Effect::Reactive;
     m_effect->SetSelection(static_cast<int>(effect));
     m_brightness->SetValue(options.lighting.brightness);
     m_brightness->Enable(effect != Effect::Off);
@@ -149,7 +162,9 @@ void RazerMousePanel::UpdateControls(const Options& options)
     {
         const auto color = options.lighting.colors[i];
         m_colors[i]->SetColour(wxColour(color.r, color.g, color.b));
-        m_colors[i]->Enable(useColor);
+        m_colors[i]->Enable(effect != Effect::Off);
+        m_cycle[i]->SetValue(options.lighting.cycle[i]);
+        m_cycle[i]->Enable(effect == Effect::Spectrum);
     }
     const bool available = m_controller.GetStatus() != Status::Unavailable;
     m_startOnLaunch->SetValue(options.startOnLaunch);
