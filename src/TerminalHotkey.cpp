@@ -6,7 +6,7 @@
 #include "SettingsWriter.hpp"
 #include <ostream>
 
-void TerminalHotkey::SetKey(const std::string& key_str)
+void TerminalHotkey::SetKey(const std::string& key_str [[maybe_unused]])
 {
 #ifdef _WIN32
 	vkey = utils::GetVirtualKeyFromString(key_str);
@@ -68,7 +68,7 @@ void TerminalHotkey::Process()
 #endif
 }
 
-void TerminalHotkey::OpenTerminal(std::wstring& path)
+void TerminalHotkey::OpenTerminal(std::wstring& path [[maybe_unused]])
 {
 #ifdef _WIN32
 	/* The path comes from whatever Explorer window had focus, so it is quoted

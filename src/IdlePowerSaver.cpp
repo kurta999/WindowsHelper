@@ -125,7 +125,7 @@ void IdlePowerSaver::Process(uint32_t idle_time)
     }
 }
 
-void IdlePowerSaver::SetCpuPowerPercent(uint8_t min_percent, uint8_t max_percent)
+void IdlePowerSaver::SetCpuPowerPercent(uint8_t min_percent [[maybe_unused]], uint8_t max_percent [[maybe_unused]])
 {
 #ifdef _WIN32
     GUID* scheme;

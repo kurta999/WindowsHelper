@@ -49,7 +49,8 @@ public:
         bool optional_colors = true;
     };
 
-    TextStylePanel(wxWindow* parent, Options options = {});
+    explicit TextStylePanel(wxWindow* parent);
+    TextStylePanel(wxWindow* parent, Options options);
 
     void SetValue(const TextStyleEdit& value);
     [[nodiscard]] TextStyleEdit GetValue() const;

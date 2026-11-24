@@ -5,12 +5,6 @@
 
 using namespace std::chrono_literals;
 
-constexpr size_t CAN_SERIAL_RESPONSE_BUFFER_SIZE = 64;
-
-constexpr const char MESSAGE_TRANSMIT_STANDARD_FRAME = 't';
-constexpr const char MESSAGE_TRANSMIT_EXTENDED_FRAME = 'T';
-constexpr const char MESSAGE_TRANSMIT_VERSION_INFO = 'V';
-
 namespace
 {
 /* The wake-up sequence a Lawicel adapter wants before it will carry frames,

@@ -3,6 +3,7 @@
 #include "Logger.hpp"
 #include "Utils.hpp"
 
+#ifdef USE_BSEC
 constexpr int NUM_USED_OUTPUTS = 11;
 constexpr int NUM_SAMPLES_BEFORE_SAVE = 100;
 
@@ -10,6 +11,7 @@ constexpr int NUM_SAMPLES_BEFORE_SAVE = 100;
 static float bme680_temperature_offset_g = 0.0f;
 
 constexpr const char* BSEC_CACHE_FILENAME = "bsec.bin";
+#endif
 
 void BsecHandler::Init()
 {
@@ -18,7 +20,7 @@ void BsecHandler::Init()
 #endif
 }
 
-int BsecHandler::UpdateSubscription(float sample_rate)
+int BsecHandler::UpdateSubscription(float sample_rate [[maybe_unused]])
 {
 #ifdef USE_BSEC
 	bsec_sensor_configuration_t requested_virtual_sensors[NUM_USED_OUTPUTS];
@@ -62,7 +64,7 @@ int BsecHandler::UpdateSubscription(float sample_rate)
 	return status;
 }
 
-int BsecHandler::InitBackend(float sample_rate, float temperature_offset)
+int BsecHandler::InitBackend(float sample_rate [[maybe_unused]], float temperature_offset [[maybe_unused]])
 {
 #ifdef USE_BSEC
 	bsec_library_return_t bsec_status = BSEC_OK;
@@ -105,7 +107,7 @@ int BsecHandler::InitBackend(float sample_rate, float temperature_offset)
 	return ret;
 }
 
-void BsecHandler::AddMeasurementsAndCalculate(int64_t time_stamp, float temp, float pressure, float hum, float gas)
+void BsecHandler::AddMeasurementsAndCalculate(int64_t time_stamp [[maybe_unused]], float temperature [[maybe_unused]], float pressure [[maybe_unused]], float hum [[maybe_unused]], float gas [[maybe_unused]])
 {
 #ifdef USE_BSEC
 	if(time_stamp == last_timestamp)
@@ -124,7 +126,7 @@ void BsecHandler::AddMeasurementsAndCalculate(int64_t time_stamp, float temp, fl
 	bsec_bme_settings_t sensor_settings;
 	bsec_library_return_t bsec_status = BSEC_OK;
 
-	data.temperature = temp;// * 100.f;
+	data.temperature = temperature;
 	data.humidity = hum; //hum * 1000.f;
 	data.pressure = pressure * 100.f;
 	data.gas_resistance = gas;
@@ -200,7 +202,7 @@ void BsecHandler::SaveCache()
 #endif
 }
 
-void BsecHandler::ProcessData(bsec_input_t* bsec_inputs, uint8_t num_bsec_inputs)
+void BsecHandler::ProcessData(bsec_input_t* bsec_inputs [[maybe_unused]], uint8_t num_bsec_inputs [[maybe_unused]])
 {
 #ifdef USE_BSEC
 	/* Output buffer set to the maximum virtual sensor outputs supported */

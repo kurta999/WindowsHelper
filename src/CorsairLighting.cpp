@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-#if defined(_WIN32) && defined(USE_HIDAPI)
+#ifdef USE_HIDAPI
 #include "platform/HidApiAccess.hpp"
 
 #include <hidapi/hidapi.h>
@@ -17,7 +17,7 @@ namespace corsair_lighting
 {
 namespace
 {
-#if defined(_WIN32) && defined(USE_HIDAPI)
+#ifdef USE_HIDAPI
 using HidDevice = std::unique_ptr<hid_device, decltype(&hid_close)>;
 
 bool Send(hid_device* device, const Report& report)
@@ -66,7 +66,7 @@ void Controller::SetOptions(Options options)
     m_phase = PhaseAt(now);
     m_phaseTime = now;
     m_options = options;
-#if defined(_WIN32) && defined(USE_HIDAPI)
+#ifdef USE_HIDAPI
     if(options.enabled && !m_worker.joinable())
         m_worker = std::jthread([this](std::stop_token stop) { Run(stop); });
 #endif
@@ -100,7 +100,7 @@ Frame Controller::RenderPreview() const
 
 Status Controller::GetStatus() const
 {
-#if defined(_WIN32) && defined(USE_HIDAPI)
+#ifdef USE_HIDAPI
     return GetOptions().enabled ? m_status.load() : Status::Disabled;
 #else
     return Status::Unavailable;
@@ -155,7 +155,7 @@ void Controller::SaveSettings(std::ostream& out) const
         .Blank();
 }
 
-#if defined(_WIN32) && defined(USE_HIDAPI)
+#ifdef USE_HIDAPI
 void Controller::Run(std::stop_token stop)
 {
     using namespace std::chrono_literals;

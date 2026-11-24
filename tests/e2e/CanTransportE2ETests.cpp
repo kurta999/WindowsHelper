@@ -394,7 +394,9 @@ TEST_P(CanSerialE2ETest, RoundTripsBinaryPayloadsThroughTheSerialAdapter)
     EXPECT_EQ(bus.ReceivedFrames(), (std::vector{sent}));
     EXPECT_EQ(listener.Received(), (std::vector{SimulatedCanFrame{sent.id + 0x100, sent.data}}));
     if(GetParam() == CanWire::Lawicel)
+    {
         EXPECT_TRUE(bus.SawLawicelChannelOpen());
+    }
 }
 
 INSTANTIATE_TEST_SUITE_P(WireProtocols, CanSerialE2ETest,

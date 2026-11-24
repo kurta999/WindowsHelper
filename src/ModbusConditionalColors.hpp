@@ -1,6 +1,6 @@
 #pragma once
 
-#include "interface/IModbusEntry.hpp"
+#include "ModbusTypeTraits.hpp"
 
 #include <cmath>
 

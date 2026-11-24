@@ -704,5 +704,7 @@ TEST_F(CmdExecutorTest, TheCommandFileThisProjectShipsIsUnderstood)
         for(const auto& column : page)
             for(const auto& item : column)
                 if(const auto* command = std::get_if<std::shared_ptr<Command>>(&item))
+                {
                     EXPECT_FALSE((*command)->GetCmd().empty()) << "a command with nothing to run";
+                }
 }

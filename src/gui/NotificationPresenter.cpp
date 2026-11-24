@@ -76,6 +76,8 @@ void NotificationPresenter::Present(const SimpleNotification& notification)
 			GetCurrentDirectoryW(WXSIZEOF(work_dir) - 1, work_dir);
 			ShellExecuteW(nullptr, nullptr, work_dir, nullptr, nullptr, SW_SHOWNORMAL);
 		}
+#else
+		(void)kind;
 #endif
 	});
 }
@@ -109,6 +111,8 @@ void NotificationPresenter::Present(const FileSavedNotification& notification)
 		}
 		const std::string command_line = "/select,\"" + selected_file + "\"";
 		ShellExecuteA(nullptr, "open", "explorer.exe", command_line.c_str(), nullptr, SW_NORMAL);
+#else
+		(void)path_is_relative;
 #endif
 	});
 }

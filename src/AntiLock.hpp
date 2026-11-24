@@ -2,8 +2,11 @@
 
 #include "utils/CSingleton.hpp"
 #include "interface/ISettingsBinding.hpp"
+#include <cstdint>
 #include <iosfwd>
+#include <string>
 #include <string_view>
+#include <vector>
 #include "interface/IHotkeyHandler.hpp"
 #include "interface/INotificationSink.hpp"
 
@@ -42,7 +45,7 @@ public:
     void LoadSettings(SettingsReader& reader) override;
     void SaveSettings(std::ostream& out) const override;
 
-    AntiLock() = default;
+    AntiLock() = delete;
     ~AntiLock() = default;
 
     // !\brief Load exclusions to vector from string
@@ -105,11 +108,13 @@ private:
     // \param p [in] Window name to check
     bool IsAnExclusion(std::string_view p) const;
 
+#ifdef _WIN32
     // !\brief Mouse step
     bool m_StepForward = false;
 
     // !\brief Last mouse step
-    POINT m_LastStep = { 0, 0 };
+    struct { long x = 0; long y = 0; } m_LastStep;
+#endif
 
     // !\brief Ticks passed since last activity
     uint32_t m_LastActivityTime = 0;

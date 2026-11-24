@@ -262,7 +262,7 @@ CanLogForFrameDialog::CanLogForFrameDialog(wxWindow* parent)
     sizerTop = new wxBoxSizer(wxVERTICAL);
 
     m_Log = new wxListBox(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, 0, 0, wxLB_SINGLE | wxLB_HSCROLL | wxLB_NEEDED_SB);
-    m_Log->Bind(wxEVT_LEFT_DCLICK, [this](wxMouseEvent& event)
+    m_Log->Bind(wxEVT_LEFT_DCLICK, [this](wxMouseEvent&)
         {
             const int selection = m_Log->GetSelection();
             if(selection == wxNOT_FOUND)
@@ -288,7 +288,7 @@ CanLogForFrameDialog::CanLogForFrameDialog(wxWindow* parent)
 void CanLogForFrameDialog::ShowDialog(std::vector<std::string>& values)
 {
     m_Log->Clear();
-    for(const auto i : values)
+    for(const auto& i : values)
     {
         m_Log->Append(i);
     }

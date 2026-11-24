@@ -251,16 +251,16 @@ bool XmlCommandLoader::Load(const std::filesystem::path& path, CommandStorage& s
                         if(v.second.get_child_optional("Execute").has_value())
                         {
                             cmd = v.second.get_child("Execute").get_value<std::string>();
-                            for(std::size_t i = 0; i < kCmdFieldCount; ++i)
+                            for(std::size_t field = 0; field < kCmdFieldCount; ++field)
                                 utils::xml::ReadChildIfexists<std::string>(v,
-                                    std::string(kCmdFields[i].element), fields[i]);
+                                    std::string(kCmdFields[field].element), fields[field]);
                         }
                         else
                         {
                             cmd = v.second.get_value<std::string>();
-                            for(std::size_t i = 0; i < kCmdFieldCount; ++i)
-                                fields[i] = v.second.get_optional<std::string>(
-                                    std::string(kCmdFields[i].attribute));
+                            for(std::size_t field = 0; field < kCmdFieldCount; ++field)
+                                fields[field] = v.second.get_optional<std::string>(
+                                    std::string(kCmdFields[field].attribute));
                         }
 
                         if(cmd.empty())
@@ -350,7 +350,7 @@ bool XmlCommandLoader::Save(const std::filesystem::path& path, CommandStorage& s
             auto& col_node = page_node.add_child(std::format("Col_{}", cnt), boost::property_tree::ptree{});
             for(auto& i : col)
             {
-                std::visit([this, &col_node](auto& c)
+                std::visit([&col_node](auto& c)
                     {
                         using T = std::decay_t<decltype(c)>;
                         if constexpr(std::is_same_v<T, std::shared_ptr<Command>>)
@@ -516,7 +516,7 @@ void CmdExecutor::CopyPage(uint8_t page_index, uint8_t dest_index)
         std::vector<CommandTypes> cmd_types;
         for(auto& col_cmd : cmd)
         {
-            std::visit([this, &cmd_types](auto& c)
+            std::visit([&cmd_types](auto& c)
                 {
                     using T = std::decay_t<decltype(c)>;
                     if constexpr(std::is_same_v<T, std::shared_ptr<Command>>)

@@ -4,21 +4,6 @@
 
 IMPLEMENT_APP(MyApp)
 
-#pragma pack(push, 1)
-typedef struct
-{
-    uint16_t time[2];
-    uint16_t date[2];
-    uint16_t event_data[4];
-    uint16_t error_id;
-    uint64_t index;
-    uint16_t crc;
-    uint8_t padding[4];
-} EventlogEntry_t;
-#pragma pack(pop, 1)
-
-constexpr size_t EVENTLOG_ENTRY_SIZE = sizeof(EventlogEntry_t);
-
 // !\brief Wire the settings blocks, in the order they appear in settings.ini.
 //
 // This is the only place that knows which subsystems have settings. What each
@@ -103,7 +88,7 @@ void MyApp::RegisterHotkeyHandlers()
     CustomMacro* macros = CustomMacro::Get();
     m_Macros = macros;
     macros->SetHotkeyRegistry(&m_Hotkeys);
-    macros->SetMacroContext(MacroContext{ cmd_executor.get(), &m_ScreenAutomation, Sensors::Get() });
+    macros->SetMacroContext(MacroContext{ cmd_executor.get(), &m_ScreenAutomation, Sensors::Get(), &command_runner });
     macros->SetAlarmHandler([this](const std::string& key)
     {
         if(alarm_entry)

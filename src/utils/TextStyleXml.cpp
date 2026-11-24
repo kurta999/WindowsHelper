@@ -46,7 +46,7 @@ void WriteOptionalTextStyle(boost::property_tree::ptree& node,
     if(bg_color)
         node.add(text_style_element::kBackgroundColor, utils::ColorIntToString(*bg_color));
     if(is_bold)
-        node.add(text_style_element::kBold, "1");
+        node.add(text_style_element::kBold, 1);
     if(scale != 1.0f)
         node.add(text_style_element::kScale, std::format("{:.1f}", scale));
     if(!font_face.empty())

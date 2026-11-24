@@ -15,7 +15,6 @@ int TrayIcon::max_alarms = 0;
 int MenuEventFilter::FilterEvent(wxEvent& event)
 {
 	const wxEventType t = event.GetEventType();
-	auto obj = event.GetEventObject();
 	if(t == wxEVT_MENU)
 	{
 		const int id = event.GetId();
@@ -68,7 +67,7 @@ void TrayIcon::SetMainFrame(MyFrame* frame)
 	filter = new MenuEventFilter();
 }
 
-void TrayIcon::OnLeftDoubleClick(wxTaskBarIconEvent& event)
+void TrayIcon::OnLeftDoubleClick(wxTaskBarIconEvent&)
 {
 	if(mainFrame)
 		mainFrame->ToggleForegroundVisibility();

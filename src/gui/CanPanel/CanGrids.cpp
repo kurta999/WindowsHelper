@@ -43,7 +43,7 @@ CanGrid::CanGrid(wxWindow* parent)
         .hide_row_labels = true,
     });
 
-    m_grid->GetGridWindow()->Bind(wxEVT_MIDDLE_DOWN, [this](wxMouseEvent& event)
+    m_grid->GetGridWindow()->Bind(wxEVT_MIDDLE_DOWN, [](wxMouseEvent&)
         {
             DBG("middle down\n");
         });

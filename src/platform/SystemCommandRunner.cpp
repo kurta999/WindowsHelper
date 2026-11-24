@@ -19,6 +19,25 @@
 #include <sys/wait.h>
 
 extern char** environ;
+
+namespace
+{
+bool StartAndReap(const char* program, char* const arguments[])
+{
+    pid_t process_id{};
+    if(posix_spawnp(&process_id, program, nullptr, nullptr, arguments, environ) != 0)
+        return false;
+
+    std::thread([process_id]
+    {
+        int status = 0;
+        while(waitpid(process_id, &status, 0) == -1 && errno == EINTR)
+        {
+        }
+    }).detach();
+    return true;
+}
+}
 #endif
 
 bool SystemCommandRunner::Start(std::string_view command, bool hidden)
@@ -50,19 +69,22 @@ bool SystemCommandRunner::Start(std::string_view command, bool hidden)
     char shell[] = "/bin/sh";
     char option[] = "-c";
     char* arguments[] = {shell, option, command_copy.data(), nullptr};
-    pid_t process_id{};
-    if(posix_spawn(&process_id, shell, nullptr, nullptr, arguments, environ) != 0)
-        return false;
+    return StartAndReap(shell, arguments);
+#endif
+}
 
-    // Reap the child asynchronously. This preserves ICommandRunner's
-    // non-blocking contract without leaking a zombie process.
-    std::thread([process_id]
-    {
-        int status = 0;
-        while(waitpid(process_id, &status, 0) == -1 && errno == EINTR)
-        {
-        }
-    }).detach();
-    return true;
+bool SystemCommandRunner::StartInTerminal(std::string_view command)
+{
+#ifdef _WIN32
+    return Start(command, false);
+#else
+    std::string command_copy(command);
+    char terminal[] = "xterm";
+    char hold[] = "-hold";
+    char execute[] = "-e";
+    char bash[] = "/bin/bash";
+    char command_arg[] = "-c";
+    char* arguments[] = {terminal, hold, execute, bash, command_arg, command_copy.data(), nullptr};
+    return StartAndReap(terminal, arguments);
 #endif
 }

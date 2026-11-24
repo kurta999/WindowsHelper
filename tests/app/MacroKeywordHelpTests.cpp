@@ -179,16 +179,8 @@ TEST(MacroKeywordHelpTest, TheGeneratedBlockMatchesTheShippedExampleFile)
 {
     /* settings.example.ini is shipped, and this block is what a user reads to
        learn the macro language. Generating it must not have changed a byte. */
-    std::filesystem::path root = std::filesystem::current_path();
-    while(!root.empty() && !std::filesystem::exists(root / "settings.example.ini"))
-    {
-        if(!root.has_parent_path() || root.parent_path() == root)
-            break;
-        root = root.parent_path();
-    }
-    const auto example = root / "settings.example.ini";
-    ASSERT_TRUE(std::filesystem::exists(example))
-        << "settings.example.ini not found from " << std::filesystem::current_path().string();
+    const auto example = std::filesystem::path(WINDOWSHELPER_SOURCE_DIR) / "settings.example.ini";
+    ASSERT_TRUE(std::filesystem::exists(example)) << example.generic_string();
 
     std::vector<std::string> shipped;
     {

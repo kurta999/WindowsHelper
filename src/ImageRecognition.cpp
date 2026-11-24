@@ -9,7 +9,7 @@
 namespace ImageRecognition
 {
 
-bool FindImageOnScreen(const std::string& image_name, int& x, int& y)
+bool FindImageOnScreen(const std::string& image_name [[maybe_unused]], int& x [[maybe_unused]], int& y [[maybe_unused]])
 {
 #ifdef USE_BSEC
 #ifdef USE_OPENCV
@@ -82,10 +82,10 @@ bool FindImageOnScreen(const std::string& image_name, int& x, int& y)
     return false;
 }
 
-void MoveCursorAndClick(POINT pos)
+void MoveCursorAndClick(int x, int y)
 {
 #ifdef USE_BSEC
-    SetCursorPos(pos.x, pos.y);
+    SetCursorPos(x, y);
 
     INPUT input = { 0 };
     input.type = INPUT_MOUSE;
@@ -93,11 +93,14 @@ void MoveCursorAndClick(POINT pos)
     SendInput(1, &input, sizeof(input));
     input.mi.dwFlags = MOUSEEVENTF_LEFTUP;
     SendInput(1, &input, sizeof(input));
+#else
+    (void)x;
+    (void)y;
 #endif
 }
 
 #ifdef _WIN32
-void GetAllWindowsFromProcessID(DWORD dwProcessID, std::vector <HWND>& vhWnds)
+void GetAllWindowsFromProcessID(DWORD dwProcessID [[maybe_unused]], std::vector<HWND>& vhWnds [[maybe_unused]])
 {
 #ifdef USE_BSEC
     // find all hWnds (vhWnds) associated with a process id (dwProcessID)

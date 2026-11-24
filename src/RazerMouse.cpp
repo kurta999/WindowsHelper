@@ -11,7 +11,7 @@
 #include <windows.h>
 #endif
 
-#if defined(_WIN32) && defined(USE_HIDAPI)
+#ifdef USE_HIDAPI
 #include "platform/HidApiAccess.hpp"
 #include <hidapi/hidapi.h>
 #include <memory>
@@ -21,7 +21,7 @@ namespace razer_mouse
 {
 namespace
 {
-#if defined(_WIN32) && defined(USE_HIDAPI)
+#ifdef USE_HIDAPI
 using HidDevice = std::unique_ptr<hid_device, decltype(&hid_close)>;
 
 HidDevice OpenMouse(bool& found)
@@ -88,7 +88,7 @@ bool UpdateSpectrum(hid_device* device, const Lighting& lighting, unsigned degre
 
 Controller::Controller()
 {
-#if defined(_WIN32) && defined(USE_HIDAPI)
+#ifdef USE_HIDAPI
     m_status = Status::Ready;
 #endif
 }
@@ -145,7 +145,7 @@ void Controller::SaveSettings(std::ostream& out) const
 
 void Controller::ApplyLighting()
 {
-#if defined(_WIN32) && defined(USE_HIDAPI)
+#ifdef USE_HIDAPI
     const std::lock_guard lock(m_lightingMutex);
     m_pendingLighting = m_options.lighting;
     m_status = Status::Applying;
@@ -157,7 +157,7 @@ void Controller::ApplyLighting()
 
 void Controller::RunLighting(std::stop_token stop)
 {
-#if defined(_WIN32) && defined(USE_HIDAPI)
+#ifdef USE_HIDAPI
     while(!stop.stop_requested())
     {
         Lighting lighting;
@@ -209,7 +209,7 @@ void Controller::RunLighting(std::stop_token stop)
 #endif
 }
 
-void Controller::UpdateButtonInput(void* window)
+void Controller::UpdateButtonInput(void* window [[maybe_unused]])
 {
 #ifdef _WIN32
     if(m_options.macrosEnabled == m_inputRequested)
@@ -242,7 +242,7 @@ void Controller::StopButtonInput()
 #endif
 }
 
-void Controller::HandleButtonInput(void* rawInput)
+void Controller::HandleButtonInput(void* rawInput [[maybe_unused]])
 {
 #ifdef _WIN32
     if(!m_inputRegistered || !m_keySink)

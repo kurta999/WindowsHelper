@@ -65,14 +65,14 @@ EVT_HOTKEY(HOTKEY_ID_TERMINAL, MyFrame::OnHotkey)
 //EVT_HOTKEY(HOTKEY_ID_NUM_LOCK, MyFrame::OnHotkey)  /* Numlock toggling doesn't work in this way */
 wxEND_EVENT_TABLE()
 
-void MyFrame::OnHelp(wxCommandEvent& event)
+void MyFrame::OnHelp(wxCommandEvent&)
 {
 	wxMessageBox("This is a personal project for myself to improve my daily computer usage, particularly with programming and testing\n\
 I've implemented things what I really needed to be more productive and accomplish things faster\n\
 It's open source, because why not, maybe somebody will benefit from it one day.", "Help");
 }
 
-void MyFrame::OnAbout(wxCommandEvent& event)
+void MyFrame::OnAbout(wxCommandEvent&)
 {
 	wxString platform = (sizeof(void*) == 4 ? " x86" : " x64");
 	std::string wxwidgets_version = std::format("{}.{}.{}", wxMAJOR_VERSION, wxMINOR_VERSION, wxRELEASE_NUMBER);
@@ -111,12 +111,12 @@ SOFTWARE." + "\n\nUsed 3rd party libraries:\n"
 "Built on: " + __TIMESTAMP__, "OK");
 }
 
-void MyFrame::OnQuit(wxCommandEvent& event)
+void MyFrame::OnQuit(wxCommandEvent&)
 {
 	wxExit();
 }
 
-void MyFrame::OnClose(wxCloseEvent& event)
+void MyFrame::OnClose(wxCloseEvent&)
 {
 	if(m_Settings.minimize_on_exit)
 		Hide();
@@ -124,7 +124,7 @@ void MyFrame::OnClose(wxCloseEvent& event)
 		wxExit();
 }
 
-void MyFrame::OnKeyDown(wxKeyEvent& event)
+void MyFrame::OnKeyDown(wxKeyEvent&)
 {
 	LOG(LogLevel::Notification, "OnKeyDown");
 }
@@ -160,7 +160,7 @@ void MyFrame::OnSize(wxSizeEvent& event)
 }
 
 
-void MyFrame::OnSaveCmdExecutor(wxCommandEvent& event)
+void MyFrame::OnSaveCmdExecutor(wxCommandEvent&)
 {
 	std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
 	std::unique_ptr<CmdExecutor>& cmd = wxGetApp().cmd_executor;
@@ -179,14 +179,13 @@ void MyFrame::OnSaveCmdExecutor(wxCommandEvent& event)
 	}
 }
 
-void MyFrame::OnSaveBsecCache(wxCommandEvent& event)
+void MyFrame::OnSaveBsecCache(wxCommandEvent&)
 {
-	std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
 	std::unique_ptr<CmdExecutor>& cmd = wxGetApp().cmd_executor;
-	bool ret = cmd->Save();
+	cmd->Save();
 }
 
-void MyFrame::OnSaveEverything(wxCommandEvent& event)
+void MyFrame::OnSaveEverything(wxCommandEvent&)
 {
 	m_Settings.SaveFile(false);
 	MyApp& app = wxGetApp();
@@ -236,12 +235,12 @@ void MyFrame::OnReloadSettings(wxCommandEvent& WXUNUSED(event))
 	LOG(LogLevel::Normal, "Settings reloaded from settings.ini");
 }
 
-void MyFrame::On10msTimer(wxTimerEvent& event)
+void MyFrame::On10msTimer(wxTimerEvent&)
 {
 	m_tick10ms.TickAll();
 }
 
-void MyFrame::On100msTimer(wxTimerEvent& event)
+void MyFrame::On100msTimer(wxTimerEvent&)
 {
 	m_tick100ms.TickAll();
 }
@@ -307,7 +306,7 @@ void MyFrame::HandleCryptoPriceUpdate()
 		main_panel->RefreshCryptoPrices();
 }
 
-void MyFrame::RegisterTerminalHotkey(int vkey)
+void MyFrame::RegisterTerminalHotkey(int vkey [[maybe_unused]])
 {
 #ifdef _WIN32
 	wxWindow::UnregisterHotKey(HOTKEY_ID_TERMINAL);
@@ -348,7 +347,7 @@ void MyFrame::SetCurrentPage(uint8_t page_id)
 	ctrl->SetSelection(page_id);
 }
 
-void MyFrame::SetIconTooltip(const wxString &str)
+void MyFrame::SetIconTooltip(const wxString &str [[maybe_unused]])
 {
 #ifdef _WIN32
 	if(!tray->SetIcon(wxIcon(wxT("aaaa")), str))

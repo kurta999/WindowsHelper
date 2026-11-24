@@ -1,5 +1,6 @@
 #include "pch.hpp"
 #include "WxClipboard.hpp"
+#include <csignal>
 
 wxBEGIN_EVENT_TABLE(DebugPanel, wxPanel)
 wxEND_EVENT_TABLE()
@@ -19,7 +20,7 @@ DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePower
 
 	m_SaveScreenshot = new wxButton(this, wxID_ANY, "Save screenshot", wxDefaultPosition, wxDefaultSize);
 	m_SaveScreenshot->SetToolTip("Save screenshot from clipboard to a .png file");
-    m_SaveScreenshot->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_SaveScreenshot->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
 			m_Screenshots.SaveScreenshot();
         });
@@ -27,7 +28,7 @@ DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePower
 	
 	m_PathSeparatorReplace = new wxButton(this, wxID_ANY, "Path Separator Replace", wxDefaultPosition, wxDefaultSize);
 	m_PathSeparatorReplace->SetToolTip("Replace path separators in clipboard");
-	m_PathSeparatorReplace->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+	m_PathSeparatorReplace->Bind(wxEVT_BUTTON, [](wxCommandEvent&)
         {
 			//path_separator.ReplaceClipboard();
         });
@@ -38,7 +39,7 @@ DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePower
 
 	m_SimulateKeypress = new wxButton(this, wxID_ANY, "Simulate keypress", wxDefaultPosition, wxDefaultSize);
 	m_SimulateKeypress->SetToolTip("Simulate keypress on second keyboard");
-	m_SimulateKeypress->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+	m_SimulateKeypress->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
 			if(keypress_future.valid())
 				keypress_future.get();
@@ -72,7 +73,7 @@ DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePower
 
 	m_CpuPowerRefresh = new wxButton(this, wxID_ANY, "Refresh", wxDefaultPosition, wxDefaultSize);
 	m_CpuPowerRefresh->SetToolTip("Refresh actual CPU power percent");
-	m_CpuPowerRefresh->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+	m_CpuPowerRefresh->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			m_CpuMinPowerPercent->SetValue(m_PowerSaver.GetCpuMinPowerPercent());
 			m_CpuMaxPowerPercent->SetValue(m_PowerSaver.GetCpuMaxPowerPercent());
@@ -81,7 +82,7 @@ DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePower
 
 	m_CpuPowerApply = new wxButton(this, wxID_ANY, "Apply", wxDefaultPosition, wxDefaultSize);
 	m_CpuPowerApply->SetToolTip("Apply new CPU power percent values");
-	m_CpuPowerApply->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+	m_CpuPowerApply->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			uint8_t min_percent = m_CpuMinPowerPercent->GetValue();
 			uint8_t max_percent = m_CpuMaxPowerPercent->GetValue();
@@ -95,9 +96,13 @@ DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePower
 
 	m_TestCrashHandler = new wxButton(this, wxID_ANY, "Test CrashHandler", wxDefaultPosition, wxDefaultSize);
 	bSizer1->Add(m_TestCrashHandler);
-	m_TestCrashHandler->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+	m_TestCrashHandler->Bind(wxEVT_BUTTON, [](wxCommandEvent&)
 	        {
-				*((unsigned int*)0) = 0xDEAD;
+#ifdef _WIN32
+				RaiseException(EXCEPTION_ACCESS_VIOLATION, EXCEPTION_NONCONTINUABLE, 0, nullptr);
+#else
+				std::raise(SIGSEGV);
+#endif
 			});
 
 	wxBoxSizer* hsizer_2 = new wxBoxSizer(wxHORIZONTAL);
@@ -106,7 +111,7 @@ DebugPanel::DebugPanel(wxFrame* parent, PrintScreenSaver& screenshots, IdlePower
 	hsizer_2->AddSpacer(5);
 
 	m_HourConvert = new wxButton(this, wxID_ANY, "Convert", wxDefaultPosition, wxDefaultSize);
-	m_HourConvert->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+	m_HourConvert->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
 			wxString input = m_HourMinSec->GetValue();
 			auto [hours, minutes] = utils::ConvertToDecimalHoursAndMinutes(input.ToStdString());

@@ -88,7 +88,7 @@ wxString StatusText(Status status)
 {
     switch(status)
     {
-        case Status::Unavailable: return "Keyboard control requires a Windows build with HIDAPI.";
+        case Status::Unavailable: return "Keyboard lighting requires a build with HIDAPI.";
         case Status::Disabled: return "Keyboard control is off.";
         case Status::Connecting: return "Connecting to the K95 RGB...";
         case Status::Missing: return "Waiting for a Corsair K95 RGB (18 G-keys).";

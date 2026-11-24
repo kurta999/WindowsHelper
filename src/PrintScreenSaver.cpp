@@ -12,9 +12,11 @@
 
 //#define SAVE_BMP_TOO
 
+#ifdef _WIN32
 namespace {
     constexpr size_t MAX_TIMESTAMP_LEN = 80;
 }
+#endif
 
 void PrintScreenSaver::Init()
 {
@@ -48,8 +50,8 @@ void PrintScreenSaver::FormatTimestamp(char* buf, size_t len)
 
 void PrintScreenSaver::DoSave()
 {
-    const auto t1 = std::chrono::steady_clock::now();
 #ifdef _WIN32
+    const auto t1 = std::chrono::steady_clock::now();
     OpenClipboard(nullptr);
     HGLOBAL ClipboardDataHandle = static_cast<HGLOBAL>(GetClipboardData(CF_DIB));
     if(!ClipboardDataHandle)

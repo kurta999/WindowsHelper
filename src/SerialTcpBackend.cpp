@@ -7,9 +7,8 @@
 #include "SettingsWriter.hpp"
 #include <ostream>
 
-constexpr int LOCA_RECV_BUFFER = 1024;
-
 #ifdef _WIN32
+constexpr int LOCA_RECV_BUFFER = 1024;
 boost::asio::awaitable<void> SerialTcpBackend::echo(tcp_socket socket)
 {
     try
@@ -52,8 +51,8 @@ void SerialTcpBackend::Init()
 {
     if(is_enabled)
     {
-        m_worker = utils::StartNamedWorker("SerialForwarder", [this] {
 #ifdef _WIN32
+        m_worker = utils::StartNamedWorker("SerialForwarder", [this] {
             try
             {
                 boost::asio::co_spawn(io_context, listener(), boost::asio::detached);
@@ -68,10 +67,10 @@ void SerialTcpBackend::Init()
             {
                 LOG(LogLevel::Error, "Unknown exception");
             }
-#else
-            LOG(LogLevel::Warning, "Serial-over-TCP forwarding is not supported on this platform");
-#endif
         });
+#else
+        LOG(LogLevel::Warning, "Serial-over-TCP forwarding is not supported on this platform");
+#endif
     }
 }
 

@@ -63,7 +63,7 @@ MainPanel::MainPanel(wxFrame* parent, const MainPanelPorts& ports)
 	var_name->SetForegroundColour(color); \
 	var_name->SetToolTip(tooltip"\nPress MIDDLE CLICK to open graphs in browser"); \
 	bSizer1->Add(var_name, 0, wxALL, 5); \
-	var_name->Bind(wxEVT_MIDDLE_DOWN, [this](wxMouseEvent& event) \
+	var_name->Bind(wxEVT_MIDDLE_DOWN, [](wxMouseEvent&) \
 		{ \
 			DBGW(L"Graphs" ##html_name## ".html"); \
 			ShellExecute(NULL, L"open", L"Graphs\\"##html_name##".html", NULL, NULL, SW_SHOWNORMAL); \
@@ -96,7 +96,7 @@ MainPanel::MainPanel(wxFrame* parent, const MainPanelPorts& ports)
 	m_OpenGraphs = new wxButton(this, wxID_ANY, wxT("Open graphs"), wxDefaultPosition, wxDefaultSize, 0);
 	m_OpenGraphs->SetToolTip("Open graphs file in browser");
 	bSizer1->Add(m_OpenGraphs, 0, wxALL, 5);
-	m_OpenGraphs->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
+	m_OpenGraphs->Bind(wxEVT_BUTTON, [](wxCommandEvent&)
 		{
 #ifdef _WIN32
 			ShellExecute(NULL, L"open", L"Graphs\\Temperature.html", NULL, NULL, SW_SHOWNORMAL);
@@ -307,7 +307,7 @@ void MainPanel::UpdateKeybindings()
 		i.second->SetForegroundColour(*wxGREEN);
 	}
 
-	auto MarkFunctionalKey = [this](wxStaticBox* box, const wxString& text)
+	auto MarkFunctionalKey = [](wxStaticBox* box, const wxString& text)
 		{
 			box->SetLabelText(text);
 			box->SetFont(wxFont(wxNORMAL_FONT->GetPointSize(), wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));

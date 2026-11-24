@@ -13,7 +13,7 @@ wxString LightingStatus(Status status)
 {
     switch(status)
     {
-        case Status::Unavailable: return "Lighting requires a Windows build with HIDAPI.";
+        case Status::Unavailable: return "Mouse lighting requires a build with HIDAPI.";
         case Status::Ready: return "Choose an effect and apply it to the mouse.";
         case Status::Applying: return "Applying lighting...";
         case Status::Applied: return "Lighting applied to the DeathAdder Elite.";

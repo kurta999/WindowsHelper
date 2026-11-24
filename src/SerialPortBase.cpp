@@ -6,8 +6,6 @@
 
 using namespace std::chrono_literals;
 
-constexpr auto SERIAL_EXCEPTION_DELAY = 1000ms;
-
 SerialPortBase::~SerialPortBase()
 {
     DeInitInternal();
@@ -27,7 +25,7 @@ void SerialPortBase::InitInternal(const std::string& serial_name, std::chrono::m
     if(!m_worker)
     {
         m_worker = utils::StartNamedWorker(m_SerialName.c_str(),
-            std::bind_front(&SerialPortBase::WorkerThread, this));
+            [this](std::stop_token stop) { WorkerThread(stop); });
     }
 }
 
@@ -180,6 +178,12 @@ void SerialPortBase::SetSerialDevicePath(std::string path)
     m_serialDevicePath = std::move(path);
 }
 
+std::string SerialPortBase::GetConfiguredSerialDevicePath() const
+{
+    const std::scoped_lock lock(m_serialMutex);
+    return m_serialDevicePath;
+}
+
 std::string SerialPortBase::GetSerialDevicePathLocked() const
 {
     if(!m_serialDevicePath.empty())
@@ -292,13 +296,7 @@ void SerialPortBase::WorkerThread(std::stop_token token)
                 {
                     std::unique_lock lock(m_mutex);
                     auto now = std::chrono::steady_clock::now();
-                    bool ret = m_cv.wait_until(lock, token, now + m_MainTimeout, [this]() { return is_notification_pending != 0; });
-                    /*
-                    if(!ret)
-                    {
-                        LOG(LogLevel::Error, "{} - CV timeout", m_SerialName);
-                    }
-                    */
+                    m_cv.wait_until(lock, token, now + m_MainTimeout, [this]() { return is_notification_pending != 0; });
                 }
 
                 if(token.stop_requested())

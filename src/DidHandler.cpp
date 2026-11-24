@@ -16,7 +16,7 @@ constexpr auto UDS_TIMEOUT_FOR_RESPONSE = 12000ms;
 constexpr auto MAIN_THREAD_SLEEP = 350ms;
 
 DidHandler::DidHandler(IDidLoader& loader, IDidLoader& cache_loader, CanEntryHandler* can_handler) :
-    m_loader(loader), m_cache_loader(cache_loader), m_can_handler(can_handler), m_Semaphore(0)
+    m_Semaphore(0), m_loader(loader), m_cache_loader(cache_loader), m_can_handler(can_handler)
 {
 
 }
@@ -48,7 +48,7 @@ void DidHandler::Init()
 {
     m_loader.Load(DID_LIST_FILENAME, m_DidList);
     m_cache_loader.Load(DID_CACHE_FILENAME, m_DidList);
-    m_worker = utils::StartNamedWorker("DidHandler", std::bind_front(&DidHandler::WorkerThread, this));
+    m_worker = utils::StartNamedWorker("DidHandler", [this](std::stop_token stop) { WorkerThread(stop); });
     m_can_handler->RegisterObserver(this);
 }
 
@@ -98,12 +98,12 @@ void DidHandler::AbortDidUpdate()
     LOG(LogLevel::Normal, "In progress DID updating has been aborted");
 }
 
-void DidHandler::OnFrameOnBus(uint32_t frame_id, uint8_t* data, uint16_t size)
+void DidHandler::OnFrameOnBus(uint32_t, uint8_t*, uint16_t)
 {
 
 }
 
-void DidHandler::OnIsoTpDataReceived(uint32_t frame_id, const uint8_t* data, uint16_t size)
+void DidHandler::OnIsoTpDataReceived(uint32_t, const uint8_t* data, uint16_t size)
 {
     if(data == nullptr || size == 0)
         return;

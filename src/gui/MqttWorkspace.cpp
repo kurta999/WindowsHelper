@@ -24,10 +24,12 @@ wxString Wx(std::string_view text)
     return wxString::FromUTF8(text.data(), text.size());
 }
 
+#ifdef _WIN32
 std::string Service(const std::string& id)
 {
     return "WindowsHelper/MqttClient/" + id;
 }
+#endif
 
 std::optional<Secrets> LoadCredentials(const std::string& id)
 {

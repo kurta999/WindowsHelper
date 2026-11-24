@@ -35,7 +35,9 @@ public:
         requests.emplace_back(request.begin(), request.end());
         timeouts.push_back(timeout);
         if(responses.empty()) return std::nullopt;
-        auto response = std::move(responses.front());
+        std::optional<std::vector<std::uint8_t>> response;
+        if(responses.front())
+            response.emplace(std::move(*responses.front()));
         responses.erase(responses.begin());
         return response;
     }

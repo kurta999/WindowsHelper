@@ -32,17 +32,17 @@ struct MenuCommand
     std::function<void()> action;
 
     // !\brief Optional wxArtProvider id for the item's bitmap.
-    wxArtID icon;
+    wxArtID icon{};
 
     // !\brief Whether the item is offered at all. Empty means always.
-    std::function<bool()> is_available;
+    std::function<bool()> is_available{};
 
     // !\brief Whether the item can be chosen. Empty means always.
     //
     // The difference from `is_available`: an item that says no here is still
     // in the menu, greyed out. The backup tree offers "Delete" that way, so
     // the menu keeps its shape whichever item is right-clicked.
-    std::function<bool()> is_enabled;
+    std::function<bool()> is_enabled{};
 };
 
 // !\brief A group of mutually exclusive items in a submenu.
@@ -57,7 +57,7 @@ struct MenuRadioGroup
     std::function<void(int)> on_selected;
 
     // !\brief Whether the submenu is offered at all. Empty means always.
-    std::function<bool()> is_available;
+    std::function<bool()> is_available{};
 };
 
 // !\brief One entry of a menu: either a plain command or a radio submenu.

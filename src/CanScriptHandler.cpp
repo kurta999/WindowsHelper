@@ -104,11 +104,11 @@ void CanScriptHandler::OnFrameOnBus(uint32_t frame_id, uint8_t* data, uint16_t s
     }
 }
 
-void CanScriptHandler::OnIsoTpDataReceived(uint32_t frame_id, const uint8_t* data, uint16_t size)
+void CanScriptHandler::OnIsoTpDataReceived(uint32_t, const uint8_t*, uint16_t)
 {
 }
 
-template <typename T> void CanScriptHandler::HandleBitWriting(uint32_t frame_id, uint8_t& pos, uint8_t offset, uint8_t size, uint8_t* byte_array, std::string& new_data)
+template <typename T> void CanScriptHandler::HandleBitWriting(uint32_t, uint8_t& pos, uint8_t offset, uint8_t size, uint8_t* byte_array, std::string& new_data)
 {
     if(const auto raw_data = utils::TryParse<int64_t>(new_data, utils::ParseMode::Whole, 16))
         set_bitfield(static_cast<uint64_t>(static_cast<T>(*raw_data)), offset, size, byte_array, 8);

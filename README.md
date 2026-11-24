@@ -128,15 +128,17 @@ Creating a shell alias for this command is recommended.
 
 **Backend for Corsair's G Keys** — iCUE's memory usage can sometimes grow to 500 MB, which is excessive for a background macro application. This feature provides an alternative: G key presses are received via a simple HID API and routed through the CustomMacro system, without iCUE installed. Supported devices: K95 RGB (18 G keys) and K95 RGB Platinum.
 
-**Keyboard RGB** — On Windows, open **Keyboard RGB** and select **Control keyboard lighting** for the original Corsair K95 RGB (18 G-keys, USB ID 1B1C:1B11). It uses USB HID directly and works without iCUE or the Corsair SDK. Rainbow and Color wave travel continuously in the selected direction. Static rainbow keeps the rainbow fixed across the keys. In Static rainbow and Solid, click a key in the preview to set or reset its color. A key's override applies to both static effects. Select the physical layout that matches your keyboard.
+**Keyboard RGB** — Open **Keyboard RGB** and select **Control keyboard lighting** for the original Corsair K95 RGB (18 G-keys, USB ID 1B1C:1B11). It uses USB HID directly and works without iCUE or the Corsair SDK. Rainbow and Color wave travel continuously in the selected direction. Static rainbow keeps the rainbow fixed across the keys. In Static rainbow and Solid, click a key in the preview to set or reset its color. A key's override applies to both static effects. Select the physical layout that matches your keyboard.
 
 Check **Start selected effect on launch** and use **Save everything** to remember the selected effect, startup setting, and key colors. **Control keyboard lighting** applies to the current session. Clearing it or exiting returns the keyboard to onboard lighting. The K95 uses a 512-color lighting protocol. [Corsair HID protocol reference](https://github.com/ckb-next/ckb-next/wiki/Maintainers-Corsair-Protocol)
 
 Click **G1–G18** in the preview to edit the macro in the **Global** profile or an existing application profile. Add actions, enter their values, and use the move buttons to set execution order. **Save** applies the binding immediately and updates that entry in `settings.ini`. Remove all actions and save to clear the binding. Application profiles match the foreground window title when per-application macros are enabled. Physical G-key presses use the Corsair G Keys backend.
 
-**Razer Mouse** — The Windows tab supports the wired Razer DeathAdder Elite (USB ID 1532:005C) directly over HID. Choose Static, Spectrum cycling, Breathing, Reactive, or Off, set the logo and scroll-wheel colors where the effect uses them, and click **Apply lighting**. In **Spectrum cycling**, tick **Cycle** beside each light you want to animate. Checked lights cycle while WindowsHelper runs and start from their selected colors. Black, white, and gray use the light’s default starting color. Unchecked lights stay on their selected colors. Use **Edit → Save everything** to keep the options and enable optional startup application. [OpenRazer Chroma protocol reference](https://github.com/openrazer/openrazer/blob/master/driver/razerchromacommon.c)
+K95 RGB (`1b1c:1b11`) lighting and DeathAdder Elite (`1532:005c`) lighting use HIDAPI on Linux. WSL requires USB passthrough and permission to open the attached device's `/dev/hidraw*` node. A USB device attached to WSL is available to Linux until it is detached. [Microsoft USB passthrough guide](https://learn.microsoft.com/en-us/windows/wsl/connect-usb)
 
-Select **Enable mouse button macros** and edit the back side button, forward side button, or wheel click with the same Global and application profile editor as the keyboard. WindowsHelper runs the bindings when it receives a press from the DeathAdder Elite, and the buttons continue to perform their standard Windows actions. [Microsoft Raw Input documentation](https://learn.microsoft.com/en-us/windows/win32/inputdev/about-raw-input)
+**Razer Mouse** — The **Razer Mouse** tab supports the wired Razer DeathAdder Elite (USB ID 1532:005C) directly over HID. Choose Static, Spectrum cycling, Breathing, Reactive, or Off, set the logo and scroll-wheel colors where the effect uses them, and click **Apply lighting**. In **Spectrum cycling**, tick **Cycle** beside each light you want to animate. Checked lights cycle while WindowsHelper runs and start from their selected colors. Black, white, and gray use the light’s default starting color. Unchecked lights stay on their selected colors. Use **Edit → Save everything** to keep the options and enable optional startup application. [OpenRazer Chroma protocol reference](https://github.com/openrazer/openrazer/blob/master/driver/razerchromacommon.c)
+
+On Windows, select **Enable mouse button macros** and edit the back side button, forward side button, or wheel click with the same Global and application profile editor as the keyboard. WindowsHelper runs the bindings when it receives a press from the DeathAdder Elite, and the buttons continue to perform their standard Windows actions. [Microsoft Raw Input documentation](https://learn.microsoft.com/en-us/windows/win32/inputdev/about-raw-input)
 
 **AntiLock** — Prevents Windows from locking due to inactivity by periodically pressing SCROLL LOCK and moving the mouse at a configured interval. Useful for workstations where idle timeout cannot be disabled or where activity is monitored.
 
@@ -176,6 +178,10 @@ Macros are defined per key. `BIND_NAME` must be the first entry in a macro defin
 | `CMD_XML[PageName+CommandName]` | Executes a predefined command from `Cmds.xml` |
 | `CMD_FG[app_name.exe,Window title]` | Brings the specified application window to the foreground |
 | `CMD_IMG[path_to_image,offset x,offset y]` | Scans the screen for the given image and clicks it if found |
+
+On Linux, desktop macro actions target X11 windows, including XWayland windows under WSLg. Launch GTK target apps with `GDK_BACKEND=x11` when they default to Wayland. `CMD_FG` matches the Linux executable name or X11 window class and a title substring. `CMD_IMG` matches PNG pixels exactly in the active window or X11 desktop, ignores fully transparent pixels, and clicks at the specified offset from the match. `BASH` opens `xterm` and keeps it open after the command exits. `CMD` runs the command through `/bin/sh`.
+
+To use a serial keypad on Linux, enable `[COM_Backend]` and set `DevicePath` to the attached UART device, such as `/dev/ttyACM0`. An empty `DevicePath` uses `/dev/ttyUSB` followed by the `COM` number. The Debug page's **Simulate keypress** button also runs a binding by name.
 
 Examples:
 
@@ -300,9 +306,9 @@ ctest --test-dir build-tests -C Release --output-on-failure
 <details>
 <summary><b>Linux</b></summary>
 
-Use a recent compiler — GCC 13+ or Clang 17+ recommended.
+Use GCC 13+ or Clang 19+ with a recent libstdc++.
 
-1. Install development packages for Boost, wxWidgets, fmt, SQLite, LodePNG, HIDAPI, Eclipse Paho MQTT C with TLS, OpenSSL, and nlohmann JSON.
+1. Install development packages for Boost, wxWidgets, fmt, SQLite, LodePNG, HIDAPI, Eclipse Paho MQTT C with TLS, OpenSSL, nlohmann JSON, X11, and libxdo. On Ubuntu, use `libx11-dev` and `libxdo-dev` for desktop macro support, `pkg-config` for HIDAPI discovery, and `xterm` to run `BASH` actions.
 2. Run the following from the project root:
 
 ```bash

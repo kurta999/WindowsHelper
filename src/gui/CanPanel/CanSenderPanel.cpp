@@ -84,7 +84,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
         wxBoxSizer* h_sizer = new wxBoxSizer(wxHORIZONTAL);
         m_SingleShot = new wxButton(this, wxID_ANY, "One Shot", wxDefaultPosition, wxDefaultSize);
         m_SingleShot->SetToolTip("Single shot mode for selected CAN frame (or force sending if it's sent periodically)");
-        m_SingleShot->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_SingleShot->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 wxGrid* m_grid = can_grid_tx->m_grid;
 
@@ -102,7 +102,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
         m_SendSelected = new wxButton(this, wxID_ANY, "Send selected", wxDefaultPosition, wxDefaultSize);
         m_SendSelected->SetToolTip("Start sending selected CAN frames (which period isn't 0)");
-        m_SendSelected->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_SendSelected->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 wxGrid* m_grid = can_grid_tx->m_grid;
 
@@ -120,7 +120,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
         m_StopSelected = new wxButton(this, wxID_ANY, "Stop selected", wxDefaultPosition, wxDefaultSize);
         m_StopSelected->SetToolTip("Stop sending selected CAN frames (which period isn't 0)");
-        m_StopSelected->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_StopSelected->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 wxGrid* m_grid = can_grid_tx->m_grid;
 
@@ -138,10 +138,8 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
         m_SendAll = new wxButton(this, wxID_ANY, "Send All", wxDefaultPosition, wxDefaultSize);
         m_SendAll->SetToolTip("Start send all CAN frame (which period isn't 0)");
-        m_SendAll->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_SendAll->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
-                wxGrid* m_grid = can_grid_tx->m_grid;
-
                 for(auto& i : can_grid_tx->grid_to_entry)
                 {
                     i.second->single_shot = false;
@@ -152,10 +150,8 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
         m_StopAll = new wxButton(this, wxID_ANY, "Stop All", wxDefaultPosition, wxDefaultSize);
         m_StopAll->SetToolTip("Stop all CAN frame");
-        m_StopAll->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_StopAll->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
-                wxGrid* m_grid = can_grid_tx->m_grid;
-
                 for(auto& i : can_grid_tx->grid_to_entry)
                 {
                     i.second->single_shot = false;
@@ -166,7 +162,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
         m_Add = new wxButton(this, wxID_ANY, "Add", wxDefaultPosition, wxDefaultSize);
         m_Add->SetToolTip("Add CAN frame below selection");
-        m_Add->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_Add->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 wxGrid* m_grid = can_grid_tx->m_grid;
 
@@ -185,7 +181,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
         m_Copy = new wxButton(this, wxID_ANY, "Copy", wxDefaultPosition, wxDefaultSize);
         m_Copy->SetToolTip("Copy selected CAN frame(s) to the end of TX list");
-        m_Copy->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_Copy->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 wxGrid* m_grid = can_grid_tx->m_grid;
 
@@ -207,11 +203,10 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
             });
         h_sizer->Add(m_Copy);
 
-        wxSize ret_size = m_Copy->GetSize();
         m_MoveUp = new wxButton(this, wxID_ANY, "Move Up", wxDefaultPosition, wxDefaultSize);
         //m_MoveUp = new wxBitmapButton(this, wxID_ANY, wxArtProvider::GetBitmap(wxART_GO_UP, wxART_OTHER, FromDIP(wxSize(75, 16))));
         m_MoveUp->SetToolTip("Move Up selected TX entry");
-        m_MoveUp->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_MoveUp->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 wxGrid* m_grid = can_grid_tx->m_grid;
 
@@ -252,7 +247,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
         m_MoveDown = new wxButton(this, wxID_ANY, "Move Down", wxDefaultPosition, wxDefaultSize);
         m_MoveDown->SetToolTip("Move Down selected TX entry");
-        m_MoveDown->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_MoveDown->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 wxGrid* m_grid = can_grid_tx->m_grid;
 
@@ -292,7 +287,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
         m_Delete = new wxButton(this, wxID_ANY, "Delete", wxDefaultPosition, wxDefaultSize);
         m_Delete->SetToolTip("Delete selected CAN frame(s) from TX list");
-        m_Delete->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_Delete->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 wxGrid* m_grid = can_grid_tx->m_grid;
 
@@ -323,7 +318,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
         m_SendDataFrame = new wxButton(this, wxID_ANY, "Send Data Frame", wxDefaultPosition, wxDefaultSize);
         m_SendDataFrame->SetToolTip("Send custom Data Frame without adding it to the list");
-        m_SendDataFrame->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_SendDataFrame->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 wxTextEntryDialog d(this, "Enter data to send\nExample: [FrameID] [Byte1] [Byte2] [ByteX] ...", "Send Data Frame");
                 if(!m_LastDataInput.empty())
@@ -335,8 +330,8 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
                     uint32_t frame_id = 0;
                     char hex[MAX_ISOTP_FRAME_LEN] = {};
-                    int ret = sscanf(m_LastDataInput.c_str(), "%x%*c%4095[^\n]", &frame_id, hex);
-                    if(ret == 2)
+                    const int parsed = sscanf(m_LastDataInput.c_str(), "%x%*c%4095[^\n]", &frame_id, hex);
+                    if(parsed == 2)
                     {
                         const auto bytes = utils::ParseHexBytes(hex, MAX_ISOTP_FRAME_LEN);
                         if(!bytes)
@@ -361,7 +356,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
 
         m_SendIsoTp = new wxButton(this, wxID_ANY, "Send ISO-TP", wxDefaultPosition, wxDefaultSize);
         m_SendIsoTp->SetToolTip("Send ISO-TP data frame");
-        m_SendIsoTp->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_SendIsoTp->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 m_UdsRawDialog->ShowDialog();
             });
@@ -372,7 +367,7 @@ CanSenderPanel::CanSenderPanel(wxWindow* parent, CanEntryHandler& handler, CanSe
         wxBoxSizer* h_sizer_3 = new wxBoxSizer(wxHORIZONTAL);
         m_ClearRx = new wxButton(this, wxID_ANY, "Clear RX", wxDefaultPosition, wxDefaultSize);
         m_ClearRx->SetToolTip("Clear RX grid");
-        m_ClearRx->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+        m_ClearRx->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
             {
                 m_handler.ClearRxData();
                 can_grid_rx->ClearGrid();
@@ -680,7 +675,7 @@ void CanSenderPanel::OnCellValueChanged(wxGridEvent& ev)
             }
             case CanSenderGridCol::Sender_Comment:
             {
-                can_grid_tx->grid_to_entry[row]->comment = std::move(new_value.ToStdString());
+                can_grid_tx->grid_to_entry[row]->comment = new_value.ToStdString();
                 break;
             }
         }
@@ -1124,7 +1119,7 @@ void CanSenderPanel::UpdateGridForTxFrame(uint32_t frame_id, std::span<const uin
     std::string hex_str;
     utils::ConvertHexBufferToString(reinterpret_cast<const char*>(buffer.data()), buffer.size(), hex_str);
 
-    for(int i = 0; i != can_grid_tx->cnt; i++)
+    for(int i = 0; static_cast<std::size_t>(i) < can_grid_tx->cnt; ++i)
     {
         if(can_grid_tx->grid_to_entry[i]->id == frame_id)
         {

@@ -155,7 +155,7 @@ using namespace std::chrono_literals;
 		{"F12", VK_F12},
 	};
 #endif
-	int GetVirtualKeyFromString(const std::string& key)
+	int GetVirtualKeyFromString(const std::string& key [[maybe_unused]])
 	{
 		int ret = 0xFFFF;
 #ifdef _WIN32
@@ -166,7 +166,7 @@ using namespace std::chrono_literals;
 		return ret;
 	}
 
-	std::string GetKeyStringFromVirtualKey(int key_code)
+	std::string GetKeyStringFromVirtualKey(int key_code [[maybe_unused]])
 	{
 		std::string key_name = "INVALID";
 #ifdef _WIN32
@@ -377,7 +377,8 @@ using namespace std::chrono_literals;
 
 		std::array<char, 512> buffer;
 		std::string result;
-		std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(cmd, "r"), pclose);
+		const auto close_pipe = [](FILE* stream) { pclose(stream); };
+		std::unique_ptr<FILE, decltype(close_pipe)> pipe(popen(cmd, "r"), close_pipe);
 		if(!pipe)
 		{
 			throw std::runtime_error("popen() failed!");

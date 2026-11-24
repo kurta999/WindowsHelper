@@ -26,7 +26,7 @@ public:
     void AbortRunningScript();
 
 private:
-    [[msvc::forceinline]] bool CheckParams(size_t actual, size_t required)
+    bool CheckParams(size_t actual, size_t required)
     {
         if(actual != required)
         {

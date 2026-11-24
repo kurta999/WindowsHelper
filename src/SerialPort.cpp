@@ -104,6 +104,9 @@ void SerialPort::LoadSettings(SettingsReader& reader)
     SetForwardToTcp(utils::stob(reader.Required("COM_Backend", "ForwardViaTcp")));
     SetRemoteTcpIp(reader.Required("COM_Backend", "RemoteTcpIp"));
     SetRemoteTcpPort(utils::stoi<uint16_t>(reader.Required("COM_Backend", "RemoteTcpPort")));
+#ifndef _WIN32
+    SetSerialDevicePath(reader.RequiredSection("COM_Backend").get<std::string>("DevicePath", ""));
+#endif
 }
 
 void SerialPort::SaveSettings(std::ostream& out) const
@@ -111,6 +114,9 @@ void SerialPort::SaveSettings(std::ostream& out) const
     SettingsWriter(out, "COM_Backend")
         .Key("Enable", IsEnabled())
         .Key("COM", GetComPort(), "Com port for UART where the data is received from STM32")
+#ifndef _WIN32
+        .Key("DevicePath", GetConfiguredSerialDevicePath(), "Optional Linux device path for the macro keypad")
+#endif
         .Key("ForwardViaTcp", IsForwardToTcp(), "Is data have to be forwarded to remote TCP server")
         .Key("RemoteTcpIp", GetRemoteTcpIp())
         .Key("RemoteTcpPort", GetRemoteTcpPort())

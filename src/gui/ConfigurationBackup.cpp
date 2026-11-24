@@ -13,7 +13,7 @@ void BackupPanel::OnItemContextMenu(wxTreeListEvent& evt)
 	if(root == NULL) return;
 
 	const gui::MenuEntry entries[]{
-		gui::MenuCommand{ "&Add new backup", [this, item]
+		gui::MenuCommand{ "&Add new backup", [this]
 			{
 				m_Backups.AddEntry(BackupEntry(L"C:\\folder_non_exists",
 					std::vector<std::filesystem::path>{L"C:\\backup"},

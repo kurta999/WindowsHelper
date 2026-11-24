@@ -157,3 +157,21 @@ TEST(MacroKeyStringTest, TheGlobalMacrosRunWithPerApplicationMatchingSwitchedOff
 
     EXPECT_EQ(engine.fired, "F1");
 }
+
+TEST(MacroKeyStringTest, AShortcutAcceptsGenericModifiersAndAllNumberKeys)
+{
+    EXPECT_EQ(CustomMacro::GetKeyScanCode("CTRL"), CustomMacro::GetKeyScanCode("LCTRL"));
+    EXPECT_EQ(CustomMacro::GetKeyScanCode("SHIFT"), CustomMacro::GetKeyScanCode("LSHIFT"));
+    for(const char digit : std::string_view("0123456789"))
+        EXPECT_NE(CustomMacro::GetKeyScanCode(std::string(1, digit)), 0xffff);
+    KeyCombination valid("CTRL+SHIFT+3");
+    EXPECT_EQ(valid.GenerateText(TextFormat::Ini), " KEY_SEQ[LCTRL+LSHIFT+3]");
+}
+
+TEST(MacroKeyStringTest, MouseActionsPreserveTheirButtonWhenSaved)
+{
+    EXPECT_EQ(MousePress("M").GenerateText(TextFormat::Ini), " MOUSE_PRESS[MIDDLE]");
+    EXPECT_EQ(MouseRelease("R").GenerateText(TextFormat::Ini), " MOUSE_RELEASE[RIGHT]");
+    EXPECT_EQ(MouseClick("L").GenerateText(TextFormat::Ini), " MOUSE_CLICK[LEFT]");
+    EXPECT_THROW(MouseClick("invalid"), std::invalid_argument);
+}

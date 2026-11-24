@@ -117,7 +117,7 @@ LogPanel::LogPanel(wxFrame* parent, Logger& logger)
 		});
 
 	m_Log = new wxListBox(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, 0, 0, wxLB_SINGLE | wxLB_HSCROLL | wxLB_NEEDED_SB);
-	m_Log->Bind(wxEVT_LEFT_DCLICK, [this](wxMouseEvent& event)
+	m_Log->Bind(wxEVT_LEFT_DCLICK, [this](wxMouseEvent&)
 		{
 			const int selection = m_Log->GetSelection();
 			if(selection == wxNOT_FOUND)
@@ -172,14 +172,14 @@ void LogPanel::ClearEntries()
 	m_Log->Clear();
 }
 
-void LogPanel::AppendLog(const std::string& file, const std::string& line, bool scroll_to_end)
+void LogPanel::AppendLog(const std::string&, const std::string& line, bool scroll_to_end)
 {
 	m_Log->Append(wxString(line));
 	if(scroll_to_end && m_AutoScroll)
 		m_Log->ScrollLines(m_Log->GetCount());
 }
 
-void LogPanel::AppendLog(const std::wstring& file, const std::wstring& line, bool scroll_to_end)
+void LogPanel::AppendLog(const std::wstring&, const std::wstring& line, bool scroll_to_end)
 {
 	m_Log->Append(wxString(line));
 	if(scroll_to_end && m_AutoScroll)

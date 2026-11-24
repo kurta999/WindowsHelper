@@ -66,12 +66,12 @@ template<class StringT>
 #else
 #define DBG(str, ...) \
     { \
-        fprintf(stderr, str, ##__VA_ARGS__); \
+        fprintf(stderr, str __VA_OPT__(,) __VA_ARGS__); \
     }
 
 #define DBGW(str, ...) \
     { \
-        fwprintf(stderr, str, ##__VA_ARGS__); \
+        fwprintf(stderr, str __VA_OPT__(,) __VA_ARGS__); \
     }
 #endif
 

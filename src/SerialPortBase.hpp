@@ -36,6 +36,7 @@ public:
     uint16_t GetComPort() const override;
     // Use an explicit device path instead of the platform's numbered port name.
     void SetSerialDevicePath(std::string path);
+    [[nodiscard]] std::string GetConfiguredSerialDevicePath() const;
     virtual void SetBaudrate(uint32_t baudrate) override;
     virtual uint32_t GetBaudrate() const override;
     bool IsOk() const override;

@@ -7,7 +7,9 @@
 #include <ostream>
 #include "IdlePowerSaver.hpp"
 
+#ifdef _MSC_VER
 #pragma comment(lib, "wlanapi.lib")
+#endif
 
 void AntiLock::LoadExclusions(const std::string& input)
 {

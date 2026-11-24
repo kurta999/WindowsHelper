@@ -1,6 +1,7 @@
 #include "pch_core.hpp"
 #include "CustomMacro.hpp"
 #include "interface/IMeasurementSink.hpp"
+#include "interface/IScreenAutomation.hpp"
 #include "Logger.hpp"
 #include "Utils.hpp"
 #include "MacroKeyFrame.hpp"
@@ -239,6 +240,8 @@ void CustomMacro::ProcessReceivedData(std::string_view data)
 
 uint16_t CustomMacro::GetKeyScanCode(const std::string& str)
 {
+    if(str == "CTRL" || str == "ALT" || str == "SHIFT" || str == "GUI")
+        return GetKeyScanCode("L" + str);
     auto it = scan_codes.find(str);
     return it != scan_codes.end() ? static_cast<uint16_t>(it->second) : uint16_t{0xFFFF};
 }
@@ -254,12 +257,14 @@ std::string CustomMacro::ExecuteKeypresses(const std::string& keys, bool directl
     if(m_Hotkeys && m_Hotkeys->Dispatch(keys))
         return {};
 
-    std::array<char, 256> window_title{};
 #ifdef _WIN32
+    std::array<char, 256> window_title{};
     if(HWND foreground = GetForegroundWindow())
         GetWindowTextA(foreground, window_title.data(), static_cast<int>(window_title.size()));
-#endif
     const std::string_view title{ window_title.data() };
+#else
+    const std::string title = m_Context.screen ? m_Context.screen->ForegroundWindowTitle() : std::string{};
+#endif
 
     std::vector<std::shared_ptr<IKey>> actions;
     bool toggle_foreground;

@@ -105,9 +105,6 @@ std::optional<ModbusDeviceLayout> XmlModbusEntryLoader::Load(const std::filesyst
                     else if (*val_format_str == "bin") val_format = ModbusValueFormat::MVF_BIN;
                 }
 
-                boost::optional<int64_t> min_val_child = m.second.get_optional<int64_t>("Min");
-                boost::optional<int64_t> max_val_child = m.second.get_optional<int64_t>("Max");
-
                 std::string description;
                 boost::optional<std::string> description_child = m.second.get_optional<std::string>("Desc");
                 if (description_child)

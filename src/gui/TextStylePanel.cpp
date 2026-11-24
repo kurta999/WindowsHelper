@@ -10,6 +10,11 @@ namespace
 constexpr uint32_t kUnsetColor = 0xFFFFFF;
 }
 
+TextStylePanel::TextStylePanel(wxWindow* parent)
+    : TextStylePanel(parent, Options{})
+{
+}
+
 TextStylePanel::TextStylePanel(wxWindow* parent, Options options)
     : wxPanel(parent, wxID_ANY)
     , m_options(options)

@@ -234,23 +234,20 @@ public:
 private:
     enum class RegisterTable { Holding, Input };
 
-    // !\brief The entry list for one Modbus table.
-    //
-    // One function for both constnesses. It used to be two, and the const one
-    // cast away its own constness to call the other - legal, because the object
-    // is never actually const, but a cast every reader has to re-justify. An
-    // explicit object parameter deduces what that cast was reinstating.
-    [[nodiscard]] auto& TableRef(this auto& self, Table table)
+    [[nodiscard]] static ModbusItemType ModbusDeviceLayout::* TableMember(Table table)
     {
         switch(table)
         {
-            case Table::Coils:       return self.m_layout.coils;
-            case Table::InputStatus: return self.m_layout.inputStatus;
-            case Table::Holding:     return self.m_layout.holding;
-            case Table::Input:       return self.m_layout.input;
+            case Table::Coils:       return &ModbusDeviceLayout::coils;
+            case Table::InputStatus: return &ModbusDeviceLayout::inputStatus;
+            case Table::Holding:     return &ModbusDeviceLayout::holding;
+            case Table::Input:       return &ModbusDeviceLayout::input;
         }
-        return self.m_layout.coils;
+        return &ModbusDeviceLayout::coils;
     }
+
+    [[nodiscard]] ModbusItemType& TableRef(Table table) { return m_layout.*TableMember(table); }
+    [[nodiscard]] const ModbusItemType& TableRef(Table table) const { return m_layout.*TableMember(table); }
 
     /* The slave address, the four register tables and their configured counts
        were six separate members that the loader filled through six

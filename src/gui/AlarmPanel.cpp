@@ -14,7 +14,7 @@ AlarmPanel::AlarmPanel(wxFrame* parent, AlarmEntryHandler& handler) :
     {
     for (auto& i : model.entries)
     {
-        wxStaticText* text = new wxStaticText(this, NULL, i->name);
+        wxStaticText* text = new wxStaticText(this, wxID_ANY, i->name);
         text->SetFont(wxFont(15, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
         text->SetClientData((void*)i.get());
         text->Bind(wxEVT_RIGHT_DOWN, &AlarmPanel::OnRightClick, this);
@@ -57,7 +57,7 @@ void AlarmPanel::WaitForAlarmSemaphore()
 
 void AlarmPanel::UpdateAlarmsDisplay()
 {
-    int pos = 0;
+    std::size_t pos = 0;
     /* Copied out under the lock; the wx calls run outside it. The worker
        arms and fires entries while this ticks. */
     struct LabelState

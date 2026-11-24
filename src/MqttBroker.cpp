@@ -268,8 +268,8 @@ public:
 
         posix_spawn_file_actions_t actions;
         PosixCheck(posix_spawn_file_actions_init(&actions), "Cannot initialize Mosquitto process actions");
-        const std::unique_ptr<posix_spawn_file_actions_t, decltype(&posix_spawn_file_actions_destroy)>
-            guard(&actions, &posix_spawn_file_actions_destroy);
+        const auto destroy_actions = [](posix_spawn_file_actions_t* value) { posix_spawn_file_actions_destroy(value); };
+        const std::unique_ptr<posix_spawn_file_actions_t, decltype(destroy_actions)> guard(&actions, destroy_actions);
         PosixCheck(posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0),
             "Cannot set MQTT broker input");
         PosixCheck(posix_spawn_file_actions_adddup2(&actions, output.Get(), STDOUT_FILENO), "Cannot redirect Mosquitto");

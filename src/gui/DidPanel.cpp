@@ -108,7 +108,7 @@ DidPanel::DidPanel(wxFrame* parent, CanEntryHandler& can_handler, DidHandler& di
     wxBoxSizer* h_sizer = new wxBoxSizer(wxHORIZONTAL);
     m_RefreshSelected = new wxButton(this, wxID_ANY, "Refresh selected", wxDefaultPosition, wxDefaultSize);
     m_RefreshSelected->SetToolTip("Start refreshing process for selected DIDs)");
-    m_RefreshSelected->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_RefreshSelected->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             wxGrid* m_grid = did_grid->m_grid;
 
@@ -134,17 +134,15 @@ DidPanel::DidPanel(wxFrame* parent, CanEntryHandler& can_handler, DidHandler& di
 
     m_Abort = new wxButton(this, wxID_ANY, "Abort", wxDefaultPosition, wxDefaultSize);
     m_Abort->SetToolTip("Abort DID update)");
-    m_Abort->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_Abort->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
-            wxGrid* m_grid = did_grid->m_grid;
-
             m_didHandler.AbortDidUpdate();
         });
     h_sizer->Add(m_Abort);
 
     m_ClearDids = new wxButton(this, wxID_ANY, "Clear", wxDefaultPosition, wxDefaultSize);
     m_ClearDids->SetToolTip("Clear refreshed DID values)");
-    m_ClearDids->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_ClearDids->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             int num_rows = did_grid->m_grid->GetNumberRows();
             for(int i = 0; i != num_rows; i++)
@@ -165,7 +163,7 @@ DidPanel::DidPanel(wxFrame* parent, CanEntryHandler& can_handler, DidHandler& di
     wxBoxSizer* h_sizer_2 = new wxBoxSizer(wxHORIZONTAL);
     m_SaveCache = new wxButton(this, wxID_ANY, "Save cache", wxDefaultPosition, wxDefaultSize);
     m_SaveCache->SetToolTip("Save cached values for DIDs)");
-    m_SaveCache->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_SaveCache->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
             
@@ -332,7 +330,7 @@ void DidPanel::OnSize(wxSizeEvent& evt)
 
 void DidPanel::OnCellValueChanged(wxGridEvent& ev)
 {
-    int row = ev.GetRow(), col = ev.GetCol();
+    const int row = ev.GetRow();
     if(ev.GetEventObject() == static_cast<wxObject*>(did_grid->m_grid))
     {
 
@@ -443,6 +441,9 @@ void DidPanel::OnCellValueChanged(wxGridEvent& ev)
                     WriteDid(did_it->id, bytes->data(), static_cast<uint16_t>(bytes->size()));
                     break;
                 }
+                case DET_UI64:
+                case DET_INVALID:
+                    break;
             }
         }
         /* The "Invalid DID" branch that used to sit here covered two different

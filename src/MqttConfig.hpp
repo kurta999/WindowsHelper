@@ -21,16 +21,16 @@ using UserProperties = std::vector<std::pair<std::string, std::string>>;
 
 struct Publish
 {
-    std::string topic;
-    std::string payload;
+    std::string topic{};
+    std::string payload{};
     int qos = 0;
     bool retain = false;
     int64_t expiry = -1;
-    std::string contentType;
-    std::string responseTopic;
-    std::string correlationHex;
+    std::string contentType{};
+    std::string responseTopic{};
+    std::string correlationHex{};
     bool utf8Payload = false;
-    UserProperties userProperties;
+    UserProperties userProperties{};
 };
 
 struct Subscription
@@ -100,9 +100,9 @@ struct Profile
 
 struct Secrets
 {
-    std::string password;
-    std::string keyPassword;
-    UserProperties webSocketHeaders;
+    std::string password{};
+    std::string keyPassword{};
+    UserProperties webSocketHeaders{};
 };
 
 [[nodiscard]] std::string NewId();

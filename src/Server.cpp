@@ -60,7 +60,7 @@ void Server::Init(void)
             LOG(LogLevel::Error, "createAcceptor fail!");
             return;
         }
-        m_worker = utils::StartNamedWorker("Server", std::bind_front(&Server::StartAsync, this));
+        m_worker = utils::StartNamedWorker("Server", [this](std::stop_token stop) { StartAsync(stop); });
         if(m_GraphRefresh)
             m_GraphRefresh();
     }

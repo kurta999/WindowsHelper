@@ -16,10 +16,6 @@
 
 using namespace std::chrono_literals;
 
-constexpr int NUM_EVENTLOG_ENTRIES = 8;
-constexpr int EVENTLOG_ENTRY_SIZE = 9;
-constexpr int EVENTLOG_BUFFER_SIZE = NUM_EVENTLOG_ENTRIES * EVENTLOG_ENTRY_SIZE;
-
 constexpr int MAX_INLINE_TIMEOUT_PACKETS = 15;
 
 void ModbusEntryHandler::SetRegisterCount(Table table, size_t count)
@@ -125,7 +121,7 @@ void ModbusEntryHandler::Start()
     if(is_enabled)
         m_Serial->Init();
     m_workerModbus = utils::StartNamedWorker("ModbusWorker",
-        std::bind_front(&ModbusEntryHandler::ModbusWorker, this));
+        [this](std::stop_token stop) { ModbusWorker(stop); });
 }
 
 void ModbusEntryHandler::StopWorker()
@@ -325,7 +321,7 @@ template <typename T> void ModbusEntryHandler::HandleBitReading(size_t id, bool 
     info.push_back({std::format("{}         (offset: {}, size: {}, range: {} - {})", m->m_Name, offset, m->m_Size, m->m_MinVal, m->m_MaxVal), std::to_string(extracted_data), m.get() });
 }
 
-template <typename T> void ModbusEntryHandler::HandleBitWriting(size_t id, uint8_t& pos, uint8_t offset, uint8_t size, uint8_t* byte_array, std::vector<std::string>& new_data)
+template <typename T> void ModbusEntryHandler::HandleBitWriting(size_t, uint8_t& pos, uint8_t offset, uint8_t size, uint8_t* byte_array, std::vector<std::string>& new_data)
 {
     if(const auto raw_data = utils::TryParse<int64_t>(new_data[pos]))
     {
@@ -345,11 +341,11 @@ ModbusBitfieldInfo ModbusEntryHandler::GetMapForHolding(size_t id, bool is_holdi
     const auto& src = is_holding ? m_layout.holding : m_layout.input;
     if (id >= src.size()) return info;
 
-    for (auto& [offset, m] : src.at(id)->m_Mapping)
+    for (auto& [offset, mapping] : src.at(id)->m_Mapping)
     {
-        DispatchModbusBitfieldType(m->m_Type, [&]<typename T>()
+        DispatchModbusBitfieldType(mapping->m_Type, [&]<typename T>()
         {
-            HandleBitReading<T>(id, is_holding, m, offset, info);
+            HandleBitReading<T>(id, is_holding, mapping, offset, info);
         });
     }
     return info;
@@ -363,12 +359,11 @@ void ModbusEntryHandler::ApplyEditingOnHolding(size_t id, std::vector<std::strin
     std::array<uint8_t, 8> byte_array{};
     byte_array = std::bit_cast<std::array<uint8_t, 8>>(m_layout.holding.at(id)->m_Value.Integer());
 
-    for (auto& [offset, m] : m_layout.holding.at(id)->m_Mapping)
+    for (auto& [offset, mapping] : m_layout.holding.at(id)->m_Mapping)
     {
-        DispatchModbusBitfieldType(m->m_Type, [&]<typename T>()
+        DispatchModbusBitfieldType(mapping->m_Type, [&]<typename T>()
         {
-
-            HandleBitWriting<T>(id, cnt, offset, m->m_Size, byte_array.data(), new_data);
+            HandleBitWriting<T>(id, cnt, offset, mapping->m_Size, byte_array.data(), new_data);
         });
     }
 

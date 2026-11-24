@@ -8,17 +8,20 @@
 
 namespace
 {
+#ifdef _WIN32
 constexpr const wchar_t* COINBASE_CURL_ARGUMENTS =
     L"/C curl --silent https://api.coinbase.com/v2/prices/ETH-USD/buy"
     L" -: https://api.coinbase.com/v2/prices/ETH-USD/sell"
     L" -: https://api.coinbase.com/v2/prices/BTC-USD/buy"
     L" -: https://api.coinbase.com/v2/prices/BTC-USD/sell";
 
+#else
 constexpr const char* COINBASE_CURL_COMMAND =
     "curl https://api.coinbase.com/v2/prices/ETH-USD/buy"
     " -: https://api.coinbase.com/v2/prices/ETH-USD/sell"
     " -: https://api.coinbase.com/v2/prices/BTC-USD/buy"
     " -: https://api.coinbase.com/v2/prices/BTC-USD/sell";
+#endif
 }
 
 void CryptoPrice::ApplyResponse(std::string_view response)

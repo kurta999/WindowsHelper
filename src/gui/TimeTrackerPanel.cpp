@@ -379,7 +379,7 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
     wxBoxSizer* v_sizer = new wxBoxSizer(wxHORIZONTAL);
     m_StartButton = new wxButton(this, wxID_ANY, "Start", wxDefaultPosition, wxDefaultSize);
     m_StartButton->SetToolTip("Start working hours calculation)");
-    m_StartButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_StartButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             ToggleWorktime();
         });
@@ -852,7 +852,6 @@ void TimeTrackerPanel::AdjustColumns()
 
     // Distribute space
     int remainingWidth = availableWidth;
-    int colsProcessed = 0;
 
     for (int col = 0; col < TimeTracker_Max; col++) {
         // For all columns except last, calculate proportional width
@@ -868,7 +867,6 @@ void TimeTrackerPanel::AdjustColumns()
         else {
             tracker_grid->m_grid->SetColSize(col, wxMax(remainingWidth, 30));
         }
-        colsProcessed++;
     }
 
     Thaw();

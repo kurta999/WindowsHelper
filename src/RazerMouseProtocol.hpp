@@ -73,7 +73,7 @@ inline constexpr std::array Buttons{
         });
 }
 
-using Report = std::array<unsigned char, 91>; // Windows report ID followed by 90 Razer bytes.
+using Report = std::array<unsigned char, 91>; // HID report ID followed by 90 Razer bytes.
 
 [[nodiscard]] constexpr unsigned char Checksum(const Report& report)
 {

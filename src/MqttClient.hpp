@@ -13,13 +13,13 @@ struct Event
 {
     std::chrono::system_clock::time_point timestamp = std::chrono::system_clock::now();
     EventKind kind = EventKind::Connection;
-    std::string topic;
-    std::string payload;
+    std::string topic{};
+    std::string payload{};
     std::size_t payloadSize = 0;
-    std::string properties;
-    std::string result;
-    std::string requestId;
-    std::string correlationHex;
+    std::string properties{};
+    std::string result{};
+    std::string requestId{};
+    std::string correlationHex{};
     int qos = -1;
     int reason = -1;
     bool retain = false;

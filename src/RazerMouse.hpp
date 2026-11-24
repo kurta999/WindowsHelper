@@ -80,7 +80,9 @@ private:
     Options m_options;
     IKeySink* m_keySink = nullptr;
     bool m_inputRegistered = false;
+#ifdef _WIN32
     bool m_inputRequested = false;
+#endif
     std::optional<std::size_t> m_lastButton;
     std::atomic<Status> m_status{ Status::Unavailable };
 

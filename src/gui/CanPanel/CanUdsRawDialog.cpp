@@ -38,7 +38,7 @@ CanUdsRawDialog::CanUdsRawDialog(wxWindow* parent, CanEntryHandler& handler)
     wxBoxSizer* h_sizer = new wxBoxSizer(wxHORIZONTAL);
 
     m_ReadDid = new wxButton(this, wxID_ANY, "Read DID", wxDefaultPosition, wxDefaultSize);
-    m_ReadDid->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_ReadDid->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             m_DataToSend->SetValue("10 03\r\n22 4000");
         });
@@ -46,20 +46,20 @@ CanUdsRawDialog::CanUdsRawDialog(wxWindow* parent, CanEntryHandler& handler)
 
     m_WriteDid = new wxButton(this, wxID_ANY, "Write DID", wxDefaultPosition, wxDefaultSize);
     h_sizer->Add(m_WriteDid);
-    m_WriteDid->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_WriteDid->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             m_DataToSend->SetValue("10 03\r\n2E 4000 0C\r\nDELAY 10\r\n22 4000");
         });
 
     m_EcuReset = new wxButton(this, wxID_ANY, "ECU Reset", wxDefaultPosition, wxDefaultSize);
     h_sizer->Add(m_EcuReset);
-    m_EcuReset->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_EcuReset->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             m_DataToSend->SetValue("10 02");
         });
 
     m_Clear = new wxButton(this, wxID_ANY, "Clear", wxDefaultPosition, wxDefaultSize);
-    m_Clear->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_Clear->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             m_DataToSend->SetValue("");
             m_DataRecv->SetValue("");
@@ -81,7 +81,7 @@ CanUdsRawDialog::CanUdsRawDialog(wxWindow* parent, CanEntryHandler& handler)
 
     wxBoxSizer* h_sizer_3 = new wxBoxSizer(wxHORIZONTAL);
     m_SendBtn = new wxButton(this, wxID_ANY, "Send", wxDefaultPosition, wxDefaultSize);
-    m_SendBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_SendBtn->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             HandleFrameSending();
         });

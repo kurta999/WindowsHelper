@@ -35,7 +35,7 @@ void CanEntryHandler::Init()
 {
     LoadFiles();
     m_Worker = utils::StartNamedWorker("CanEntryHandler",
-        std::bind_front(&CanEntryHandler::WorkerThread, this));
+        [this](std::stop_token stop) { WorkerThread(stop); });
 }
 
 void CanEntryHandler::LoadFiles()
@@ -408,7 +408,7 @@ bool CanEntryHandler::SaveRecordingToFile(std::filesystem::path& path)
     return true;
 }
 
-void CanEntryHandler::GenerateLogForFrame(uint32_t frame_id, bool is_rx, std::vector<std::string>& log)
+void CanEntryHandler::GenerateLogForFrame(uint32_t frame_id, bool, std::vector<std::string>& log)
 {
     /* The receive thread appends to the log and to rx_entry_comment while
        this walks them, and FindTxCanEntryByFrame reads the entry list without
@@ -454,7 +454,7 @@ template <typename T> void CanEntryHandler::HandleBitReading(uint32_t frame_id, 
     });
 }
 
-template <typename T> void CanEntryHandler::HandleBitWriting(uint32_t frame_id, uint8_t& pos, uint8_t offset, uint8_t size, uint8_t* byte_array, std::vector<std::string>& new_data)
+template <typename T> void CanEntryHandler::HandleBitWriting(uint32_t, uint8_t& pos, uint8_t offset, uint8_t size, uint8_t* byte_array, std::vector<std::string>& new_data)
 {
     if(const auto raw_data = utils::TryParse<int64_t>(new_data[pos]))
         set_bitfield(static_cast<uint64_t>(static_cast<T>(*raw_data)), offset, size, byte_array, 8);
@@ -469,11 +469,11 @@ CanBitfieldInfo CanEntryHandler::GetMapForFrameId(uint32_t frame_id, bool is_rx)
     if(!m_Mapping.contains(frame_id))
         return info;
 
-    for(auto& [offset, m] : m_Mapping[frame_id])
+    for(auto& [offset, mapping] : m_Mapping[frame_id])
     {
-        DispatchBitfieldType(m->m_Type, [&]<typename T>()
+        DispatchBitfieldType(mapping->m_Type, [&]<typename T>()
         {
-            HandleBitReading<T>(frame_id, is_rx, m, offset, info);
+            HandleBitReading<T>(frame_id, is_rx, mapping, offset, info);
         });
     }
     return info;
@@ -493,11 +493,11 @@ void CanEntryHandler::ApplyEditingOnFrameId(uint32_t frame_id, std::vector<std::
         return;
 
     LOG(LogLevel::Normal, "MapSize: {}, NewDataSize: {}", m_Mapping[frame_id].size(), new_data.size());
-    for(auto& [offset, m] : m_Mapping[frame_id])
+    for(auto& [offset, mapping] : m_Mapping[frame_id])
     {
-        DispatchBitfieldType(m->m_Type, [&]<typename T>()
+        DispatchBitfieldType(mapping->m_Type, [&]<typename T>()
         {
-            HandleBitWriting<T>(frame_id, cnt, offset, m->m_Size, byte_array, new_data);
+            HandleBitWriting<T>(frame_id, cnt, offset, mapping->m_Size, byte_array, new_data);
         });
     }
     AssignNewBufferToTxEntry(frame_id, byte_array, sizeof(byte_array));

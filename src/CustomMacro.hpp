@@ -55,6 +55,7 @@ enum class TextFormat { Plain, Ini };
 
 class SettingsWriter;
 class ICmdExecutor;
+class ICommandRunner;
 class IScreenAutomation;
 class IMeasurementSink;
 
@@ -73,6 +74,7 @@ struct MacroContext
        pointing from the macro engine up towards a feature. */
     IScreenAutomation* screen = nullptr;
     IMeasurementSink* measurements = nullptr;
+    ICommandRunner* command_runner = nullptr;
 };
 
 class IKey

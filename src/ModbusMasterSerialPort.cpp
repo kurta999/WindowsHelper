@@ -6,12 +6,8 @@
 
 using namespace std::chrono_literals;
 
-constexpr uint32_t RX_QUEUE_MAX_SIZE = 1000;
-
 constexpr auto SERIAL_PORT_TIMEOUT           = 100ms;
 constexpr auto SERIAL_PORT_EXCEPTION_TIMEOUT = 1000ms;
-
-constexpr size_t MAX_HOLDING_REG_ONCE = 120;
 
 namespace
 {

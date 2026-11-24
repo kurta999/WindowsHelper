@@ -245,7 +245,7 @@ void CmdExecutorPanelBase::OnCommandLoaded(uint8_t page, uint8_t col, CommandTyp
     m_Pages[page - 1]->OnCommandLoaded(col, cmd);
 }
 
-void CmdExecutorPanelBase::OnPostReload(uint8_t page, uint8_t cols, CommandPageNames& names, CommandPageIcons& icons)
+void CmdExecutorPanelBase::OnPostReload(uint8_t page, uint8_t, CommandPageNames& names, CommandPageIcons& icons)
 {
     m_Pages[page - 1]->OnPostReloadUpdate();
 
@@ -256,7 +256,7 @@ void CmdExecutorPanelBase::OnPostReload(uint8_t page, uint8_t cols, CommandPageN
     m_notebook->Thaw();
 }
 
-CmdExecutorPanelPage::CmdExecutorPanelPage(wxWindow* parent, uint8_t id, uint8_t cols, CmdExecutor& executor)
+CmdExecutorPanelPage::CmdExecutorPanelPage(wxWindow* parent, uint8_t id, uint8_t, CmdExecutor& executor)
     : wxPanel(parent, wxID_ANY), m_Id(id), m_executor(executor)
 {
     edit_dlg = new CmdExecutorEditDialog(this);
@@ -297,7 +297,7 @@ void CmdExecutorPanelPage::ToggleAllButtonClickability(bool toggle)
     }
 }
 
-void CmdExecutorPanelPage::OnPanelRightClick(wxMouseEvent& event)
+void CmdExecutorPanelPage::OnPanelRightClick(wxMouseEvent&)
 {
     /* Which column the pointer is over decides what every item below acts on,
        so it is worked out before the menu is described rather than after it
@@ -662,7 +662,7 @@ void CmdExecutorPanelPage::UpdateCommandButon(Command* c, wxButton* btn, bool fo
     m_BaseGrid->Layout();
 }
 
-void CmdExecutorPanelPage::DeleteCommandButton(Command* c, wxButton* btn)
+void CmdExecutorPanelPage::DeleteCommandButton(Command*, wxButton* btn)
 {
     auto it = m_ButtonMap.begin();
     while(it != m_ButtonMap.end())

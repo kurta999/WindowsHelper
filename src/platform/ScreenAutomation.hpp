@@ -4,15 +4,17 @@
 
 namespace platform
 {
-// !\brief IScreenAutomation on top of the ImageRecognition free functions.
-//
-// The adapter exists so the macro engine can be given a screen without
-// depending on OpenCV or the desktop, which is what the layering needs.
+// !\brief Native desktop automation used by the macro engine.
 class ScreenAutomation final : public IScreenAutomation
 {
 public:
     bool BringWindowToForeground(const std::string& process_name, const std::string& window_name) override;
     bool FindImageOnScreen(const std::string& image_name, int& x, int& y) override;
     void MoveCursorAndClick(int x, int y) override;
+    std::string ForegroundWindowTitle() override;
+    bool TypeText(const std::string& text) override;
+    bool SendKeyCombination(std::span<const std::uint16_t> keys) override;
+    bool MovePointer(long x, long y, bool interpolate) override;
+    bool SendMouseButton(MacroMouseButton button, MacroMouseAction action) override;
 };
 }

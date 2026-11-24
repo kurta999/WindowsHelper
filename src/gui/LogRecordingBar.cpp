@@ -43,17 +43,17 @@ LogRecordingBar::LogRecordingBar(wxWindow* parent, wxSizer* row, Spec spec) :
 
     m_Save = new wxButton(parent, wxID_ANY, "Save log", wxDefaultPosition, wxDefaultSize);
     m_Save->SetToolTip(m_Spec.save_tooltip);
+#ifdef _WIN32
     m_Save->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
-#ifdef _WIN32
             const auto now = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
 
             if(!std::filesystem::exists(m_Spec.save_directory))
                 std::filesystem::create_directory(m_Spec.save_directory);
             m_Spec.save(std::filesystem::path(std::format("{}/{}_{:%Y.%m.%d_%H_%M_%OS}.csv",
                 m_Spec.save_directory, m_Spec.save_prefix, now)));
-#endif
         });
+#endif
 }
 
 void LogRecordingBar::PaintAutoScrollButton()

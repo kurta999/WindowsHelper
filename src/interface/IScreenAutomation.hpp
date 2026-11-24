@@ -1,10 +1,8 @@
 #pragma once
 
+#include <cstdint>
+#include <span>
 #include <string>
-
-#ifndef _WINDEF_
-struct tagPOINT;
-#endif
 
 // !\brief What a macro action needs from the screen: find a picture on it, move
 // the pointer, raise a window.
@@ -17,6 +15,9 @@ struct tagPOINT;
 //
 // The macro action receives this through MacroContext, the same way it already
 // receives its command executor.
+enum class MacroMouseButton : std::uint16_t { Left = 0x02, Right = 0x08, Middle = 0x20 };
+enum class MacroMouseAction { Press, Release, Click };
+
 class IScreenAutomation
 {
 public:
@@ -26,9 +27,15 @@ public:
     virtual bool BringWindowToForeground(const std::string& process_name,
         const std::string& window_name) = 0;
 
-    // !\brief Locate `image_name` on screen. On success `x` and `y` are its centre.
+    // !\brief Locate `image_name` on screen. On success `x` and `y` are its top-left position.
     virtual bool FindImageOnScreen(const std::string& image_name, int& x, int& y) = 0;
 
     // !\brief Move the pointer to (x, y) and click.
     virtual void MoveCursorAndClick(int x, int y) = 0;
+
+    virtual std::string ForegroundWindowTitle() { return {}; }
+    virtual bool TypeText(const std::string&) { return false; }
+    virtual bool SendKeyCombination(std::span<const std::uint16_t>) { return false; }
+    virtual bool MovePointer(long, long, bool) { return false; }
+    virtual bool SendMouseButton(MacroMouseButton, MacroMouseAction) { return false; }
 };

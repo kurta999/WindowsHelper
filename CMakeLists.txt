@@ -110,14 +110,6 @@ function(windowshelper_configure_own_target target)
     windowshelper_enable_instrumentation(${target})
 endfunction()
 
-function(windowshelper_allow_legacy_gui_warnings target)
-    if(MSVC)
-        # wxWidgets event handlers intentionally have fixed callback signatures,
-        # and the legacy GUI still contains some side-effect-only locals/shadowing.
-        target_compile_options(${target} PRIVATE /wd4100 /wd4189 /wd4456 /wd4458)
-    endif()
-endfunction()
-
 add_subdirectory(libs)
 
 if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
@@ -233,9 +225,6 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
     )
     windowshelper_configure_own_target(windowshelper_core)
-    # Observer and device callbacks here have fixed signatures for the same
-    # reason the GUI ones do, so they carry the same narrow suppression set.
-    windowshelper_allow_legacy_gui_warnings(windowshelper_core)
 
     add_library(windowshelper_desktop STATIC
         src/Alarms.cpp
@@ -261,9 +250,6 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
     )
     windowshelper_configure_own_target(windowshelper_desktop)
-    # Observer and device callbacks here have fixed signatures for the same
-    # reason the GUI ones do, so they carry the same narrow suppression set.
-    windowshelper_allow_legacy_gui_warnings(windowshelper_desktop)
 
     add_library(windowshelper_io STATIC
         src/CorsairHid.cpp
@@ -293,9 +279,6 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
     )
     windowshelper_configure_own_target(windowshelper_io)
-    # Observer and device callbacks here have fixed signatures for the same
-    # reason the GUI ones do, so they carry the same narrow suppression set.
-    windowshelper_allow_legacy_gui_warnings(windowshelper_io)
 
     add_library(windowshelper_can STATIC
         src/CanDeviceFactory.cpp
@@ -325,9 +308,6 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
     )
     windowshelper_configure_own_target(windowshelper_can)
-    # Observer and device callbacks here have fixed signatures for the same
-    # reason the GUI ones do, so they carry the same narrow suppression set.
-    windowshelper_allow_legacy_gui_warnings(windowshelper_can)
 
     add_library(windowshelper_modbus STATIC
         src/ModbusFrameLog.cpp
@@ -353,9 +333,6 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS;WIN32_LEAN_AND_MEAN;NOMINMAX;_WIN32_WINNT=0x0601;UNICODE;_UNICODE>
     )
     windowshelper_configure_own_target(windowshelper_modbus)
-    # Observer and device callbacks here have fixed signatures for the same
-    # reason the GUI ones do, so they carry the same narrow suppression set.
-    windowshelper_allow_legacy_gui_warnings(windowshelper_modbus)
 
 endif()
 
@@ -543,8 +520,7 @@ else()
 endif()
 
 # fmt is only reached from non-Windows code: Logger.hpp guards its includes
-# with #ifndef _WIN32, and the three fmt::format calls in CustomMacro.cpp are in
-# the POSIX half of an #ifdef _WIN32/#else. Requiring it on Windows made the
+# with #ifndef _WIN32. Requiring it on Windows made the
 # Windows build fail on a package it never links a symbol from.
 if(NOT WIN32)
     find_package(fmt CONFIG REQUIRED)
@@ -588,6 +564,15 @@ if(NOT TARGET lodepng)
 endif()
 if(NOT TARGET lodepng)
     message(FATAL_ERROR "The lodepng package was found, but its 'lodepng' target is missing")
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(X11 REQUIRED)
+    find_path(WINDOWSHELPER_XDO_INCLUDE_DIR xdo.h REQUIRED)
+    find_library(WINDOWSHELPER_XDO_LIBRARY xdo REQUIRED)
+    target_include_directories(windowshelper_desktop PRIVATE "${WINDOWSHELPER_XDO_INCLUDE_DIR}")
+    target_compile_definitions(windowshelper_desktop PRIVATE WINDOWSHELPER_X11_MACROS)
+    target_link_libraries(windowshelper_desktop PRIVATE X11::X11 "${WINDOWSHELPER_XDO_LIBRARY}" lodepng)
 endif()
 
 if(TARGET windowshelper_core)
@@ -762,7 +747,6 @@ foreach(target IN LISTS WINDOWSHELPER_APP_TARGETS)
         $<$<BOOL:${WINDOWSHELPER_USE_BSEC}>:USE_BSEC>
     )
     windowshelper_configure_own_target(${target})
-    windowshelper_allow_legacy_gui_warnings(${target})
 endforeach()
 
 set(WINDOWSHELPER_APP_LIBRARIES
@@ -800,10 +784,8 @@ endif()
 if(WINDOWSHELPER_USE_HIDAPI)
     target_link_libraries(windowshelper_gui PRIVATE hidapi::hidapi)
     target_link_libraries(WindowsHelper PRIVATE hidapi::hidapi)
-    if(WIN32)
-        target_compile_definitions(windowshelper_io PRIVATE USE_HIDAPI)
-        target_link_libraries(windowshelper_io PRIVATE hidapi::hidapi)
-    endif()
+    target_compile_definitions(windowshelper_io PRIVATE USE_HIDAPI)
+    target_link_libraries(windowshelper_io PRIVATE hidapi::hidapi)
 endif()
 
 if(WINDOWSHELPER_USE_OPENCV)
@@ -983,7 +965,6 @@ if(BUILD_TESTING)
             )
         endif()
         windowshelper_configure_own_target(${target})
-        windowshelper_allow_legacy_gui_warnings(${target})
     endfunction()
 
     add_executable(WindowsHelperE2ETests

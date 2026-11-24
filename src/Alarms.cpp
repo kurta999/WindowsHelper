@@ -145,7 +145,7 @@ void AlarmEntryHandler::Init()
        to load or inspect alarms - and anything driving Tick() itself - does not
        get a second countdown running underneath it. */
     m_worker = utils::StartNamedWorker("AlarmEntryHandler",
-        std::bind_front(&AlarmEntryHandler::WorkerThread, this));
+        [this](std::stop_token stop) { WorkerThread(stop); });
 }
 
 bool AlarmEntryHandler::Load()

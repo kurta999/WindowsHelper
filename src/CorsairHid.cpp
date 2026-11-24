@@ -31,7 +31,7 @@ bool CorsairHid::Init()
         if(m_worker)
             DestroyWorkingThread();
 
-        m_worker = utils::StartNamedWorker("CorsairHid", std::bind_front(&CorsairHid::ThreadFunc, this));
+        m_worker = utils::StartNamedWorker("CorsairHid", [this](std::stop_token stop) { ThreadFunc(stop); });
     }
     else
     {
@@ -89,8 +89,9 @@ bool CorsairHid::ExecuteInitSequence()
     auto* device_info = devices.get();
     while(device_info != nullptr)
     {
-        LOG(LogLevel::Normal, L"HID Device: \"{}\", VID: 0x{:X}, PID: 0x{:X}, UsagePage: 0x{:X}, Usage: 0x{:X}",
-            device_info->product_string, device_info->vendor_id, device_info->product_id, device_info->usage_page, device_info->usage);
+        const auto product = device_info->product_string ? NarrowLogText(std::wstring_view(device_info->product_string)) : std::string{};
+        LOG(LogLevel::Normal, "HID Device: \"{}\", VID: 0x{:X}, PID: 0x{:X}, UsagePage: 0x{:X}, Usage: 0x{:X}",
+            product, device_info->vendor_id, device_info->product_id, device_info->usage_page, device_info->usage);
             
         if(device_info->vendor_id == 0x1B1C && device_info->product_id == 0x1B11 && device_info->usage_page == 0xFFC0 && device_info->usage == 2)  /* K95 RGB (older) with 18 macro keys */
         {
@@ -118,7 +119,8 @@ bool CorsairHid::ExecuteInitSequence()
         hid_handle = hid_open_path(hid_path);  /* Never call this function from main thread, it can block occasionally! */
         if(!hid_handle)
         {
-            LOG(LogLevel::Critical, L"hid_open failed: {}", hid_error(nullptr));
+            const auto* error = hid_error(nullptr);
+            LOG(LogLevel::Critical, "hid_open failed: {}", NarrowLogText(std::wstring_view(error ? error : L"unknown error")));
             m_DeviceName = "Corsair device isn't found";
             return false;
         }
@@ -175,10 +177,11 @@ void CorsairHid::ThreadFunc(std::stop_token token)
                 if(!read_error_reported)
                 {
 #if defined(HID_API_VERSION) && defined(HID_API_MAKE_VERSION) && HID_API_VERSION >= HID_API_MAKE_VERSION(0, 15, 0)
-                    LOG(LogLevel::Error, L"HID read error: {}", hid_read_error(hid_handle));
+                    const auto* error = hid_read_error(hid_handle);
 #else
-                    LOG(LogLevel::Error, L"HID read error: {}", hid_error(hid_handle));
+                    const auto* error = hid_error(hid_handle);
 #endif
+                    LOG(LogLevel::Error, "HID read error: {}", NarrowLogText(std::wstring_view(error ? error : L"unknown error")));
                     read_error_reported = true;
                 }
 

@@ -37,7 +37,7 @@ EVT_BUTTON(wxID_APPLY, ModbusScalingDialog::OnApply)
 wxEND_EVENT_TABLE()
 
 ModbusLogPanel::ModbusLogPanel(wxWindow* parent, ModbusEntryHandler& handler, IModbusRowSink& row_sink) :
-    wxPanel(parent, wxID_ANY), m_handler(handler), m_RowSink(row_sink)
+    wxPanel(parent, wxID_ANY), m_RowSink(row_sink), m_handler(handler)
 {
     wxBoxSizer* v_sizer = new wxBoxSizer(wxVERTICAL);
 
@@ -164,7 +164,7 @@ void ModbusSpecialRegisterPanel::On10MsTimer()
         AppendLog(entry.last_execution, entry.data);
 }
 
-void ModbusSpecialRegisterPanel::OnKeyDown(wxKeyEvent& evt)
+void ModbusSpecialRegisterPanel::OnKeyDown(wxKeyEvent&)
 {
 
 }
@@ -420,8 +420,6 @@ void ModbusLogPanel::OnKeyDown(wxKeyEvent& evt)
 ModbusMasterPanel::ModbusMasterPanel(wxWindow* parent, ModbusEntryHandler& handler, const wxSize& notebook_size)
 	: wxPanel(parent, wxID_ANY), m_handler(handler)
 {
-    wxSize client_size = GetClientSize();
-
     m_mgr.SetManagedWindow(this);
 	m_notebook = new wxAuiNotebook(this, wxID_ANY, wxPoint(0, 0), notebook_size, wxAUI_NB_TOP | wxAUI_NB_TAB_SPLIT | wxAUI_NB_TAB_MOVE | wxAUI_NB_SCROLL_BUTTONS | wxAUI_NB_MIDDLE_CLICK_CLOSE | wxAUI_NB_TAB_EXTERNAL_MOVE | wxNO_BORDER);
 

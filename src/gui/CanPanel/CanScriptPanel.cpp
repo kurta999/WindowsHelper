@@ -37,7 +37,7 @@ CanScriptPanel::CanScriptPanel(wxWindow* parent, CanEntryHandler& handler)
 
     m_Abort = new wxButton(this, wxID_ANY, wxT("Abort"), wxDefaultPosition, wxDefaultSize, 0);
     h_sizer_2->Add(m_Abort);
-    m_Abort->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_Abort->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             wxString str_sel = m_Input->GetStringSelection();
 
@@ -48,7 +48,7 @@ CanScriptPanel::CanScriptPanel(wxWindow* parent, CanEntryHandler& handler)
 
     m_ClearButton = new wxButton(this, wxID_ANY, wxT("Clear"), wxDefaultPosition, wxDefaultSize, 0);
     h_sizer_2->Add(m_ClearButton);
-    m_ClearButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_ClearButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             m_Input->Clear();
             m_Output->Clear();
@@ -59,7 +59,7 @@ CanScriptPanel::CanScriptPanel(wxWindow* parent, CanEntryHandler& handler)
 
     m_ClearOutput = new wxButton(this, wxID_ANY, wxT("Clear output"), wxDefaultPosition, wxDefaultSize, 0);
     h_sizer_2->Add(m_ClearOutput);
-    m_ClearOutput->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_ClearOutput->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             m_Output->Clear();
             path.Clear();
@@ -70,7 +70,7 @@ CanScriptPanel::CanScriptPanel(wxWindow* parent, CanEntryHandler& handler)
     this->SetSizerAndFit(bSizer1);
     this->Layout();
 
-    m_RunButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_RunButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             if(m_Script->IsScriptRunning())
             {
@@ -119,7 +119,7 @@ CanScriptPanel::CanScriptPanel(wxWindow* parent, CanEntryHandler& handler)
             path.Clear();
         });
 
-    m_RunSelectedButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent& event)
+    m_RunSelectedButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
             if(m_Script->IsScriptRunning())
             {
@@ -193,13 +193,12 @@ void CanScriptPanel::OnFileSelected(wxFileDirPickerEvent& event)
 
 void CanScriptPanel::OnSize(wxSizeEvent& event)
 {
-    wxSize a = event.GetSize();
     event.Skip(true);
 }
 
-void CanScriptPanel::HandleInputFileSelect(wxString& path)
+void CanScriptPanel::HandleInputFileSelect(wxString& file_path)
 {
-    std::ifstream f(path.ToStdString(), std::ios::in | std::ios::binary);
+    std::ifstream f(file_path.ToStdString(), std::ios::in | std::ios::binary);
     if(f)
     {
         std::string input = { (std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>() };
