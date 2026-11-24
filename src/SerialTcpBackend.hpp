@@ -1,11 +1,18 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
+#include <iosfwd>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
 
 #include <boost/asio.hpp>
 
+#include "interface/ISettingsBinding.hpp"
 #include "utils/CSingleton.hpp"
-#include <string>
 
 #ifdef _WIN32
 #include <boost/asio/co_spawn.hpp>
@@ -14,9 +21,6 @@
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/signal_set.hpp>
 #include <boost/asio/write.hpp>
-#include "interface/ISettingsBinding.hpp"
-#include <iosfwd>
-#include <string_view>
 using boost::asio::ip::tcp;
 using boost::asio::use_awaitable_t;
 using tcp_acceptor = use_awaitable_t<>::as_default_on_t<tcp::acceptor>;
