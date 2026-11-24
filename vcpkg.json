@@ -14,6 +14,10 @@
     "sqlite3"
   ],
   "features": {
+    "mqtt-broker-tests": {
+      "description": "Install the OpenSSL command-line tool for the MQTT broker tests",
+      "dependencies": [{ "name": "openssl", "features": ["tools"] }]
+    },
     "boost": {
       "description": "Install Boost through vcpkg for local builds",
       "dependencies": [

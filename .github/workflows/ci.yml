@@ -326,6 +326,7 @@ jobs:
           -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake"
           -DVCPKG_TARGET_TRIPLET=x64-windows
           -DVCPKG_MANIFEST_NO_DEFAULT_FEATURES=ON
+          -DVCPKG_MANIFEST_FEATURES=mqtt-broker-tests
           -DBoost_DIR="$env:WINDOWSHELPER_BOOST_DIR"
           -DBoost_USE_STATIC_LIBS=ON
           -DwxWidgets_ROOT_DIR="$env:WINDOWSHELPER_WX_ROOT"
@@ -334,7 +335,7 @@ jobs:
           -DWINDOWSHELPER_BUILD_EXTERNAL_TESTS=ON
           -DWINDOWSHELPER_WARNINGS_AS_ERRORS=ON
           -DWINDOWSHELPER_MOSQUITTO_DIR="$env:WINDOWSHELPER_MOSQUITTO_RUNTIME"
-          -DWINDOWSHELPER_MQTT_TEST_OPENSSL="${env:ProgramFiles}/Git/mingw64/bin/openssl.exe"
+          -DWINDOWSHELPER_MQTT_TEST_OPENSSL="${{ github.workspace }}/build/full/vcpkg_installed/x64-windows/tools/openssl/openssl.exe"
           -DBUILD_TESTING=ON
 
       - name: Build Release
@@ -349,6 +350,8 @@ jobs:
           $dlls | Copy-Item -Destination build/full/Release
 
       - name: Test Release
+        env:
+          OPENSSL_CONF: ${{ github.workspace }}/build/full/vcpkg_installed/x64-windows/tools/openssl/openssl.cnf
         run: >-
           ctest --test-dir build/full -C Release --output-on-failure --no-tests=error
           --output-junit test-results.xml
