@@ -86,6 +86,7 @@ struct IssuedInvoice
 [[nodiscard]] std::optional<Invoice> MakeInvoice(const Company& company, const Supplier& supplier,
     const InvoiceDetails& details, const std::vector<ReportEntry>& entries);
 [[nodiscard]] std::string RenderInvoice(const Invoice& invoice);
+[[nodiscard]] std::string RenderIssuedInvoice(const std::string& snapshot);
 
 class Storage
 {

@@ -329,7 +329,7 @@ void TimeTrackerWorkspace::BuildInvoices()
     Button(m_invoicePage, actions, "Preview", [this]
     {
         if(const auto* invoice = SelectedInvoice())
-            Preview(m_invoicePage, invoice->html);
+            Preview(m_invoicePage, billing::RenderIssuedInvoice(invoice->html));
     });
     Button(m_invoicePage, actions, "Export DOC + PDF", [this]
     {

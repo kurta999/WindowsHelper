@@ -1,14 +1,14 @@
 #include "pch.hpp"
 #include "TimeTrackerInvoiceExport.hpp"
 
-#include <wx/base64.h>
 #include <wx/dirdlg.h>
 #include <wx/filename.h>
-#include <wx/filesys.h>
 #include <wx/process.h>
 #include <wx/progdlg.h>
+#include <wx/stdpaths.h>
 
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -68,13 +68,7 @@ bool BeginsWith(const wxString& file, std::string_view signature)
         std::string_view(bytes.data(), signature.size()) == signature;
 }
 
-bool IsDocumentPair(const ExportDirectory& dir)
-{
-    return BeginsWith(dir.File("invoice.doc"), "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") &&
-        BeginsWith(dir.File("invoice.pdf"), "%PDF-");
-}
-
-enum class Conversion { Finished, Failed, Cancelled };
+enum class Conversion { Finished, Failed, Cancelled, TimedOut };
 
 class ConverterProcess : public wxProcess
 {
@@ -90,8 +84,7 @@ private:
     std::shared_ptr<std::optional<int>> m_exitCode;
 };
 
-Conversion RunConverter(wxWindow* parent, std::initializer_list<wxString> command,
-    const wxExecuteEnv* environment = nullptr)
+Conversion RunConverter(wxWindow* parent, const wxString& message, std::initializer_list<wxString> command)
 {
     std::vector<std::wstring> args;
     args.reserve(command.size());
@@ -101,17 +94,27 @@ Conversion RunConverter(wxWindow* parent, std::initializer_list<wxString> comman
     for(const auto& arg : args)
         argv.push_back(arg.c_str());
     argv.push_back(nullptr);
+
+    // Invoice conversion doesn't require OpenCL or GPU rendering. Avoid probing
+    // graphics drivers when LibreOffice initializes the temporary profile.
+    wxExecuteEnv environment;
+    if(!wxGetEnvMap(&environment.env))
+        return Conversion::Failed;
+    environment.env["SAL_DISABLE_OPENCL"] = "1";
+    environment.env["SAL_SKIA"] = "raster";
+
     const auto exit_code = std::make_shared<std::optional<int>>();
     auto* process = new ConverterProcess(exit_code);
     const auto pid = wxExecute(argv.data(), wxEXEC_ASYNC | wxEXEC_HIDE_CONSOLE | wxEXEC_MAKE_GROUP_LEADER,
-        process, environment);
+        process, &environment);
     if(!pid)
     {
         delete process;
         return Conversion::Failed;
     }
-    wxProgressDialog progress("Export invoice", "Converting the invoice...", 100, parent,
+    wxProgressDialog progress("Export invoice", message, 100, parent,
         wxPD_APP_MODAL | wxPD_CAN_ABORT | wxPD_ELAPSED_TIME | wxPD_AUTO_HIDE);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while(!*exit_code)
     {
         if(!progress.Pulse())
@@ -121,60 +124,25 @@ Conversion RunConverter(wxWindow* parent, std::initializer_list<wxString> comman
             return Conversion::Cancelled;
         }
         wxYieldIfNeeded();
+        if(!*exit_code && std::chrono::steady_clock::now() >= deadline)
+        {
+            wxProcess::Kill(pid, wxSIGKILL, wxKILL_CHILDREN);
+            return Conversion::TimedOut;
+        }
         wxMilliSleep(40);
     }
     return **exit_code == 0 ? Conversion::Finished : Conversion::Failed;
 }
 
-#ifdef __WXMSW__
-Conversion ConvertWithWord(wxWindow* parent, const ExportDirectory& dir)
-{
-    wxString windows;
-    if(!wxGetEnv("SystemRoot", &windows))
-        return Conversion::Failed;
-    const wxString powershell = windows + "\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
-    if(!wxFileExists(powershell))
-        return Conversion::Failed;
-
-    // The script only sees fixed filenames in its working directory. Invoice values stay in escaped HTML.
-    const wxString script = R"PS(
-$ErrorActionPreference = 'Stop'
-$root = (Get-Location).Path
-$word = $null
-$doc = $null
-try {
-    $word = New-Object -ComObject Word.Application
-    $word.Visible = $false
-    $word.DisplayAlerts = 0
-    $word.AutomationSecurity = 3
-    $doc = $word.Documents.Open((Join-Path $root 'invoice.html'), $false, $true, $false)
-    $doc.PageSetup.PaperSize = 7
-    $doc.PageSetup.TopMargin = 42
-    $doc.PageSetup.BottomMargin = 43
-    $doc.PageSetup.LeftMargin = 25
-    $doc.PageSetup.RightMargin = 28
-    $doc.Tables.Item(2).Rows.Item(1).HeadingFormat = -1
-    $doc.Tables.Item(2).Rows.AllowBreakAcrossPages = 0
-    $doc.SaveAs2((Join-Path $root 'invoice.doc'), 0, $false, '', $false)
-    $doc.ExportAsFixedFormat((Join-Path $root 'invoice.pdf'), 17)
-} finally {
-    if ($doc) { $doc.Close(0) }
-    if ($word) { $word.Quit(0) }
-}
-)PS";
-    wxExecuteEnv environment;
-    environment.cwd = dir.path;
-    const auto wide_script = script.ToStdWstring();
-    const auto encoded = wxBase64Encode(wide_script.data(), wide_script.size() * sizeof(wchar_t));
-    return RunConverter(parent, {powershell, "-NoLogo", "-NoProfile", "-NonInteractive", "-STA",
-        "-EncodedCommand", encoded}, &environment);
-}
-#endif
-
 wxString FindLibreOffice()
 {
 #ifdef __WXMSW__
-    const wxString name = "soffice.exe";
+    // The console launcher waits for the headless conversion and returns its exit code.
+    const wxString name = "soffice.com";
+    const wxFileName executable(wxStandardPaths::Get().GetExecutablePath());
+    const auto bundled = wxFileName(executable.GetPathWithSep() + "LibreOffice\\program", name).GetFullPath();
+    if(wxFileExists(bundled))
+        return bundled;
     for(const auto* variable : {"ProgramFiles", "ProgramFiles(x86)"})
     {
         wxString root;
@@ -193,48 +161,41 @@ wxString FindLibreOffice()
     return path.FindAbsoluteValidPath(name);
 }
 
-Conversion ConvertWithLibreOffice(wxWindow* parent, const ExportDirectory& dir)
+Conversion ConvertWithLibreOffice(wxWindow* parent, const wxString& office, const ExportDirectory& dir)
 {
-    const auto office = FindLibreOffice();
-    if(office.empty())
-        return Conversion::Failed;
-
     // PDF is generated from the saved DOC so both files use the same page layout.
-    const wxString user_profile = "-env:UserInstallation=" + wxFileSystem::FileNameToURL(wxFileName(dir.path, "profile"));
-    const auto doc = RunConverter(parent, {office, user_profile, "--headless", "--convert-to", "doc:MS Word 97",
-        "--outdir", dir.path, dir.File("invoice.html")});
+    const wxString user_profile = "-env:UserInstallation=" + wxFileName::FileNameToURL(wxFileName(dir.path, "profile"));
+    const auto doc = RunConverter(parent, "Creating the editable DOC with LibreOffice...",
+        {office, user_profile, "--headless", "--norestore", "--convert-to", "doc:MS Word 97",
+         "--outdir", dir.path, dir.File("invoice.html")});
     if(doc != Conversion::Finished)
         return doc;
-    return RunConverter(parent, {office, user_profile, "--headless", "--convert-to", "pdf:writer_pdf_Export",
-        "--outdir", dir.path, dir.File("invoice.doc")});
-}
-
-Conversion Convert(wxWindow* parent, const ExportDirectory& dir)
-{
-#ifdef __WXMSW__
-    const auto word = ConvertWithWord(parent, dir);
-    if(word == Conversion::Cancelled || (word == Conversion::Finished && IsDocumentPair(dir)))
-        return word;
-    // A failed Word conversion may have produced only one of the two files.
-    std::error_code error;
-    fs::remove(NativePath(dir.File("invoice.doc")), error);
-    fs::remove(NativePath(dir.File("invoice.pdf")), error);
-#endif
-    const auto office = ConvertWithLibreOffice(parent, dir);
-    return office == Conversion::Finished && !IsDocumentPair(dir) ? Conversion::Failed : office;
+    if(!BeginsWith(dir.File("invoice.doc"), "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"))
+        return Conversion::Failed;
+    const auto pdf = RunConverter(parent, "Creating the PDF with LibreOffice...",
+        {office, user_profile, "--headless", "--norestore", "--convert-to", "pdf:writer_pdf_Export",
+         "--outdir", dir.path, dir.File("invoice.doc")});
+    return pdf == Conversion::Finished && !BeginsWith(dir.File("invoice.pdf"), "%PDF-") ? Conversion::Failed : pdf;
 }
 }
 
 void ExportTimeTrackerInvoice(wxWindow* parent, const time_tracker_billing::IssuedInvoice& invoice)
 {
-    wxDirDialog dialog(parent, "Choose where to save the DOC and PDF invoices");
-    if(dialog.ShowModal() != wxID_OK)
-        return;
-
     const auto error = [parent](const wxString& message)
     {
         wxMessageBox(message, "Export invoice", wxOK | wxICON_ERROR, parent);
     };
+    const auto office = FindLibreOffice();
+    if(office.empty())
+    {
+        error("LibreOffice Writer is required to create the DOC and PDF files.");
+        return;
+    }
+
+    wxDirDialog dialog(parent, "Choose where to save the DOC and PDF invoices");
+    if(dialog.ShowModal() != wxID_OK)
+        return;
+
     ExportDirectory scratch;
     if(scratch.path.empty())
     {
@@ -243,7 +204,7 @@ void ExportTimeTrackerInvoice(wxWindow* parent, const time_tracker_billing::Issu
     }
     {
         std::ofstream input(NativePath(scratch.File("invoice.html")), std::ios::binary);
-        input << "\xef\xbb\xbf" << invoice.html;
+        input << "\xef\xbb\xbf" << time_tracker_billing::RenderIssuedInvoice(invoice.html);
         input.close();
         if(!input)
         {
@@ -256,17 +217,18 @@ void ExportTimeTrackerInvoice(wxWindow* parent, const time_tracker_billing::Issu
     {
         const wxBusyCursor busy;
         const wxLogNull quiet;
-        converted = Convert(parent, scratch);
+        converted = ConvertWithLibreOffice(parent, office, scratch);
     }
     if(converted == Conversion::Cancelled)
         return;
+    if(converted == Conversion::TimedOut)
+    {
+        error("LibreOffice took too long to convert the invoice. You can retry from Invoices.");
+        return;
+    }
     if(converted == Conversion::Failed)
     {
-#ifdef __WXMSW__
-        error("Invoice conversion failed. Export requires a working Microsoft Word or LibreOffice installation. The invoice is still available in Invoices.");
-#else
-        error("Invoice conversion failed. Export requires LibreOffice (soffice on PATH). The invoice is still available in Invoices.");
-#endif
+        error("LibreOffice could not create the DOC and PDF files. You can retry from Invoices.");
         return;
     }
 
