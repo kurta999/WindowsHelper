@@ -3,10 +3,12 @@
 #include "GridBuilder.hpp"
 #include "MainFrameAccess.hpp"
 #include "TimeTrackerLogic.hpp"
+#include "TimeTrackerWorkspace.hpp"
 
 #include <wx/dcmemory.h>
 #include <wx/filename.h>
 #include <wx/imagpng.h>
+#include <wx/notebook.h>
 #include <wx/wfstream.h>
 
 #include <limits>
@@ -54,6 +56,7 @@ TimeTrackerGrid::TimeTrackerGrid(wxWindow* parent)
         { "Start", 50 },       // TimeTracker_Start
         { "End", 50 },         // TimeTracker_End
         { "Comment", 400 },    // TimeTracker_Comment
+        { "Company / Project", 185 }, // TimeTracker_Project
         { "Hours", 50 },       // TimeTracker_Hours
         { "Total Work", 135 }, // TimeTracker_TotalWork
     };
@@ -66,8 +69,9 @@ TimeTrackerGrid::TimeTrackerGrid(wxWindow* parent)
         .selection_mode = wxGrid::wxGridSelectRows,
         .hide_row_labels = true,
     });
-    m_grid->SetMinSize(wxSize(1024, 768));
-    m_grid->SetMaxSize(wxSize(2048, 2048));
+    m_grid->SetDefaultCellFont(m_grid->GetDefaultCellFont().GetBaseFont());
+    m_grid->SetLabelFont(m_grid->GetLabelFont().Bold());
+    m_grid->SetMinSize(parent->FromDIP(wxSize(420, 220)));
 
     m_grid->AutoSizeRows();
     m_grid->AutoSizeColumns();
@@ -147,12 +151,14 @@ void TimeTrackerGrid::AddRow(TimeEntry* entry, int hourly_rate)
     cnt++;
 }
 
-void TimeTrackerGrid::AddRowSerialized(TimeEntrySerialized* entry)
+void TimeTrackerGrid::AddRowSerialized(TimeEntrySerialized* entry, const wxString& project)
 {
     if(!entry || !entry->entry)
         return;
 
     gui::EnsureRow(*m_grid, cnt);
+    m_grid->SetCellValue(cnt, TimeTracker_Project, project);
+    m_grid->SetReadOnly(cnt, TimeTracker_Project);
 
     if (!entry->date.is_not_a_date())
     {
@@ -238,8 +244,15 @@ void TimeTrackerPanel::ToggleWorktime()
 	boost::posix_time::time_duration duration(0, 0, 0);
     if (!is_working)
     {
+        if(m_workspace && m_workspace->RequiresTimerProject())
+        {
+            wxMessageBox("Choose a project for the selected company.", "Start time tracking",
+                wxOK | wxICON_INFORMATION, this);
+            return;
+        }
         auto time = boost::posix_time::second_clock::local_time();
-        TimeEntry* time_entry = m_tracker.AddEntry(time, time, "");
+        TimeEntry* time_entry = m_tracker.AddEntry(time, time, "", 0,
+            m_workspace ? m_workspace->TimerProject() : std::nullopt);
         if(!time_entry)
         {
             wxMessageBox(m_tracker.LastError(), "Unable to start time tracking", wxOK | wxICON_ERROR, this);
@@ -296,19 +309,35 @@ void TimeTrackerPanel::ToggleWorktime()
 
     PostAppNotification(WorktimeToggledNotification{is_working,
         std::chrono::seconds{duration.total_seconds()}});
+    if(m_workspace)
+        m_workspace->RefreshVisibleReport();
 }
 
 TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, WorkingDays& working_days,
     const wxString& executable_path) :
     wxPanel(parent, wxID_ANY), m_tracker(tracker), m_WorkingDays(working_days)
 {
-    wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
+    auto* notebook = new wxNotebook(this, wxID_ANY);
+    auto* time_page = new wxPanel(notebook);
+    notebook->AddPage(time_page, "Time");
+    if(auto* billing = m_tracker.Billing())
+    {
+        m_workspace = std::make_unique<TimeTrackerWorkspace>(*notebook, m_tracker, *billing,
+            [this] { return is_working; },
+            [this]
+            {
+                if(!is_working)
+                    m_tracker.LoadEntries(m_tracker.GetYear(), m_tracker.GetMonth());
+                RefreshPanel();
+            });
+    }
+    auto* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
-    static_box_grid = new wxStaticBoxSizer(wxHORIZONTAL, this, "&Time Tracker");
+    static_box_grid = new wxStaticBoxSizer(wxHORIZONTAL, time_page, "&Time Tracker");
     static_box_grid->GetStaticBox()->SetFont(static_box_grid->GetStaticBox()->GetFont().Bold());
     static_box_grid->GetStaticBox()->SetForegroundColour(wxColor(4, 120, 35));
 
-    tracker_grid = new TimeTrackerGrid(this);
+    tracker_grid = new TimeTrackerGrid(static_box_grid->GetStaticBox());
 
     // Month choice
     wxBoxSizer* v_sizer_0 = new wxBoxSizer(wxHORIZONTAL);
@@ -326,7 +355,7 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
     months.Add("November");
     months.Add("December");
 
-    m_WorktimeMonth = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, months);
+    m_WorktimeMonth = new wxChoice(time_page, wxID_ANY, wxDefaultPosition, wxDefaultSize, months);
     m_WorktimeMonth->SetSelection(0); // Default to January
     v_sizer_0->Add(m_WorktimeMonth);
 
@@ -338,11 +367,11 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
             years.Add(wxString::Format("%d", y));
         }
     }
-    m_WorktimeYear = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, years);
+    m_WorktimeYear = new wxChoice(time_page, wxID_ANY, wxDefaultPosition, wxDefaultSize, years);
     m_WorktimeYear->SetStringSelection("2024");
     v_sizer_0->Add(m_WorktimeYear);
 
-    m_RefreshButton = new wxButton(this, wxID_ANY, "Refresh");
+    m_RefreshButton = new wxButton(time_page, wxID_ANY, "Refresh");
     v_sizer_0->Add(m_RefreshButton);
     m_RefreshButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
@@ -377,9 +406,11 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
             m_tracker.SetActualYearMonth(year_int, month_int);
             m_tracker.LoadEntries(year_int, month_int);
             RefreshPanel();
+            if(m_workspace)
+                m_workspace->ResetReportPeriod();
         });
 
-    auto* export_button = new wxButton(this, wxID_ANY, "Export PNG");
+    auto* export_button = new wxButton(time_page, wxID_ANY, "Export PNG");
     v_sizer_0->Add(export_button, 0, wxLEFT, FromDIP(6));
     export_button->Bind(wxEVT_BUTTON, [this, executable_path](wxCommandEvent&)
     {
@@ -391,10 +422,18 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
     m_WorktimeMonth->SetSelection(m_tracker.GetMonth() - 1);
     m_WorktimeYear->SetSelection(m_tracker.GetYear() - 2023);
 
-    bSizer1->Add(v_sizer_0);
+    if(m_workspace)
+    {
+        auto* add_time = new wxButton(time_page, wxID_ANY, "Add time");
+        v_sizer_0->Add(add_time, 0, wxLEFT, FromDIP(6));
+        add_time->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { FinishActiveEdit(); m_workspace->AddManualTime(); });
+    }
+    bSizer1->Add(v_sizer_0, 0, wxALL, FromDIP(6));
 
     wxBoxSizer* v_sizer = new wxBoxSizer(wxHORIZONTAL);
-    m_StartButton = new wxButton(this, wxID_ANY, "Start", wxDefaultPosition, wxDefaultSize);
+    if(m_workspace)
+        m_workspace->AddTimerSelectors(time_page, v_sizer);
+    m_StartButton = new wxButton(time_page, wxID_ANY, "Start", wxDefaultPosition, wxDefaultSize);
     m_StartButton->SetToolTip("Start working hours calculation)");
     m_StartButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
@@ -403,21 +442,21 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
     v_sizer->Add(m_StartButton);
     v_sizer->AddSpacer(10);
 
-	m_TimeCounter = new wxStaticText(this, wxID_ANY, "00:00:00", wxDefaultPosition, wxSize(100, -1), 0);
+	m_TimeCounter = new wxStaticText(time_page, wxID_ANY, "00:00:00", wxDefaultPosition, wxSize(100, -1), 0);
 	m_TimeCounter->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
 	m_TimeCounter->SetForegroundColour(*wxBLACK);
 	m_TimeCounter->SetToolTip("Elapsed time since the last entry");
     v_sizer->Add(m_TimeCounter);
 
     wxBoxSizer* v_sizer_2 = new wxBoxSizer(wxHORIZONTAL);
-    m_WeekNumber = new wxStaticText(this, wxID_ANY, FormatCurrentWeekNumber(), wxDefaultPosition, wxSize(-1, -1), 0);
+    m_WeekNumber = new wxStaticText(time_page, wxID_ANY, FormatCurrentWeekNumber(), wxDefaultPosition, wxSize(-1, -1), 0);
     m_WeekNumber->SetToolTip("Week number in the year");
     m_WeekNumber->SetForegroundColour(*wxBLUE);
     m_WeekNumber->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
     v_sizer_2->Add(m_WeekNumber);
     v_sizer_2->AddSpacer(14);
 
-    m_WorkingDaysSk = new wxStaticText(this, wxID_ANY, "SK", wxDefaultPosition, wxSize(-1, -1), 0);
+    m_WorkingDaysSk = new wxStaticText(time_page, wxID_ANY, "SK", wxDefaultPosition, wxSize(-1, -1), 0);
     m_WorkingDaysSk->SetToolTip("Working days - Total days [hours] (holidays)");
     m_WorkingDaysSk->Wrap(-1);
     m_WorkingDaysSk->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
@@ -425,7 +464,7 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
     v_sizer_2->Add(m_WorkingDaysSk);
     v_sizer_2->AddSpacer(5);
 
-    m_WorkingDaysHu = new wxStaticText(this, wxID_ANY, "HU", wxDefaultPosition, wxSize(-1, -1), 0);
+    m_WorkingDaysHu = new wxStaticText(time_page, wxID_ANY, "HU", wxDefaultPosition, wxSize(-1, -1), 0);
     m_WorkingDaysHu->SetToolTip("Working days - Total days [hours] (holidays)");
     m_WorkingDaysHu->Wrap(-1);
     m_WorkingDaysHu->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
@@ -433,7 +472,7 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
     v_sizer_2->Add(m_WorkingDaysHu);
     v_sizer_2->AddSpacer(5);
 
-    m_WorkingDaysAt = new wxStaticText(this, wxID_ANY, "AT", wxDefaultPosition, wxSize(-1, -1), 0);
+    m_WorkingDaysAt = new wxStaticText(time_page, wxID_ANY, "AT", wxDefaultPosition, wxSize(-1, -1), 0);
     m_WorkingDaysAt->SetToolTip("Working days - Total days [hours] (holidays)");
     m_WorkingDaysAt->Wrap(-1);
     m_WorkingDaysAt->SetFont(wxFont(18, wxFONTFAMILY_DEFAULT, wxFONTSTYLE_NORMAL, wxFONTWEIGHT_BOLD, false, wxEmptyString));
@@ -441,20 +480,25 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
     v_sizer_2->Add(m_WorkingDaysAt);
     UpdateWorkingDays();
 
-    static_box_grid->Add(tracker_grid->m_grid);
-    bSizer1->Add(static_box_grid, wxSizerFlags(0).Top());
-    bSizer1->Add(v_sizer);
-    bSizer1->AddSpacer(20);
-    bSizer1->Add(v_sizer_2);
+    bSizer1->Add(v_sizer, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(6));
+    static_box_grid->Add(tracker_grid->m_grid, 1, wxEXPAND);
+    bSizer1->Add(static_box_grid, 1, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(6));
+    bSizer1->Add(v_sizer_2, 0, wxALL, FromDIP(6));
 
 
     m_WorkingDaysSk->Hide();
     m_WorkingDaysHu->Hide();
     m_WorkingDaysAt->Hide();
 
-    //m_TimeCounter->Hide();
-    SetSizerAndFit(bSizer1);
-    Layout();
+    time_page->SetSizer(bSizer1);
+    auto* layout = new wxBoxSizer(wxVERTICAL);
+    layout->Add(notebook, 1, wxEXPAND);
+    SetSizer(layout);
+}
+
+TimeTrackerPanel::~TimeTrackerPanel()
+{
+    delete tracker_grid;
 }
 
 void TimeTrackerPanel::OnCellValueChanged(wxGridEvent& ev)
@@ -574,6 +618,11 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
         const gui::MenuEntry entries[]{
             gui::MenuCommand{ "&Add", [this]
                 {
+                    if(m_workspace)
+                    {
+                        m_workspace->AddManualTime();
+                        return;
+                    }
                     const auto now = boost::posix_time::second_clock::local_time();
                     if(!m_tracker.AddEntry(now, now, ""))
                     {
@@ -583,6 +632,12 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
                     m_tracker.UpdateEntries();
                     RefreshPanel();
                 }, wxART_ADD_BOOKMARK },
+            gui::MenuCommand{ "Assign to project", [this, row = ev.GetRow()]
+                {
+                    const auto entry = tracker_grid->grid_to_entry_id.find(row);
+                    if(m_workspace && entry != tracker_grid->grid_to_entry_id.end())
+                        m_workspace->AssignTime({entry->second});
+                }, {}, [this] { return m_workspace != nullptr; } },
             gui::MenuCommand{ "&Delete", [this, row = ev.GetRow()]
                 {
                     const auto entry = tracker_grid->grid_to_entry_id.find(row);
@@ -633,43 +688,107 @@ void TimeTrackerPanel::RefreshPanel()
     is_inited = false;
 }
 
-void TimeTrackerPanel::ExportPng(const wxString& executable_path)
+namespace
 {
-    HandleInit();
-    wxGrid& grid = *tracker_grid->m_grid;
-    const int row_count = grid.GetNumberRows();
-    std::int64_t width = grid.GetRowLabelSize();
-    std::int64_t height = grid.GetColLabelSize();
-    for(int col = 0; col < grid.GetNumberCols(); ++col)
-        width += grid.GetColSize(col);
-    for(int row = 0; row < row_count; ++row)
-        height += grid.GetRowSize(row);
+wxBitmap RenderTimesheetPng(wxGrid& source)
+{
+    const int row_count = source.GetNumberRows();
+    std::vector<int> columns;
+    for(int pos = 0; pos < source.GetNumberCols(); ++pos)
+    {
+        const int col = source.GetColAt(pos);
+        if(col != TimeTracker_Project && source.IsColShown(col))
+            columns.push_back(col);
+    }
 
-    const auto scale = grid.GetContentScaleFactor();
+    // Measure the export independently from the widths in the editable grid.
+    wxGrid grid(source.GetParent(), wxID_ANY);
+    grid.Hide();
+    grid.CreateGrid(row_count, static_cast<int>(columns.size()), wxGrid::wxGridSelectRows);
+    grid.HideRowLabels();
+    grid.SetLabelFont(source.GetLabelFont().Bold());
+    grid.SetLabelBackgroundColour(source.GetLabelBackgroundColour());
+    grid.SetLabelTextColour(source.GetLabelTextColour());
+    grid.SetColLabelSize(source.GetColLabelSize());
+    grid.SetColLabelAlignment(wxALIGN_CENTER, wxALIGN_CENTER);
+    grid.SetDefaultCellFont(source.GetDefaultCellFont().GetBaseFont());
+    grid.SetDefaultCellAlignment(wxALIGN_LEFT, wxALIGN_TOP);
+    grid.SetGridLineColour(source.GetGridLineColour());
+    grid.SetSelectionBackground(source.GetSelectionBackground());
+    grid.SetSelectionForeground(source.GetSelectionForeground());
+
+    std::int64_t width = 0;
+    for(int col = 0; col < grid.GetNumberCols(); ++col)
+    {
+        const int source_col = columns[col];
+        const bool is_comment = source_col == TimeTracker_Comment;
+        grid.SetColLabelValue(col, source.GetColLabelValue(source_col));
+        for(int row = 0; row < row_count; ++row)
+        {
+            auto value = source.GetCellValue(row, source_col);
+            if(is_comment)
+            {
+                value.Replace("\r\n", " ");
+                value.Replace("\r", " ");
+                value.Replace("\n", " ");
+                value.Replace("\t", " ");
+            }
+            grid.SetCellValue(row, col, value);
+            grid.SetCellBackgroundColour(row, col, source.GetCellBackgroundColour(row, source_col));
+            grid.SetCellTextColour(row, col, source.GetCellTextColour(row, source_col));
+        }
+
+        grid.AutoSizeColumn(col, false);
+        const int displayed_width = source.GetColSize(source_col) +
+            (is_comment ? source.GetColSize(TimeTracker_Project) : 0);
+        grid.SetColSize(col, std::max(grid.GetColSize(col), displayed_width));
+        width += grid.GetColSize(col);
+    }
+
+    std::int64_t height = grid.GetColLabelSize();
+    for(int row = 0; row < row_count; ++row)
+    {
+        grid.SetRowSize(row, source.GetRowSize(row));
+        height += grid.GetRowSize(row);
+    }
+    for(const int row : source.GetSelectedRows())
+        grid.SelectRow(row, true);
+
+    const auto scale = source.GetContentScaleFactor();
     const auto max_dimension = std::numeric_limits<int>::max() / scale;
     wxBitmap bitmap;
     if(width <= 0 || height <= 0 || width > max_dimension || height > max_dimension ||
         !bitmap.CreateScaled(static_cast<int>(width), static_cast<int>(height), 24, scale))
-    {
-        wxMessageBox("Could not create an image of the timesheet.", "Export PNG", wxOK | wxICON_ERROR, this);
-        return;
-    }
+        return {};
 
     {
-        wxClientDC screen_dc(grid.GetGridWindow());
+        wxClientDC screen_dc(source.GetGridWindow());
         wxMemoryDC dc(&screen_dc);
         dc.SelectObject(bitmap);
         dc.SetBackground(wxBrush(grid.GetLabelBackgroundColour()));
         dc.Clear();
 
-        int render_style = wxGRID_DRAW_ROWS_HEADER | wxGRID_DRAW_COLS_HEADER;
+        int render_style = wxGRID_DRAW_COLS_HEADER;
         // wxGrid cannot draw cell lines when the month has no rows.
-        if(row_count > 0 && grid.GridLinesEnabled())
+        if(row_count > 0 && source.GridLinesEnabled())
             render_style |= wxGRID_DRAW_CELL_LINES;
         if(row_count > 0)
             render_style |= wxGRID_DRAW_SELECTION;
         grid.Render(dc, wxPoint(0, 0), wxSize(static_cast<int>(width), static_cast<int>(height)),
             wxGridNoCellCoords, wxGridNoCellCoords, render_style);
+    }
+    return bitmap;
+}
+}
+
+void TimeTrackerPanel::ExportPng(const wxString& executable_path)
+{
+    HandleInit();
+    const auto bitmap = RenderTimesheetPng(*tracker_grid->m_grid);
+    if(!bitmap.IsOk())
+    {
+        wxMessageBox("Could not create an image of the timesheet.", "Export PNG", wxOK | wxICON_ERROR, this);
+        return;
     }
 
     const auto stem = wxString::Format("Timesheet-%04d-%02d", m_tracker.GetYear(), m_tracker.GetMonth());
@@ -724,6 +843,8 @@ void TimeTrackerPanel::SetWorktimeUi(bool working)
 {
     m_StartButton->SetBackgroundColour(working ? *wxRED : wxNullColour);
     m_StartButton->SetLabelText(working ? "Stop" : "Start");
+    if(m_workspace)
+        m_workspace->EnableTimerSelectors(!working);
     m_TimeCounter->SetForegroundColour(working ? wxColor(242, 141, 68) : *wxBLACK);
     if(!working)
         m_TimeCounter->SetLabel("00:00:00");
@@ -793,7 +914,7 @@ void TimeTrackerPanel::HandleElapsedTime()
         if(saved)
         {
             TimeEntry* next_entry = m_tracker.AddEntry(midnight, now,
-                time_tracker_logic::ContinuationName(comment));
+                time_tracker_logic::ContinuationName(comment), 0, entry->project_id);
             if(next_entry)
             {
                 lastTimeEntryId = next_entry->sql_id;
@@ -820,7 +941,7 @@ void TimeTrackerPanel::HandleElapsedTime()
 
 void TimeTrackerPanel::HandleInit()
 {
-	if (is_inited)
+    if(is_inited || m_tracker.GetYear() < 1400 || m_tracker.GetMonth() < 1)
 		return;
 
 
@@ -835,6 +956,7 @@ void TimeTrackerPanel::HandleInit()
     if (it == entries.end())
     {
         is_inited = true;
+        tracker_grid->m_grid->SetColLabelValue(TimeTracker_TotalWork, "Total Work");
         return;
     }
 
@@ -843,13 +965,18 @@ void TimeTrackerPanel::HandleInit()
 	{
 		for (auto& serialized_entry : entry.second)
 		{
-			tracker_grid->AddRowSerialized(serialized_entry.get());
+            tracker_grid->AddRowSerialized(serialized_entry.get(),
+                m_workspace ? m_workspace->ProjectLabel(serialized_entry->entry->project_id) : wxString{});
 		}
 	}
 
 	is_inited = true;
-    tracker_grid->m_grid->SetColLabelValue(TimeTrackerCol::TimeTracker_TotalWork,
-        time_tracker_logic::FormatTotalWorkLabel(it->second->total_worktime, m_tracker.GetHourlyRate()));
+    const bool assigned = std::ranges::any_of(it->second->entries,
+        [](const auto& entry) { return entry->project_id.has_value(); });
+    const auto total = it->second->total_worktime;
+    tracker_grid->m_grid->SetColLabelValue(TimeTracker_TotalWork, assigned
+        ? "Total " + wxString::FromUTF8(boost::posix_time::to_simple_string(boost::posix_time::seconds(total)))
+        : wxString(time_tracker_logic::FormatTotalWorkLabel(total, m_tracker.GetHourlyRate())));
 
     AdjustColumns();
 }
@@ -913,7 +1040,7 @@ void TimeTrackerPanel::AdjustColumns()
     const int borderWidth = 2;
 
     // Calculate available width
-    int availableWidth = GetClientSize().GetWidth() - rowLabelWidth - borderWidth;
+    int availableWidth = tracker_grid->m_grid->GetClientSize().GetWidth() - rowLabelWidth - borderWidth;
 
     // If vertical scrollbar might appear
     if (tracker_grid->m_grid->GetNumberRows() > GetNumberVisibleRows(tracker_grid->m_grid)) {
@@ -958,9 +1085,6 @@ void TimeTrackerPanel::OnSize(wxSizeEvent& event)
 {
     event.Skip(); // Important for proper layout handling
 
-    SetSize(event.GetSize());
-    tracker_grid->m_grid->SetMinSize(event.GetSize() - wxSize(50, 120));
-
-    // Adjust grid height based on content if needed
-    AdjustColumns();
+    if(tracker_grid)
+        CallAfter([this] { AdjustColumns(); });
 }

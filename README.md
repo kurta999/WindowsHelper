@@ -118,9 +118,12 @@ Creating a shell alias for this command is recommended.
 | **Filesystem browser** | Lists files and directories recursively, sorted by size — useful for identifying storage bloat |
 | **Alarm Handler** | Define alarms in `Alarms.xml` and trigger them with a key on the secondary keyboard |
 | **CryptoPrice** | Live ETH & BTC buy/sell prices from Coinbase on the main panel (disabled by default) |
+| **Timesheet** | Track time by company and project, review filtered reports, and export invoices as editable DOC and PDF files |
 
 <details>
 <summary><b>In-depth details</b></summary>
+
+**Timesheet** — Add clients, projects, rates, and your own billing information in **Companies & Projects**. Select a company and project in **Time** before starting the timer, or add time manually. **Reports** groups entries by company and project, filters by entry start date, and lets you assign older entries listed under **Unassigned**. Select a company and billing period, then choose **Create invoice** to review the entries and issue an invoice. In **Invoices**, use **Export DOC + PDF** to save a matching pair. Export uses Microsoft Word or LibreOffice on Windows and LibreOffice on Linux.
 
 **CustomMacro** — Requires an external Nucleo L495ZG board with a UART-TTL to USB adapter for relaying key presses to the PC, and optionally a USB-A to Micro-USB adapter if the keyboard uses a USB-A port. The Nucleo acts as a USB host, receives key presses from the connected keyboard, and forwards them to the PC via UART. Keyboard hooking in Windows was considered but caused debugger crashes in MSVC; writing a custom kernel driver was the other option but was out of scope. Macros are configured in the settings page or directly in `settings.ini`, and can be bound to a global profile or per application. Key combinations are supported. Firmware for the Nucleo board: [UsbHost](https://github.com/kurta999/UsbHost). This feature also supports Corsair G keys without iCUE — see below.
 

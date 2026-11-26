@@ -5,12 +5,15 @@
 #include <string>
 #include <vector>
 
+namespace time_tracker_billing { class Storage; }
+
 struct StoredTimeEntry
 {
     int id{};
     std::int64_t start{};
     std::int64_t end{};
     std::string comment;
+    std::optional<int> project_id{};
 
     bool operator==(const StoredTimeEntry&) const = default;
 };
@@ -21,11 +24,12 @@ class ITimeTrackerStorage
 {
 public:
     virtual ~ITimeTrackerStorage() = default;
+    [[nodiscard]] virtual time_tracker_billing::Storage* Billing() { return nullptr; }
 
     [[nodiscard]] virtual bool IsOpen() const = 0;
     [[nodiscard]] virtual const std::string& LastError() const = 0;
     [[nodiscard]] virtual std::optional<int> Insert(
-        std::int64_t start, std::int64_t end, const std::string& comment) = 0;
+        std::int64_t start, std::int64_t end, const std::string& comment, std::optional<int> project_id = {}) = 0;
     [[nodiscard]] virtual bool Update(
         int id, std::int64_t start, std::int64_t end, const std::string& comment) = 0;
     [[nodiscard]] virtual bool Remove(int id) = 0;

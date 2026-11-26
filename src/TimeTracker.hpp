@@ -29,6 +29,7 @@ public:
     boost::posix_time::ptime end;
     std::string desc;
     int sql_id;
+    std::optional<int> project_id;
     bool is_overlap{ false };
 };
 
@@ -100,7 +101,12 @@ public:
     void LoadGroups();
     void UpdateEntries();
 
-    TimeEntry* AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment = "", int sqlid = 0);
+    TimeEntry* AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end,
+        const std::string& comment = "", int sqlid = 0, std::optional<int> project_id = {});
+    [[nodiscard]] time_tracker_billing::Storage* Billing()
+    {
+        return m_storage && m_storage->IsOpen() ? m_storage->Billing() : nullptr;
+    }
     [[nodiscard]] TimeEntry* FindEntry(int sql_id);
     [[nodiscard]] const TimeEntry* FindEntry(int sql_id) const;
     [[nodiscard]] bool EditEntry(int sql_id, boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment = "");

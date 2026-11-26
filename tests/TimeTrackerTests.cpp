@@ -22,14 +22,14 @@ public:
     const std::string& LastError() const override { return error; }
 
     std::optional<int> Insert(
-        std::int64_t start, std::int64_t end, const std::string& comment) override
+        std::int64_t start, std::int64_t end, const std::string& comment, std::optional<int> project_id = {}) override
     {
         if(!open || fail_insert)
         {
             error = "injected insert failure";
             return std::nullopt;
         }
-        rows.push_back({next_id, start, end, comment});
+        rows.push_back({next_id, start, end, comment, project_id});
         return next_id++;
     }
 

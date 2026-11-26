@@ -78,7 +78,7 @@ void TimeTracker::LoadEntriesForOneMonth(int year, int month)
     for(const auto& row : m_storage->LoadRange(first_timestamp, last_timestamp))
     {
         AddEntry(epoch + boost::posix_time::seconds(row.start),
-                 epoch + boost::posix_time::seconds(row.end), row.comment, row.id);
+                 epoch + boost::posix_time::seconds(row.end), row.comment, row.id, row.project_id);
     }
     SerializeEntriesForOneMonth(year, month);
 }
@@ -176,7 +176,8 @@ void TimeTracker::SerializeEntriesForOneMonth(int year, int month)
     }
 }
 
-TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end, const std::string& comment, int sqlid)
+TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_time::ptime end,
+    const std::string& comment, int sqlid, std::optional<int> project_id)
 {
     if(!m_storage || !m_storage->IsOpen())
     {
@@ -186,7 +187,7 @@ TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_ti
 
     if (sqlid == 0)
     {
-        const auto inserted_id = m_storage->Insert(secondsSinceEpoch(start), secondsSinceEpoch(end), comment);
+        const auto inserted_id = m_storage->Insert(secondsSinceEpoch(start), secondsSinceEpoch(end), comment, project_id);
         if(!inserted_id)
         {
             ReportError("Failed to insert time entry: " + m_storage->LastError());
@@ -197,6 +198,7 @@ TimeEntry* TimeTracker::AddEntry(boost::posix_time::ptime start, boost::posix_ti
     }
 
     std::unique_ptr<TimeEntry> entry = std::make_unique<TimeEntry>(start, end, comment, sqlid);
+    entry->project_id = project_id;
 
     int map_key = CalculateMapDateOffset(start);
     auto [it, inserted] = m_Entries.try_emplace(map_key, std::make_unique<MonthlyTimeEntry>());

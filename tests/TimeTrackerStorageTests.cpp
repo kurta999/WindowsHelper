@@ -3,8 +3,11 @@
 #include "TimeTrackerStorage.hpp"
 #include "TimeTrackerLogic.hpp"
 
+#include <sqlite3.h>
+
 #include <cstdint>
 #include <chrono>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -162,5 +165,132 @@ TEST_CASE(TimeTrackerTotalWorkLabelKeepsFractionalHours)
     /* Negative time reads as zero, which the truncating copy clamped too. */
     EXPECT_TRUE(time_tracker_logic::FormatTotalWorkLabel(-3600, 10) == "0.00 / 0.00");
     EXPECT_TRUE(time_tracker_logic::FormatTotalWorkLabel(0, 10) == "0.00 / 0.00");
+}
+
+TEST_CASE(TimeTrackerProjectsFilterLegacyEntriesAndPreserveArchivedHistory)
+{
+    TimeTrackerStorage storage(":memory:");
+    const auto unassigned = storage.Insert(10, 100, "Pre-existing entry");
+    ASSERT_TRUE(unassigned);
+    ASSERT_TRUE(storage.SaveCompany({.name = "North", .rate_cents = 2900}));
+    ASSERT_TRUE(storage.SaveCompany({.name = "South", .rate_cents = 3200}));
+    const auto companies = storage.Companies();
+    ASSERT_TRUE(companies);
+    ASSERT_EQ(companies->size(), size_t{2});
+    const auto& north = companies->front();
+    const auto& south = companies->back();
+    ASSERT_TRUE(storage.SaveProject({.company_id = north.id, .name = "Custom", .rate_cents = 3150}));
+    const auto projects = storage.Projects();
+    ASSERT_TRUE(projects);
+    ASSERT_EQ(projects->size(), size_t{3});
+    const auto& custom = projects->front();
+    const auto& north_general = (*projects)[1];
+    const auto& south_general = projects->back();
+    EXPECT_EQ(north_general.company_id, north.id);
+    EXPECT_EQ(south_general.company_id, south.id);
+
+    auto report = storage.Report({0, 1000, 0, {}, false});
+    ASSERT_TRUE(report && report->size() == 1);
+    EXPECT_EQ(report->front().id, *unassigned);
+    ASSERT_TRUE(storage.Assign({*unassigned}, north_general.id));
+    ASSERT_TRUE(storage.Insert(110, 210, "North project", custom.id));
+    ASSERT_TRUE(storage.Insert(200, 300, "South project", south_general.id));
+    report = storage.Report({0, 1000, north.id, {}, false});
+    ASSERT_TRUE(report && report->size() == 2);
+    EXPECT_EQ(report->front().rate_cents, 2900);
+    EXPECT_EQ(report->back().rate_cents, 3150);
+    EXPECT_TRUE(report->back().overlap);
+    EXPECT_EQ(report->back().BillableSeconds(), std::int64_t{0});
+
+    auto archived = north;
+    archived.archived = true;
+    ASSERT_TRUE(storage.SaveCompany(archived));
+    EXPECT_FALSE(storage.Assign({*unassigned}, custom.id));
+    report = storage.Report({0, 1000, north.id, north_general.id, false});
+    ASSERT_TRUE(report && report->size() == 1);
+    EXPECT_EQ(report->front().id, *unassigned);
+    EXPECT_EQ(report->front().BillableSeconds(), std::int64_t{90});
+}
+
+TEST_CASE(TimeTrackerMigratesAnExistingFourColumnDatabase)
+{
+    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+    struct TemporaryDatabase
+    {
+        std::filesystem::path path;
+        ~TemporaryDatabase() { std::error_code error; std::filesystem::remove(path, error); }
+    } file{"time-tracker-legacy-" + std::to_string(nonce) + ".db"};
+
+    sqlite3* legacy{};
+    const int opened = sqlite3_open(file.path.string().c_str(), &legacy);
+    const int created = opened == SQLITE_OK ? sqlite3_exec(legacy,
+        "CREATE TABLE time_table(id INTEGER PRIMARY KEY,start INTEGER NOT NULL,end INTEGER NOT NULL,comment TEXT NOT NULL);"
+        "INSERT INTO time_table VALUES(42,100,200,'Legacy note');", nullptr, nullptr, nullptr) : opened;
+    sqlite3_close(legacy);
+    ASSERT_EQ(created, SQLITE_OK);
+
+    {
+        TimeTrackerStorage first_open(file.path);
+        ASSERT_TRUE(first_open.IsOpen());
+        ASSERT_TRUE(first_open.SaveCompany({.name = "Client"}));
+        const auto rows = first_open.Report({0, 300, 0, {}, false});
+        ASSERT_TRUE(rows && rows->size() == 1);
+        EXPECT_EQ(rows->front().id, 42);
+        EXPECT_EQ(rows->front().comment, std::string("Legacy note"));
+        const auto projects = first_open.Projects();
+        ASSERT_TRUE(projects && projects->size() == 1);
+        EXPECT_TRUE(first_open.Assign({42}, projects->front().id));
+    }
+    TimeTrackerStorage reopened(file.path);
+    ASSERT_TRUE(reopened.IsOpen());
+    const auto rows = reopened.LoadRange(0, 300);
+    ASSERT_EQ(rows.size(), size_t{1});
+    EXPECT_TRUE(rows.front().project_id);
+}
+
+TEST_CASE(TimeTrackerIssuedInvoicesSnapshotValuesAndLockEntriesAtomically)
+{
+    namespace billing = time_tracker_billing;
+    TimeTrackerStorage storage(":memory:");
+    ASSERT_TRUE(storage.SaveCompany({.name = "Example & Co", .rate_cents = 2900}));
+    ASSERT_TRUE(storage.SaveSupplier({.name = "Supplier", .bank = "Example Bank", .iban = "TEST-IBAN"}));
+    const auto companies = storage.Companies();
+    const auto projects = storage.Projects();
+    const auto supplier = storage.BillingSupplier();
+    ASSERT_TRUE(companies && companies->size() == 1 && projects && projects->size() == 1 && supplier);
+    auto company = companies->front();
+    const int project_id = projects->front().id;
+    const auto id = storage.Insert(0, 534096, "148.36 hours", project_id);
+    const auto next_id = storage.Insert(540000, 543600, "following period", project_id);
+    ASSERT_TRUE(id && next_id);
+    const auto report = storage.Report({0, 0, company.id, project_id, true});
+    ASSERT_TRUE(report && report->size() == 1);
+    const billing::InvoiceDetails details{"102026", "2026-10-31", "2026-10-31", "2026-11-15"};
+    const auto invoice = billing::MakeInvoice(company, *supplier, details, *report);
+    ASSERT_TRUE(invoice);
+    EXPECT_EQ(invoice->subtotal_cents, std::int64_t{430244});
+    ASSERT_TRUE(storage.Issue(*invoice));
+    EXPECT_FALSE(storage.Issue(*invoice));
+    EXPECT_FALSE(storage.Update(*id, 0, 1000, "edit"));
+    EXPECT_FALSE(storage.Remove(*id));
+    EXPECT_FALSE(storage.Assign({*next_id, *id}, std::nullopt));
+    const auto uninvoiced = storage.Report({0, 600000, company.id, {}, true});
+    ASSERT_TRUE(uninvoiced && uninvoiced->size() == 1);
+    EXPECT_EQ(uninvoiced->front().id, *next_id);
+    const auto duplicate = billing::MakeInvoice(company, *supplier, details, *uninvoiced);
+    ASSERT_TRUE(duplicate);
+    EXPECT_FALSE(storage.Issue(*duplicate));
+    EXPECT_TRUE(storage.Update(*next_id, 540000, 543600, "still editable"));
+
+    company.name = "Renamed";
+    company.rate_cents = 4500;
+    EXPECT_TRUE(storage.SaveCompany(company));
+    const auto issued = storage.Invoices();
+    ASSERT_TRUE(issued && issued->size() == 1);
+    const auto& html = issued->front().html;
+    EXPECT_TRUE(html.find("Example &amp; Co") != std::string::npos);
+    EXPECT_TRUE(html.find("4302,44") != std::string::npos);
+    EXPECT_TRUE(html.find("148,36") != std::string::npos);
+    EXPECT_TRUE(html.find("Renamed") == std::string::npos);
 }
 

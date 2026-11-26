@@ -339,6 +339,7 @@ endif()
 if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TESTS))
     add_library(windowshelper_persistence STATIC
         src/TimeTracker.cpp
+        src/TimeTrackerBilling.cpp
         src/TimeTrackerStorage.cpp
     )
     target_include_directories(windowshelper_persistence PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
@@ -511,10 +512,11 @@ if(wxWidgets_FOUND AND TARGET wx::core)
         wx::aui
         wx::stc
         wx::propgrid
+        wx::html
     )
 else()
     set(wxWidgets_USE_STATIC OFF)
-    find_package(wxWidgets REQUIRED COMPONENTS core base aui stc propgrid)
+    find_package(wxWidgets REQUIRED COMPONENTS core base aui stc propgrid html)
     include("${wxWidgets_USE_FILE}")
     set(WINDOWSHELPER_WX_LIBRARIES ${wxWidgets_LIBRARIES})
 endif()
@@ -623,6 +625,8 @@ set(WINDOWSHELPER_GUI_SOURCES
     src/gui/SettingsDialog.cpp
     src/gui/StatusLabel.cpp
     src/gui/TimeTrackerPanel.cpp
+    src/gui/TimeTrackerWorkspace.cpp
+    src/gui/TimeTrackerInvoiceExport.cpp
     src/gui/TextStylePanel.cpp
     src/gui/TrayIcon.cpp
     src/gui/WxClipboard.cpp

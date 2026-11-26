@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -11,6 +12,7 @@
 
 class WorkingDays;
 class TimeTracker;
+class TimeTrackerWorkspace;
 
 enum TimeTrackerCol : int
 {
@@ -18,6 +20,7 @@ enum TimeTrackerCol : int
     TimeTracker_Start,
     TimeTracker_End,
     TimeTracker_Comment,
+    TimeTracker_Project,
     TimeTracker_Hours,
     TimeTracker_TotalWork,
     TimeTracker_Max
@@ -31,7 +34,7 @@ public:
     /* The rate is passed in: the grid needs one number for its column
        label, not the whole tracker. */
     void AddRow(TimeEntry* entry, int hourly_rate);
-    void AddRowSerialized(TimeEntrySerialized* entry);
+    void AddRowSerialized(TimeEntrySerialized* entry, const wxString& project);
     void ClearRows();
 
     wxGrid* m_grid = nullptr;
@@ -56,7 +59,8 @@ class TimeTrackerPanel : public wxPanel
 public:
 	TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, WorkingDays& working_days,
 		const wxString& executable_path);
-    TimeTrackerGrid* tracker_grid;
+    ~TimeTrackerPanel() override;
+    TimeTrackerGrid* tracker_grid{};
 
     wxStaticBoxSizer* static_box_grid = nullptr;
 
@@ -80,7 +84,8 @@ private:
 	std::optional<int> lastTimeEntryId;
 	boost::posix_time::ptime lastTimeEntryStart;
     std::int64_t lastPersistedMinute{ 0 };
-    const std::vector<int> m_defaultSizes = { 70, 50, 50, 400, 50, 135 };
+    const std::vector<int> m_defaultSizes = { 90, 55, 55, 230, 190, 65, 145 };
+    std::unique_ptr<TimeTrackerWorkspace> m_workspace;
 
     void HandleElapsedTime();
     void HandleInit();
