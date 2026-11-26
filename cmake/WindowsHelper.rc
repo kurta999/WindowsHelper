@@ -2,7 +2,7 @@
 #include "Resource.h"
 #include "commitid.h"
 
-WINDOWSHELPER_ICON ICON "../WindowsHelper.ico"
+AAA_WINDOWSHELPER ICON "../WindowsHelper.ico"
 
 VS_VERSION_INFO VERSIONINFO
  PRODUCTVERSION VER_PRODUCT_VERSION

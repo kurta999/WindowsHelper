@@ -19,6 +19,7 @@
 namespace
 {
 constexpr const char* SETTINGS_FILE_PATH = "./settings.ini";
+constexpr const char* DEFAULT_START_PAGE = "TimeTracker";
 
 std::filesystem::path AbsoluteSettingsPath()
 {
@@ -222,7 +223,11 @@ void Settings::LoadSettings(SettingsReader& reader)
     minimize_on_startup = utils::stob(reader.Required("App", "MinimizeOnStartup"));
     if(m_Logger != nullptr)
         m_Logger->LoadSettingsFrom(reader, "App");
-    default_page = utils::stoi<decltype(default_page)>(reader.Required("App", "DefaultPage"));
+    const auto& start_page = reader.Required("App", "DefaultPage");
+    if(start_page == DEFAULT_START_PAGE)
+        default_page.reset();
+    else
+        default_page = utils::stoi<uint8_t>(start_page);
     remember_window_size = utils::stoi<decltype(remember_window_size)>(reader.Required("App", "RememberWindowSize"));
     if(remember_window_size)
     {
@@ -255,7 +260,7 @@ void Settings::SaveSettings(std::ostream& out) const
     if(m_Logger != nullptr)
         m_Logger->WriteSettingsTo(writer);
 
-    writer.Key("DefaultPage", static_cast<uint16_t>(default_page))
+    writer.Key("DefaultPage", default_page ? std::to_string(*default_page) : DEFAULT_START_PAGE)
         .Key("UsedPages", settings_schema::FormatUsedPages(used_pages.pages))
         .Key("RememberWindowSize", remember_window_size)
         .Key("LastWindowSize", std::format("{}, {}", window_size.width, window_size.height))

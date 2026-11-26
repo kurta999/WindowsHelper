@@ -5,6 +5,56 @@
 #include "CorsairLightingPanel.hpp"
 #include "RazerMousePanel.hpp"
 
+#include <wx/apptrait.h>
+#include <wx/iconbndl.h>
+#include <wx/stdpaths.h>
+
+namespace
+{
+	constexpr auto MqttClientIcon = R"svg(
+		<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+			<path d="M2 5a9 9 0 0 1 12 0M4 8a6 6 0 0 1 8 0M6 11a3 3 0 0 1 4 0"
+				fill="none" stroke="#2864B5" stroke-width="1.6" stroke-linecap="round"/>
+			<circle cx="8" cy="13.5" r="1.2" fill="#2864B5"/>
+		</svg>)svg";
+
+	constexpr auto ProtocolServersIcon = R"svg(
+		<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+			<rect x="1.5" y="2" width="13" height="5" rx="1.3" fill="#177A78"/>
+			<rect x="1.5" y="9" width="13" height="5" rx="1.3" fill="#177A78"/>
+			<circle cx="4.3" cy="4.5" r="0.9" fill="#D0FFEA"/>
+			<circle cx="4.3" cy="11.5" r="0.9" fill="#D0FFEA"/>
+			<path d="M8 4.5h4M8 11.5h4" stroke="#BAEDE5" stroke-width="1.2" stroke-linecap="round"/>
+		</svg>)svg";
+
+#ifdef _WIN32
+	constexpr auto KeyboardRgbIcon = R"svg(
+		<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+			<rect x="1" y="3" width="14" height="10" rx="2" fill="#334155"/>
+			<path d="M4 6h1m-1 2.5h1" stroke="#F6A4D9" stroke-width="1.4" stroke-linecap="round"/>
+			<path d="M7.5 6h1m-1 2.5h1" stroke="#C4B5FD" stroke-width="1.4" stroke-linecap="round"/>
+			<path d="M11 6h1m-1 2.5h1" stroke="#84E7C0" stroke-width="1.4" stroke-linecap="round"/>
+			<path d="M5.5 11h5" stroke="#E2E8F0" stroke-width="1.2" stroke-linecap="round"/>
+		</svg>)svg";
+
+	constexpr auto RazerMouseIcon = R"svg(
+		<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+			<rect x="3.5" y="1" width="9" height="14" rx="4.5" fill="#26834E"/>
+			<path d="M4 7.5h8" stroke="#A8EDBA" stroke-width="1"/>
+			<path d="M8 3.2v2.4" stroke="#E8FFEB" stroke-width="1.5" stroke-linecap="round"/>
+		</svg>)svg";
+#endif
+
+	wxBitmapBundle TabIcon([[maybe_unused]] const char* svg, [[maybe_unused]] const wxArtID& fallback)
+	{
+#ifdef wxHAS_SVG
+		return wxBitmapBundle::FromSVG(svg, wxSize(16, 16));
+#else
+		return wxArtProvider::GetBitmapBundle(fallback, wxART_OTHER, wxSize(16, 16));
+#endif
+	}
+}
+
 MyFrame::~MyFrame()
 {
 	m_10msTimer.Stop();
@@ -199,7 +249,7 @@ void MyFrame::OnSaveEverything(wxCommandEvent&)
 	PostAppNotification(SimpleNotification{SimpleNotificationKind::EverythingSaved});
 }
 
-void MyFrame::AddPluginPage(PluginPage page, const char* title, const wxArtID& icon)
+void MyFrame::AddPluginPage(PluginPage page, const char* title, const PageIcon& icon)
 {
 	m_pendingPages.push_back({page.window, title, icon});
 	const wxWeakRef<wxWindow> window(page.window);
@@ -223,14 +273,14 @@ void MyFrame::OnEditSettings(wxCommandEvent& WXUNUSED(event))
 		return;
 
 	m_Settings.LoadFile();
-	SetCurrentPage(m_Settings.default_page);
+	SelectDefaultPage();
 	PostNotification(SimpleNotification{SimpleNotificationKind::SettingsSaved});
 }
 
 void MyFrame::OnReloadSettings(wxCommandEvent& WXUNUSED(event))
 {
 	m_Settings.LoadFile();
-	SetCurrentPage(m_Settings.default_page);
+	SelectDefaultPage();
 	SetStatusText("Settings reloaded from settings.ini");
 	LOG(LogLevel::Normal, "Settings reloaded from settings.ini");
 }
@@ -339,24 +389,29 @@ void MyFrame::ToggleForegroundVisibility()
 		Raise();
 }
 
-void MyFrame::SetCurrentPage(uint8_t page_id)
+void MyFrame::SelectDefaultPage()
 {
-	if(page_id > ctrl->GetPageCount() - 1)
-		page_id = ctrl->GetPageCount() - 1;
+	const auto page_count = ctrl->GetPageCount();
+	if(page_count == 0)
+		return;
 
-	ctrl->SetSelection(page_id);
+	if(m_Settings.default_page)
+	{
+		ctrl->SetSelection(std::min<std::size_t>(*m_Settings.default_page, page_count - 1));
+		return;
+	}
+
+	const auto time_tracker_page = timesheet_panel ? ctrl->FindPage(timesheet_panel) : wxNOT_FOUND;
+	ctrl->SetSelection(time_tracker_page == wxNOT_FOUND ? 0 : time_tracker_page);
 }
 
-void MyFrame::SetIconTooltip(const wxString &str [[maybe_unused]])
+void MyFrame::SetIconTooltip(const wxString& str [[maybe_unused]])
 {
 #ifdef _WIN32
-	if(!tray->SetIcon(wxIcon(wxT("aaaa")), str))
+	if(m_trayIcon.IsOk() && !tray->SetIcon(m_trayIcon, str))
 	{
 		LOG(LogLevel::Error, "Could not set tray icon.");
 	}
-	SetIcon(wxICON(aaaa));
-#else
-
 #endif
 }
 
@@ -372,6 +427,11 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	ProtocolServersPlugin* protocol_servers = app.GetProtocolServersPlugin();
 	tray = std::make_unique<TrayIcon>(m_AntiLock, m_Screenshots, m_Backups, m_Settings);
 	tray->SetMainFrame(this);
+#ifdef _WIN32
+	const wxIconBundle appIcons(wxS("AAA_WINDOWSHELPER"), ::GetModuleHandleW(nullptr));
+	SetIcons(appIcons);
+	m_trayIcon = wxBitmapBundle::FromIconBundle(appIcons);
+#endif
 	SetIconTooltip(wxT("No measurements"));
 	
 	m_mgr.SetManagedWindow(this);
@@ -491,9 +551,9 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	if(modbus && used_pages.modbus_master())
 		AddPluginPage(modbus->CreatePage(*this, notebook_size), "ModbusMaster", wxART_PRINT);
 	if(mqtt && used_pages.mqtt_client())
-		AddPluginPage(mqtt->CreatePage(*this, notebook_size), "MQTT Client", wxART_NORMAL_FILE);
+		AddPluginPage(mqtt->CreatePage(*this, notebook_size), "MQTT Client", TabIcon(MqttClientIcon, wxART_GO_FORWARD));
 	if(protocol_servers)
-		AddPluginPage(protocol_servers->CreatePage(*this, notebook_size), "Protocol Servers", wxART_NORMAL_FILE);
+		AddPluginPage(protocol_servers->CreatePage(*this, notebook_size), "Protocol Servers", TabIcon(ProtocolServersIcon, wxART_HARDDISK));
 	for(int id : {ID_CanLoadTxList, ID_CanSaveTxList, ID_CanLoadRxList, ID_CanSaveRxList,
 		ID_CanLoadMapping, ID_CanSaveMapping})
 		menuCan->Enable(id, can_panel.get() != nullptr);
@@ -501,15 +561,15 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	Bind(wxEVT_MENU, [can](wxCommandEvent&) { if(can) can->SaveFiles(); }, ID_CanSaveAll);
 	alarm_panel         = CreatePage<AlarmPanel>(used_pages.alarm_panel(), "AlarmPanel", wxART_TICK_MARK, this, *app.alarm_entry);
 	timesheet_panel     = CreatePage<TimeTrackerPanel>(used_pages.time_tracker(), "Timesheet", wxART_PLUS, this,
-		*app.time_tracker, *app.working_days);
+		*app.time_tracker, *app.working_days, app.GetTraits()->GetStandardPaths().GetExecutablePath());
 	backup_panel        = CreatePage<BackupPanel>(used_pages.backup(), "Backups", wxART_HARDDISK, this, m_Backups);
 	Logger* logger = Logger::Get();
 	log_panel           = CreatePage<LogPanel>(used_pages.log(), "Log", wxART_TIP, this, *logger);
 #ifdef _WIN32
-	CreatePage<CorsairLightingPanel>(true, "Keyboard RGB", wxART_TIP, this, *app.corsair_lighting,
+	CreatePage<CorsairLightingPanel>(true, "Keyboard RGB", TabIcon(KeyboardRgbIcon, wxART_LIST_VIEW), this, *app.corsair_lighting,
 		app.GetMacroSettings(), [this] { if(main_panel) main_panel->UpdateKeybindings(); });
 	m_RazerMouse = app.razer_mouse.get();
-	CreatePage<RazerMousePanel>(true, "Razer Mouse", wxART_TIP, this, *m_RazerMouse, app.GetMacroSettings());
+	CreatePage<RazerMousePanel>(true, "Razer Mouse", TabIcon(RazerMouseIcon, wxART_HELP_SIDE_PANEL), this, *m_RazerMouse, app.GetMacroSettings());
 #endif
 
 	/* The frame wires the view to the logger. The panel used to register
@@ -529,13 +589,16 @@ MyFrame::MyFrame(const wxString& title, AntiLock& anti_lock, PrintScreenSaver& s
 	ctrl->Freeze();
 	for(const PendingPage& page : m_pendingPages)
 	{
-		ctrl->AddPage(page.panel, page.title, false,
-			wxArtProvider::GetBitmap(page.icon, wxART_OTHER, FromDIP(wxSize(16, 16))));
+		const auto* artId = std::get_if<wxArtID>(&page.icon);
+		const wxBitmapBundle icon = artId
+			? wxArtProvider::GetBitmapBundle(*artId, wxART_OTHER, wxSize(16, 16))
+			: std::get<wxBitmapBundle>(page.icon);
+		ctrl->AddPage(page.panel, page.title, false, icon);
 	}
 	m_pendingPages.clear();
 	ctrl->Thaw();
 
-	SetCurrentPage(m_Settings.default_page);
+	SelectDefaultPage();
 	Show(!m_Settings.minimize_on_startup);
 
 	m_10msTimer.SetOwner(this, ID_10msTimer);

@@ -400,7 +400,7 @@ public:
         {
             auto& row = Row(layout);
             auto* field = Field(this, row, label, PathText(path));
-            auto* browse = Button(this, row, "Browse…", [this, field, label]
+            auto* browse = Button(this, row, L"Browse\u2026", [this, field, label]
             {
                 wxFileDialog dialog(this, label, {}, {}, "All files (*.*)|*.*", wxFD_OPEN | wxFD_FILE_MUST_EXIST);
                 if(dialog.ShowModal() == wxID_OK)

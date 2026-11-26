@@ -326,14 +326,14 @@ To build without HIDAPI support, pass `-DWINDOWSHELPER_USE_HIDAPI=OFF` to CMake.
 
 The Visual Studio solution remains available as `WindowsHelper.sln` for MSBuild-based development. Run `vcpkg integrate install` first. The solution defaults to wxWidgets 3.3 library names. Set the `WxLibraryVersion` MSBuild property to `32` when using a manual wxWidgets 3.2 installation. The `Static Release` configurations also use shared wxWidgets so the application and plugins can create windows in the same process.
 
-For its `Release_Bsec|x64` configuration, set the `BSEC_LIBRARY_DIR` environment or MSBuild property to the directory containing your separately obtained `BSECLibrary64.lib`.
+For `Debug|x64`, set the `BSEC_LIBRARY_DIR` environment or MSBuild property to the directory containing your separately obtained `BSECLibrary64.lib`.
 
 Available build configurations:
 
-- **x86**: Debug, Release, Static Release, Release_BSec (with Bosch BSec library)
-- **x64**: Debug, Release, Static Release, Release_BSec (with Bosch BSec library)
+- **x86**: Debug, Release, Static Release
+- **x64**: Debug, Release, Static Release
 
-When debugging under Visual Studio (x64 Debug, Release or Release_BSec), create symlinks to the config files:
+When debugging under Visual Studio (x64 Debug or Release), create symlinks to the config files:
 
 ```powershell
 mklink "TxList.xml" ..\..\TxList.xml

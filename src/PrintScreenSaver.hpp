@@ -45,7 +45,7 @@ public:
     std::filesystem::path screenshot_path = "Screenshots";
 
     // !\brief Screenshot key
-    std::string screenshot_key = "F12";
+    std::string screenshot_key = "G18";
 
 private:
     INotificationSink* m_Sink = nullptr;

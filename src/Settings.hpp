@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -122,8 +123,8 @@ public:
     // !\brief Used pages
     UsedPages used_pages = {};
 
-    // !\brief Default start page for application
-    uint8_t default_page = 0;
+    // An explicit tab index overrides the default TimeTracker page.
+    std::optional<uint8_t> default_page;
 
     // !\brief Remember application window size when resized
     bool remember_window_size = false;

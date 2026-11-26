@@ -293,9 +293,12 @@ void MacroSettings::SaveDefaultSettings(std::ostream& out) const
     SettingsWriter writer(out);
     SaveMacroConfig(writer);
 
-    writer.Section("Keys_Global");
-    writer.Out() << "NUM_0 = BIND_NAME[global macro 1] KEY_SEQ[A+B+C]\n";
-    writer.Out() << "NUM_1 = BIND_NAME[global macro 2] KEY_TYPE[global macro 1]\n";
+    writer.Section("Keys_Global")
+        .Key("G1", "BIND_NAME[uint8_t] KEY_TYPE[uint8_t]")
+        .Key("G4", "BIND_NAME[uint16_t] KEY_TYPE[uint16_t]")
+        .Key("G7", "BIND_NAME[uint32_t] KEY_TYPE[uint32_t]")
+        .Key("G10", "BIND_NAME[uint64_t] KEY_TYPE[uint64_t]")
+        .Key("G13", "BIND_NAME[CE_email] KEY_TYPE[a.kiss@compactelectric.at]");
     writer.Blank().Section("Keys_Macro1").Key("AppName", "Notepad");
     writer.Out() << "NUM_1 = BIND_NAME[close notepad++] KEY_TYPE[test string from WindowsHelper.exe] DELAY[100] KEY_TYPE[Closing window...] DELAY[100-3000] KEY_SEQ[LALT+F4] DELAY[100] KEY_SEQ[RIGHT] KEY_SEQ[ENTER]\n";
     writer.Blank();

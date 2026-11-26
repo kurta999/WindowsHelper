@@ -17,6 +17,7 @@
 #include <wx/wx.h>
 #include <wx/spinctrl.h>
 #include <wx/aui/aui.h>
+#include <wx/bmpbndl.h>
 #include <wx/button.h>
 #include <wx/combobox.h>
 #include <wx/stc/stc.h>
@@ -27,6 +28,7 @@
 #include <mutex>
 #include <deque>
 #include <memory>
+#include <variant>
 
 class TrayIcon;
 namespace razer_mouse { class Controller; }
@@ -46,8 +48,8 @@ public:
 	// !\brief Toggles frame visibility
 	void ToggleForegroundVisibility();
 
-	// !\brief Set currently opened page
-	void SetCurrentPage(uint8_t page_id);
+	// !\brief Select the configured startup page.
+	void SelectDefaultPage();
 
 	// Thread-safe entry point for application notifications.
 	void PostNotification(AppNotification notification) override;
@@ -93,7 +95,8 @@ private:
 	void OnSize(wxSizeEvent& event);
 	void OnKeyDown(wxKeyEvent& event);
 	void OnHotkey(wxKeyEvent& evt);
-	void AddPluginPage(PluginPage page, const char* title, const wxArtID& icon);
+	using PageIcon = std::variant<wxArtID, wxBitmapBundle>;
+	void AddPluginPage(PluginPage page, const char* title, const PageIcon& icon);
 
 	// !\brief Fast timer for frame
 	// !\brief Construct one notebook page, add it, and register whatever timer
@@ -105,7 +108,7 @@ private:
 	// up On10MsTimer/On100msTimer when the panel has one, so the tick list can
 	// no longer disagree with the page list.
 	template <typename PanelT, typename... Args>
-	PanelT* CreatePage(bool enabled, const char* title, const wxArtID& icon, Args&&... args)
+	PanelT* CreatePage(bool enabled, const char* title, const PageIcon& icon, Args&&... args)
 	{
 		if(!enabled)
 			return nullptr;
@@ -139,7 +142,7 @@ private:
 	{
 		wxWindow* panel = nullptr;
 		const char* title = nullptr;
-		wxArtID icon;
+		PageIcon icon;
 	};
 	std::vector<PendingPage> m_pendingPages;
 	gui::TickRegistry m_tick10ms;
@@ -165,8 +168,9 @@ private:
 
 	// !\brief Show notification
 
-	// !\brief Application icon
-	wxIcon applicationIcon;
+#ifdef _WIN32
+	wxBitmapBundle m_trayIcon;
+#endif
 
 	// !\brief Tray
 	std::unique_ptr<TrayIcon> tray;

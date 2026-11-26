@@ -149,7 +149,7 @@ void TrayIcon::OnReload(wxCommandEvent& WXUNUSED(event))
 	if(mainFrame->cmd_panel)
 		mainFrame->cmd_panel->ReloadCommands();
 	LOG(LogLevel::Normal, "Settings has been reloaded");
-	mainFrame->SetCurrentPage(m_Settings.default_page);
+	mainFrame->SelectDefaultPage();
 }
 
 void TrayIcon::OnToggleAntiLock(wxCommandEvent& WXUNUSED(event))

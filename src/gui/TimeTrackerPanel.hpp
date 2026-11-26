@@ -54,7 +54,8 @@ public:
 class TimeTrackerPanel : public wxPanel
 {
 public:
-	TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, WorkingDays& working_days);
+	TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, WorkingDays& working_days,
+		const wxString& executable_path);
     TimeTrackerGrid* tracker_grid;
 
     wxStaticBoxSizer* static_box_grid = nullptr;
@@ -83,6 +84,7 @@ private:
 
     void HandleElapsedTime();
     void HandleInit();
+    void ExportPng(const wxString& executable_path);
     void FinishActiveEdit();
     void ScheduleRefresh();
     void SetWorktimeUi(bool working);

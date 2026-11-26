@@ -4,6 +4,13 @@
 #include "MainFrameAccess.hpp"
 #include "TimeTrackerLogic.hpp"
 
+#include <wx/dcmemory.h>
+#include <wx/filename.h>
+#include <wx/imagpng.h>
+#include <wx/wfstream.h>
+
+#include <limits>
+
 wxBEGIN_EVENT_TABLE(TimeTrackerPanel, wxPanel)
 EVT_GRID_CELL_CHANGED(TimeTrackerPanel::OnCellValueChanged)
 EVT_GRID_CELL_RIGHT_CLICK(TimeTrackerPanel::OnCellRightClick)
@@ -291,7 +298,8 @@ void TimeTrackerPanel::ToggleWorktime()
         std::chrono::seconds{duration.total_seconds()}});
 }
 
-TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, WorkingDays& working_days) :
+TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, WorkingDays& working_days,
+    const wxString& executable_path) :
     wxPanel(parent, wxID_ANY), m_tracker(tracker), m_WorkingDays(working_days)
 {
     wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
@@ -370,6 +378,15 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
             m_tracker.LoadEntries(year_int, month_int);
             RefreshPanel();
         });
+
+    auto* export_button = new wxButton(this, wxID_ANY, "Export PNG");
+    v_sizer_0->Add(export_button, 0, wxLEFT, FromDIP(6));
+    export_button->Bind(wxEVT_BUTTON, [this, executable_path](wxCommandEvent&)
+    {
+        FinishActiveEdit();
+        // An edit can queue a grid refresh. Export after that refresh runs.
+        CallAfter([this, executable_path] { ExportPng(executable_path); });
+    });
 
     m_WorktimeMonth->SetSelection(m_tracker.GetMonth() - 1);
     m_WorktimeYear->SetSelection(m_tracker.GetYear() - 2023);
@@ -614,6 +631,70 @@ void TimeTrackerPanel::RefreshPanel()
     FinishActiveEdit();
     tracker_grid->ClearRows();
     is_inited = false;
+}
+
+void TimeTrackerPanel::ExportPng(const wxString& executable_path)
+{
+    HandleInit();
+    wxGrid& grid = *tracker_grid->m_grid;
+    const int row_count = grid.GetNumberRows();
+    std::int64_t width = grid.GetRowLabelSize();
+    std::int64_t height = grid.GetColLabelSize();
+    for(int col = 0; col < grid.GetNumberCols(); ++col)
+        width += grid.GetColSize(col);
+    for(int row = 0; row < row_count; ++row)
+        height += grid.GetRowSize(row);
+
+    const auto scale = grid.GetContentScaleFactor();
+    const auto max_dimension = std::numeric_limits<int>::max() / scale;
+    wxBitmap bitmap;
+    if(width <= 0 || height <= 0 || width > max_dimension || height > max_dimension ||
+        !bitmap.CreateScaled(static_cast<int>(width), static_cast<int>(height), 24, scale))
+    {
+        wxMessageBox("Could not create an image of the timesheet.", "Export PNG", wxOK | wxICON_ERROR, this);
+        return;
+    }
+
+    {
+        wxClientDC screen_dc(grid.GetGridWindow());
+        wxMemoryDC dc(&screen_dc);
+        dc.SelectObject(bitmap);
+        dc.SetBackground(wxBrush(grid.GetLabelBackgroundColour()));
+        dc.Clear();
+
+        int render_style = wxGRID_DRAW_ROWS_HEADER | wxGRID_DRAW_COLS_HEADER;
+        // wxGrid cannot draw cell lines when the month has no rows.
+        if(row_count > 0 && grid.GridLinesEnabled())
+            render_style |= wxGRID_DRAW_CELL_LINES;
+        if(row_count > 0)
+            render_style |= wxGRID_DRAW_SELECTION;
+        grid.Render(dc, wxPoint(0, 0), wxSize(static_cast<int>(width), static_cast<int>(height)),
+            wxGridNoCellCoords, wxGridNoCellCoords, render_style);
+    }
+
+    const auto stem = wxString::Format("Timesheet-%04d-%02d", m_tracker.GetYear(), m_tracker.GetMonth());
+    wxFileName output(executable_path);
+    output.SetFullName(stem + ".png");
+    for(unsigned copy = 2; output.Exists(); ++copy)
+        output.SetName(stem + wxString::Format("-%u", copy));
+
+    const auto path = output.GetFullPath();
+    wxImage image = bitmap.ConvertToImage();
+    wxPNGHandler png;
+    bool saved = false;
+    if(image.IsOk())
+    {
+        wxLogNull suppress_file_error;
+        wxTempFileOutputStream file(path);
+        saved = file.IsOk() && png.SaveFile(&image, file, false) && file.IsOk() && file.Commit();
+    }
+    if(!saved)
+    {
+        wxMessageBox("Could not save the timesheet to:\n" + path, "Export PNG", wxOK | wxICON_ERROR, this);
+        return;
+    }
+    if(auto* frame = TryGetMainFrame())
+        frame->SetStatusText("Timesheet saved to " + path);
 }
 
 void TimeTrackerPanel::FinishActiveEdit()
