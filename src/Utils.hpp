@@ -1,6 +1,7 @@
 #pragma once
 
 #include <charconv>
+#include <cstdint>
 #include <string>
 
 #include <format>
@@ -69,7 +70,7 @@ namespace utils
         return str.substr(start + len, start_end - start - len);
     }
 
-    std::string GetDataUnit(size_t input);
+    std::string GetDataUnit(std::uintmax_t input);
     std::string SecondsToHms(int total_seconds);
     int GetVirtualKeyFromString(const std::string& key);
     std::string GetKeyStringFromVirtualKey(int key_code);
@@ -91,8 +92,8 @@ namespace utils
     // Returns the number of bytes written, or std::nullopt when the input is
     // not valid hex or does not fit. On failure `out` is left untouched, so
     // callers must not derive a length from the input string instead.
-    template<typename T, std::size_t length>
-    [[nodiscard]] std::optional<std::size_t> ConvertHexStringToBuffer(const std::string& in, std::span<T, length> out)
+    template<std::size_t length>
+    [[nodiscard]] std::optional<std::size_t> ConvertHexStringToBuffer(const std::string& in, std::span<std::uint8_t, length> out)
     {
         std::string hash;
         try
@@ -105,10 +106,10 @@ namespace utils
             return std::nullopt;
         }
 
-        if(hash.size() > out.size_bytes())
+        if(hash.size() > out.size())
         {
             LOG(LogLevel::Error, "Output buffer is too small! required: {}, available: {}",
-                hash.size(), out.size_bytes());
+                hash.size(), out.size());
             return std::nullopt;
         }
 

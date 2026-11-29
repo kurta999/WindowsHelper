@@ -10,6 +10,7 @@
 #include <wincred.h>
 #endif
 
+#include <algorithm>
 #include <thread>
 
 namespace mqtt
@@ -438,8 +439,7 @@ bool Workspace::Subscribed(const std::string& id, const std::string& filter) con
 {
     const auto client = m_clients.find(id);
     return client != m_clients.end() && client->second->GetState() == State::Online &&
-        std::ranges::find(client->second->ConfirmedSubscriptions(), filter, &Subscription::filter)
-            != client->second->ConfirmedSubscriptions().end();
+        std::ranges::contains(client->second->ConfirmedSubscriptions(), filter, &Subscription::filter);
 }
 
 void Workspace::Report(const Profile& profile, std::string message)

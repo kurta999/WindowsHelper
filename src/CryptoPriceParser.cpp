@@ -45,7 +45,7 @@ std::optional<float> ExtractAmount(std::string_view object)
 
 bool LooksLikeMissingCurl(std::string_view text)
 {
-    return text.find(MISSING_COMMAND_MARKER) != std::string_view::npos;
+    return text.contains(MISSING_COMMAND_MARKER);
 }
 
 std::optional<Prices> ParseCoinbaseResponse(std::string_view response)

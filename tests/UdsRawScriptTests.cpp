@@ -68,3 +68,32 @@ TEST_CASE(UdsRawScriptDelayWithoutANumberIsTreatedAsAFrameLine)
     EXPECT_TRUE(script.steps.empty());
     EXPECT_TRUE(script.skipped.size() == 1);
 }
+
+TEST_CASE(UdsRawScriptRunsInOrderAndWaitsForOneResponseWindow)
+{
+    using namespace std::chrono_literals;
+    const auto script = uds_raw::Parse("22;DELAY:15;2E", 4096);
+    std::vector<int> events;
+    EXPECT_TRUE(uds_raw::Run(script, 3ms, 40ms, {},
+        [&](const auto& payload)
+        {
+            events.push_back(-payload.front());
+            return true;
+        },
+        [&](auto delay) { events.push_back(static_cast<int>(delay.count())); }));
+    EXPECT_EQ(events, (std::vector<int>{ -0x22, 3, 15, -0x2e, 3, 40 }));
+}
+
+TEST_CASE(UdsRawScriptStopsBeforeTheNextSendOnCancellation)
+{
+    using namespace std::chrono_literals;
+    const auto script = uds_raw::Parse("22;DELAY:15;2E", 4096);
+    std::stop_source stop;
+    int sends = 0;
+    int waits = 0;
+    EXPECT_TRUE(!uds_raw::Run(script, 3ms, 40ms, stop.get_token(),
+        [&](const auto&) { ++sends; return true; },
+        [&](auto) { ++waits; stop.request_stop(); }));
+    EXPECT_EQ(sends, 1);
+    EXPECT_EQ(waits, 1);
+}

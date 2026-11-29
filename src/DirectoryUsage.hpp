@@ -37,19 +37,17 @@ public:
 
     // !\brief The usage of one directory, or null when nothing was recorded.
     [[nodiscard]] const Usage* Find(const std::filesystem::path& directory) const;
-    [[nodiscard]] const Usage* FindByKey(std::size_t key) const;
 
     [[nodiscard]] std::uintmax_t TotalBytes() const { return m_TotalBytes; }
     [[nodiscard]] std::size_t FileCount() const { return m_FileCount; }
 
-    [[nodiscard]] const std::unordered_map<std::size_t, Usage>& All() const { return m_Usage; }
+    [[nodiscard]] const auto& All() const { return m_Usage; }
 
-    // !\brief The map key for `path` - the same hashing every lookup uses.
-    [[nodiscard]] static std::size_t KeyOf(const std::filesystem::path& path);
+    [[nodiscard]] static std::filesystem::path NormalizePath(const std::filesystem::path& path);
 
 private:
     std::filesystem::path m_Root;
-    std::unordered_map<std::size_t, Usage> m_Usage;
+    std::unordered_map<std::filesystem::path, Usage> m_Usage;
     std::uintmax_t m_TotalBytes = 0;
     std::size_t m_FileCount = 0;
 };

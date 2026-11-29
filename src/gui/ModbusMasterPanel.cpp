@@ -333,7 +333,7 @@ void ModbusLogPanel::RefreshItems()
     m_RowSink.RefreshWriteTargets();
 }
 
-void ModbusDataPanel::QueueRowChanges(IModbusValueObserver::Table table, std::vector<uint8_t> rows)
+void ModbusDataPanel::QueueRowChanges(IModbusValueObserver::Table table, std::vector<std::size_t> rows)
 {
     const std::array<ModbusItemPanel*, 4> panels = { m_coil, m_input, m_holding, m_inputReg };
     const auto index = static_cast<size_t>(table);
@@ -352,7 +352,7 @@ void ModbusDataPanel::RefreshWriteTargets()
     }
 }
 
-void ModbusLogPanel::QueueValueChanges(IModbusValueObserver::Table table, const std::vector<uint8_t>& rows)
+void ModbusLogPanel::QueueValueChanges(IModbusValueObserver::Table table, const std::vector<std::size_t>& rows)
 {
     m_pendingValueChanges[static_cast<size_t>(table)].Add(rows);
 }

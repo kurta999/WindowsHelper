@@ -51,7 +51,7 @@ public:
 
 	void AddItem(size_t item_index, const ModbusItem& item);
 	void UpdatePanel();
-	void QueueChanges(const std::vector<uint8_t>& changed_rows) { m_pendingChanges.Add(changed_rows); }
+	void QueueChanges(const std::vector<std::size_t>& changed_rows) { m_pendingChanges.Add(changed_rows); }
 	void ApplyPendingChanges();
 	void RefreshItemValues(bool is_clear);
 
@@ -74,7 +74,7 @@ public:
 	   This was a map to ModbusItem*, which meant every lookup was a linear
 	   scan comparing pointers, and every entry dangled the moment the handler
 	   reloaded its tables for a different device. An index survives that. */
-	std::map<uint16_t, size_t> grid_to_entry;
+	std::map<int, size_t> grid_to_entry;
 	std::string search_pattern;
 private:
 	/* Handed in rather than fetched from wxGetApp() on every use. */
@@ -102,14 +102,14 @@ class IModbusRowSink
 {
 public:
     virtual ~IModbusRowSink() = default;
-    virtual void QueueRowChanges(IModbusValueObserver::Table table, std::vector<uint8_t> rows) = 0;
+    virtual void QueueRowChanges(IModbusValueObserver::Table table, std::vector<std::size_t> rows) = 0;
     virtual void RefreshWriteTargets() = 0;
 };
 
 class ModbusDataPanel : public wxPanel, public IModbusRowSink
 {
 public:
-	void QueueRowChanges(IModbusValueObserver::Table table, std::vector<uint8_t> rows) override;
+	void QueueRowChanges(IModbusValueObserver::Table table, std::vector<std::size_t> rows) override;
 	void RefreshWriteTargets() override;
 
 	ModbusDataPanel(wxWindow* parent, ModbusEntryHandler& handler);
@@ -210,7 +210,7 @@ public:
 	void AppendLog(std::chrono::steady_clock::time_point& t1, uint8_t direction, uint8_t fcode, uint8_t error, const std::vector<uint8_t>& data) override;
 	void OnMaxEntriesReached() override;
 	void RefreshItems() override;
-	void QueueValueChanges(IModbusValueObserver::Table table, const std::vector<uint8_t>& rows) override;
+	void QueueValueChanges(IModbusValueObserver::Table table, const std::vector<std::size_t>& rows) override;
 	void ClearRecordingsFromGrid();
 	void On10MsTimer();
 	void OnKeyDown(wxKeyEvent& evt);

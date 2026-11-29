@@ -1,12 +1,187 @@
 #include "pch.hpp"
 #include "DirectoryUsage.hpp"
 
+#include <condition_variable>
+#include <format>
+#include <mutex>
+#include <optional>
+#include <thread>
+#include <utility>
+#include <vector>
+
 wxBEGIN_EVENT_TABLE(FilePanel, wxPanel)
 EVT_SIZE(FilePanel::OnSize)
 EVT_TREELIST_ITEM_ACTIVATED(ID_DirList, FilePanel::OnItemActivated)
 wxEND_EVENT_TABLE()
 
-constexpr size_t YIELD_AFTER_PROCESSED_NUM_ENTRIES = 1000;
+namespace
+{
+namespace fs = std::filesystem;
+
+wxString DisplayPath(const fs::path& path)
+{
+#ifdef _WIN32
+    return wxString(path.native());
+#else
+    return wxString::FromUTF8(path.native());
+#endif
+}
+
+struct TreePath final : wxClientData
+{
+    explicit TreePath(fs::path value) : path(std::move(value)) {}
+    fs::path path;
+};
+}
+
+struct FilePanel::Scan
+{
+    struct Entry
+    {
+        fs::path path;
+        std::optional<std::uintmax_t> bytes;
+    };
+
+    struct Batch
+    {
+        std::vector<Entry> entries;
+        std::vector<std::pair<fs::path, std::uintmax_t>> totals;
+        std::size_t directories = 0;
+        std::size_t files = 0;
+        std::uintmax_t bytes = 0;
+        bool done = false;
+        std::string error;
+    };
+
+    explicit Scan(fs::path path) : path(std::move(path)) {}
+
+    void Cancel() { cancellation.request_stop(); }
+
+    std::optional<Batch> Take()
+    {
+        std::scoped_lock lock(mutex);
+        auto batch = std::exchange(pending, std::nullopt);
+        ready.notify_one();
+        return batch;
+    }
+
+    void Run()
+    {
+        const auto stop = cancellation.get_token();
+        if(stop.stop_requested())
+            return;
+        constexpr std::size_t batch_size = 256;
+        Batch batch;
+        try
+        {
+            const auto root = DirectoryUsage::NormalizePath(fs::canonical(path));
+            DirectoryUsage usage(root);
+            batch.entries.push_back({ root, std::nullopt });
+
+            const auto publish = [&]
+            {
+                batch.bytes = usage.TotalBytes();
+                batch.files = usage.FileCount();
+                const auto directories = batch.directories;
+                Publish(std::move(batch), stop);
+                batch = {};
+                batch.directories = directories;
+            };
+
+            for(auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied);
+                it != fs::recursive_directory_iterator() && !stop.stop_requested(); ++it)
+            {
+                std::error_code error;
+                const auto entry_path = DirectoryUsage::NormalizePath(it->path());
+                if(it->is_regular_file(error))
+                {
+                    const auto size = it->file_size(error);
+                    if(error)
+                        continue;
+                    usage.AddFile(entry_path.parent_path(), size);
+                    batch.entries.push_back({ entry_path, size });
+                }
+                else if(!error && it->is_directory(error))
+                {
+                    ++batch.directories;
+                    batch.entries.push_back({ entry_path, std::nullopt });
+                }
+                if(batch.entries.size() == batch_size)
+                    publish();
+            }
+            if(stop.stop_requested())
+                return;
+
+            for(const auto& [directory, total] : usage.All())
+            {
+                if(stop.stop_requested())
+                    return;
+                if(total.bytes != 0)
+                    batch.totals.emplace_back(directory, total.bytes);
+                if(batch.totals.size() == batch_size)
+                    publish();
+            }
+            batch.bytes = usage.TotalBytes();
+            batch.files = usage.FileCount();
+        }
+        catch(const std::exception& error)
+        {
+            batch.error = error.what();
+        }
+        batch.done = true;
+        Publish(std::move(batch), stop);
+    }
+
+private:
+    void Publish(Batch batch, std::stop_token stop)
+    {
+        std::unique_lock lock(mutex);
+        if(ready.wait(lock, stop, [this] { return !pending; }) && !stop.stop_requested())
+            pending = std::move(batch);
+    }
+
+    fs::path path;
+    std::stop_source cancellation;
+    std::mutex mutex;
+    std::condition_variable_any ready;
+    std::optional<Batch> pending;
+};
+
+struct FilePanel::Scanner
+{
+    Scanner() : worker([this](std::stop_token stop)
+    {
+        while(!stop.stop_requested())
+        {
+            std::shared_ptr<Scan> scan;
+            {
+                std::unique_lock lock(mutex);
+                if(!ready.wait(lock, stop, [this] { return queued != nullptr; }))
+                    return;
+                scan = std::exchange(queued, nullptr);
+            }
+            scan->Run();
+        }
+    }) {}
+
+    std::shared_ptr<Scan> Submit(fs::path path)
+    {
+        auto scan = std::make_shared<Scan>(std::move(path));
+        {
+            std::scoped_lock lock(mutex);
+            queued = scan;
+        }
+        ready.notify_one();
+        return scan;
+    }
+
+private:
+    std::mutex mutex;
+    std::condition_variable_any ready;
+    std::shared_ptr<Scan> queued;
+    // Join the worker before releasing the state it accesses.
+    std::jthread worker;
+};
 
 int MyComparator::Compare(wxTreeListCtrl* treelist, unsigned column, wxTreeListItem item1, wxTreeListItem item2)
 {
@@ -53,41 +228,19 @@ void FilePanel::OnSize(wxSizeEvent& evt)
 
 void FilePanel::OnItemActivated(wxTreeListEvent& evt)
 {
-	wxTreeListItem item = evt.GetItem();
-	const wxString& text = tree->GetItemText(item);
-
-	std::list<std::wstring> vec_path;
-	vec_path.push_front(text.ToStdWstring());
-
-	wxTreeListItem item2 = item;
-	while((item2 = tree->GetItemParent(item2)) != NULL)
-	{
-		const wxString& text2 = tree->GetItemText(item2);
-		
-		std::wstring textstr = text2.ToStdWstring();
-		if(!textstr.empty())
-			vec_path.push_front(textstr);
-	}
-
-	std::wstring final_path = m_DirText->GetValue().ToStdWstring();
-	if(final_path[final_path.length() - 1] != L'\\')
-		final_path.append(L"\\");
-
-	std::list<std::wstring>::iterator it = vec_path.begin();
-	std::advance(it, 1);
-
-	for(; it != vec_path.end(); ++it)
-		final_path += *it + L"\\";
 #ifdef _WIN32
-	std::wstring cmdline = std::wstring(L"/select,\"" + final_path);
-	ShellExecuteW(NULL, L"open", L"explorer.exe", cmdline.c_str(), NULL, SW_NORMAL);
+    if(const auto* data = static_cast<const TreePath*>(tree->GetItemData(evt.GetItem())))
+    {
+        const std::wstring command = L"/select,\"" + data->path.native() + L"\"";
+        ShellExecuteW(nullptr, L"open", L"explorer.exe", command.c_str(), nullptr, SW_NORMAL);
+    }
 #else
-
+    evt.Skip();
 #endif
 }
 
 FilePanel::FilePanel(wxFrame* parent)
-	: wxPanel(parent, wxID_ANY)
+	: wxPanel(parent, wxID_ANY), m_scanTimer(this)
 {
 	wxBoxSizer* bSizer1 = new wxBoxSizer(wxVERTICAL);
 
@@ -109,8 +262,6 @@ FilePanel::FilePanel(wxFrame* parent)
 	bSizer2->Add(m_Clear, 0, wxALL, 5);
 	m_Clear->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
 		{
-			m_IsAborted = true;
-			wxYield();
 			ClearTree();
 		});
 
@@ -123,147 +274,95 @@ FilePanel::FilePanel(wxFrame* parent)
 
 	bSizer1->Add(tree, wxSizerFlags(1).Left().Expand().Border(wxRIGHT, 30));
 	SetSizerAndFit(bSizer1);
+	Bind(wxEVT_TIMER, &FilePanel::ApplyScanBatch, this, m_scanTimer.GetId());
 }
 
 void FilePanel::GenerateTree()
 {
-	std::chrono::steady_clock::time_point t1 = std::chrono::steady_clock::now();
-	ClearTree();
-	
-	std::filesystem::path path = m_DirText->GetValue().ToStdString();
-	if(!std::filesystem::exists(path))
-	{
-		LOG(LogLevel::Error, "Destination directory doesn't exists!");
-		return;
-	}
+    ClearTree();
+    const auto text = m_DirText->GetValue();
+#ifdef _WIN32
+    fs::path path(text.ToStdWstring());
+#else
+    fs::path path(text.utf8_string());
+#endif
+    if(path.empty())
+    {
+        m_ProcessInfo->SetLabelText("Enter a directory to scan");
+        return;
+    }
+    if(!m_scanner)
+        m_scanner = std::make_unique<Scanner>();
+    m_scan = m_scanner->Submit(std::move(path));
+    m_ProcessInfo->SetLabelText("Scanning directory...");
+    m_scanTimer.Start(25);
+}
 
-	size_t dir_cnt = 0;
+void FilePanel::ApplyScanBatch(wxTimerEvent&)
+{
+    if(!m_scan)
+        return;
+    // Each scan has its own mailbox. Clear destroys that mailbox before a new scan starts.
+    const auto batch = m_scan->Take();
+    if(!batch)
+        return;
 
-	/* Canonical once, here: the per-file aggregation used to compare
-	   canonicalised directories against this path as typed, and a trailing
-	   separator made that comparison never succeed - the ancestor walk then
-	   ran to the drive root, whose parent is itself, and the UI thread never
-	   came back. DirectoryUsage owns that walk now, boundary included. */
-	const std::filesystem::path scan_root = std::filesystem::canonical(path);
-	DirectoryUsage usage(scan_root);
+    for(const auto& entry : batch->entries)
+    {
+        const auto parent = m_directories.find(entry.path.parent_path());
+        const auto name = entry.path.has_filename() ? entry.path.filename() : entry.path;
+        const auto item = tree->AppendItem(parent == m_directories.end() ? tree->GetRootItem() : parent->second,
+            DisplayPath(name), -1, -1, new TreePath(entry.path));
+        if(entry.bytes)
+            tree->SetItemText(item, 1, utils::GetDataUnit(*entry.bytes).c_str());
+        else
+            m_directories.emplace(entry.path, item);
+        if(parent != m_directories.end())
+        {
+            const auto grandparent = tree->GetItemParent(parent->second);
+            if(grandparent == tree->GetRootItem() || tree->GetItemParent(grandparent) == tree->GetRootItem())
+                tree->Expand(parent->second);
+        }
+    }
+    for(const auto& [directory, bytes] : batch->totals)
+    {
+        if(const auto item = m_directories.find(directory); item != m_directories.end())
+            tree->SetItemText(item->second, 1, utils::GetDataUnit(bytes).c_str());
+    }
 
-	std::filesystem::path root_path = path.filename();
-	if(root_path.empty())
-		root_path = path;
-	wxTreeListItem root = tree->GetRootItem();
-	wxTreeListItem root_item = tree->AppendItem(root, root_path.generic_wstring().c_str());
-	dir_map[DirectoryUsage::KeyOf(scan_root)] = root_item;
+    if(!batch->error.empty())
+    {
+        m_ProcessInfo->SetLabelText("Directory scan failed");
+        LOG(LogLevel::Error, "Directory scan failed: {}", batch->error);
+    }
+    else
+    {
+        m_ProcessInfo->SetLabelText(wxString::FromUTF8(std::format("{}: {} ({} directories, {} files)",
+            batch->done ? "Scan complete" : "Scanning", utils::GetDataUnit(batch->bytes),
+            batch->directories, batch->files)));
+    }
 
-	size_t cnt = 0;
-	try
-	{
-		wxTreeListItem item = root_item;
-		std::error_code ec;
-		for(auto p = std::filesystem::recursive_directory_iterator(path, std::filesystem::directory_options::skip_permission_denied, ec); p != std::filesystem::recursive_directory_iterator(); ++p)
-		{
-			if(m_IsAborted)
-				break;
-			auto parent_p = p->path().parent_path();
-			//DBG("path: %s, depth: %d, parent: %s\n", p->path().generic_string().c_str(), p.depth(), parent_p.generic_string().c_str());
-
-			std::filesystem::path rel_path = p->path().lexically_proximate(path);
-			std::filesystem::path curr_path = p->path();
-			std::filesystem::path dir_without_filename = curr_path;
-			dir_without_filename.remove_filename();
-			dir_without_filename = std::filesystem::canonical(dir_without_filename);
-			bool is_file = false;
-			try
-			{
-				is_file = std::filesystem::is_regular_file(curr_path);
-			}
-			catch(...)
-			{
-				continue;
-			}
-			//DBGW(L"f: %d, %s\n", is_file, p.path().c_str());
-
-			try
-			{
-				if(is_file)
-				{
-					size_t fsize = std::filesystem::file_size(curr_path);
-					std::string str = utils::GetDataUnit(fsize);
-
-					auto it = dir_map.find(DirectoryUsage::KeyOf(parent_p));
-					wxTreeListItem file_parent = it != dir_map.end() ? it->second : item;
-					wxTreeListItem child_item = tree->AppendItem(file_parent, curr_path.filename().generic_wstring().c_str());
-					tree->SetItemText(child_item, 1, str.c_str());
-					if(p.depth() < 1)
-						tree->Expand(child_item);
-
-					usage.AddFile(dir_without_filename, fsize);
-				}
-				else
-				{
-					auto it = dir_map.find(DirectoryUsage::KeyOf(parent_p));
-					wxTreeListItem dir_parent = it != dir_map.end() ? it->second : item;
-					wxTreeListItem child_item = tree->AppendItem(dir_parent, curr_path.filename().generic_wstring().c_str());
-					if(p.depth() < 1)
-						tree->Expand(child_item);
-					dir_map[DirectoryUsage::KeyOf(curr_path)] = child_item;
-					if(it == dir_map.end())
-						item = child_item;
-					dir_cnt++;
-				}
-			}
-			catch(...)
-			{
-				//LOG(LogLevel::Critical, "Exception: {}", boost::current_exception_diagnostic_information().c_str()); /* #include "boost/exception/diagnostic_information.hpp" */
-				continue;
-			}
-
-			if(++cnt > YIELD_AFTER_PROCESSED_NUM_ENTRIES)
-			{
-				std::string file_sizes_str = utils::GetDataUnit(usage.TotalBytes());
-				std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
-				int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
-
-				m_ProcessInfo->SetLabelText(wxString::Format("Processing ongoing: %s (%lld dirs, %lld files - total: %lld) - elapsed: %.3fms", file_sizes_str, dir_cnt, usage.FileCount(),
-					dir_cnt + usage.FileCount(), (double)dif / 1000000.0));
-				cnt = 0;
-				wxYield();
-			}
-		}
-
-		std::string file_sizes_str = utils::GetDataUnit(usage.TotalBytes());
-		std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
-		int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
-
-		m_ProcessInfo->SetLabelText(wxString::Format("Processing done: %s (%lld dirs, %lld files - total: %lld) - elapsed: %.3fms", file_sizes_str, dir_cnt, usage.FileCount(),
-			dir_cnt + usage.FileCount(), (double)dif / 1000000.0));
-	}
-	catch(const std::exception& e)
-	{
-		std::string file_sizes_str = utils::GetDataUnit(usage.TotalBytes());
-		std::chrono::steady_clock::time_point t2 = std::chrono::steady_clock::now();
-		int64_t dif = std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count();
-
-		m_ProcessInfo->SetLabelText(wxString::Format("Processing failed: %s (%lld dirs, %lld files - total: %lld) - elapsed: %.3fms", file_sizes_str, dir_cnt, usage.FileCount(),
-			dir_cnt + usage.FileCount(), (double)dif / 1000000.0));
-		LOG(LogLevel::Error, "Exception: {}", e.what());
-	}
-
-	for(auto& [key, dir_item] : dir_map)  /* finally update base directories */
-	{
-		const DirectoryUsage::Usage* used = usage.FindByKey(key);
-		if(used && used->bytes != 0)
-			tree->SetItemText(dir_item, 1, utils::GetDataUnit(used->bytes).c_str());
-	}
+    if(batch->done)
+    {
+        m_scanTimer.Stop();
+        m_scan.reset();
+    }
 }
 
 FilePanel::~FilePanel()
 {
-	m_IsAborted = true;
+    m_scanTimer.Stop();
+    if(m_scan)
+        m_scan->Cancel();
 }
 
 void FilePanel::ClearTree()
 {
-	tree->DeleteAllItems();
-	dir_map.clear();
-	m_IsAborted = false;
+    m_scanTimer.Stop();
+    if(m_scan)
+        m_scan->Cancel();
+    m_scan.reset();
+    tree->DeleteAllItems();
+    m_directories.clear();
+    m_ProcessInfo->SetLabelText("No info available");
 }

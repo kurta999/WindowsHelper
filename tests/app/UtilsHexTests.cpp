@@ -107,6 +107,16 @@ TEST(UtilsHexTest, TheRawPointerOverloadHonoursTheLengthRatherThanANulTerminator
 
 /* --- Text to bytes --- */
 
+template<typename T>
+concept HexDestination = requires(std::span<T> output)
+{
+    utils::ConvertHexStringToBuffer("AA", output);
+};
+
+static_assert(HexDestination<std::uint8_t>);
+static_assert(!HexDestination<std::uint16_t>);
+static_assert(!HexDestination<const std::uint8_t>);
+
 TEST(UtilsHexTest, AHexStringIsDecodedIntoTheBufferAndTheLengthIsReported)
 {
     std::array<std::uint8_t, 8> buffer{};

@@ -1,9 +1,15 @@
 #include "SettingsIniDocument.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <cerrno>
 #include <cctype>
+#include <chrono>
+#include <cstdio>
+#include <cstdint>
 #include <fstream>
 #include <limits>
+#include <thread>
 
 #ifdef _WIN32
 /* MoveFileExW: std::filesystem::rename maps to it, but without
@@ -14,6 +20,8 @@
 #define NOMINMAX
 #endif
 #include <Windows.h>
+#else
+#include <unistd.h>
 #endif
 
 namespace
@@ -284,37 +292,85 @@ bool SettingsIniDocument::LoadFromFile(const std::filesystem::path& path, std::s
 
 bool SettingsIniDocument::SaveToFileAtomically(const std::filesystem::path& path, std::string& error) const
 {
-    const std::filesystem::path settings_path = std::filesystem::absolute(path).lexically_normal();
-    std::filesystem::path temporary_path = settings_path;
-    temporary_path += ".tmp";
+    return settings_ini::WriteAtomically(path, Render(), error);
+}
 
-    std::ofstream output(temporary_path, std::ios::binary | std::ios::trunc);
-    if(!output.is_open())
+bool settings_ini::WriteAtomically(const std::filesystem::path& path, std::string_view contents,
+    std::string& error)
+{
+    error.clear();
+    std::error_code path_error;
+    const auto settings_path = std::filesystem::absolute(path, path_error).lexically_normal();
+    if(path_error)
     {
-        error = "Unable to open the temporary settings file for writing";
+        error = "Unable to resolve the settings path: " + path_error.message();
         return false;
     }
-    output << Render();
-    output.flush();
-    if(!output)
-    {
-        error = "Failed while writing the temporary settings file";
-        output.close();
-        std::error_code remove_error;
-        std::filesystem::remove(temporary_path, remove_error);
-        return false;
-    }
-    output.close();
 
 #ifdef _WIN32
-    if(!MoveFileExW(temporary_path.c_str(), settings_path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+    const auto process_id = GetCurrentProcessId();
+#else
+    const auto process_id = getpid();
+#endif
+    static std::atomic<std::uint64_t> next_temp_id{ 0 };
+    std::filesystem::path temporary_path;
+    std::FILE* output = nullptr;
+    for(unsigned attempt = 0; attempt != 32; ++attempt)
     {
-        error = "Unable to replace " + settings_path.filename().generic_string()
-            + " (Windows error " + std::to_string(GetLastError()) + ")";
-        std::error_code remove_error;
-        std::filesystem::remove(temporary_path, remove_error);
+        temporary_path = settings_path;
+        temporary_path += "." + std::to_string(process_id) + "." +
+            std::to_string(next_temp_id.fetch_add(1, std::memory_order_relaxed)) + ".tmp";
+#ifdef _WIN32
+        const int open_result = _wfopen_s(&output, temporary_path.c_str(), L"wbx");
+#else
+        output = std::fopen(temporary_path.c_str(), "wbx");
+        const int open_result = output ? 0 : errno;
+#endif
+        if(output)
+            break;
+        if(open_result != EEXIST)
+        {
+            error = "Unable to create a temporary settings file: " +
+                std::error_code(open_result, std::generic_category()).message();
+            return false;
+        }
+    }
+    if(!output)
+    {
+        error = "Unable to find an unused temporary settings filename";
         return false;
     }
+
+    const bool written = contents.empty() || std::fwrite(contents.data(), 1, contents.size(), output) == contents.size();
+    const bool closed = std::fclose(output) == 0;
+    if(!written || !closed)
+    {
+        std::error_code remove_error;
+        std::filesystem::remove(temporary_path, remove_error);
+        error = "Failed while writing or closing the temporary settings file";
+        return false;
+    }
+
+#ifdef _WIN32
+    DWORD replace_error = ERROR_SUCCESS;
+    for(unsigned attempt = 0; attempt != 6; ++attempt)
+    {
+        if(MoveFileExW(temporary_path.c_str(), settings_path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            return true;
+        replace_error = GetLastError();
+        // A simultaneous replacement can temporarily hold the destination open.
+        if(replace_error != ERROR_SHARING_VIOLATION && replace_error != ERROR_LOCK_VIOLATION &&
+            replace_error != ERROR_ACCESS_DENIED && replace_error != ERROR_ALREADY_EXISTS &&
+            replace_error != ERROR_FILE_EXISTS)
+            break;
+        if(attempt != 5)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    std::error_code remove_error;
+    std::filesystem::remove(temporary_path, remove_error);
+    error = "Unable to replace " + settings_path.filename().generic_string()
+        + " (Windows error " + std::to_string(replace_error) + ")";
+    return false;
 #else
     std::error_code rename_error;
     std::filesystem::rename(temporary_path, settings_path, rename_error);
@@ -326,6 +382,6 @@ bool SettingsIniDocument::SaveToFileAtomically(const std::filesystem::path& path
         std::filesystem::remove(temporary_path, remove_error);
         return false;
     }
-#endif
     return true;
+#endif
 }

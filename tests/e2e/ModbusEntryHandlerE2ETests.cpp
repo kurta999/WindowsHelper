@@ -405,6 +405,30 @@ TEST_F(ModbusEntryHandlerTest, ChangedRowsAreQueuedToThePanelHelper)
     EXPECT_TRUE(helper.ChangedRows(IModbusValueObserver::Table::Holding).contains(1));
 }
 
+TEST_F(ModbusEntryHandlerTest, QueuesBitAndRegisterChangesAbove255)
+{
+    for(std::size_t index = 0; index <= 300; ++index)
+    {
+        Device().coils.push_back(Reg("coil" + std::to_string(index), index, MBT_BOOL));
+        Device().holding.push_back(Reg("register" + std::to_string(index), index));
+    }
+    for(std::uint16_t offset : { std::uint16_t{ 255 }, std::uint16_t{ 256 }, std::uint16_t{ 300 } })
+    {
+        slave->SetCoil(offset, true);
+        slave->SetHoldingRegister(offset, 1);
+    }
+    Start();
+    ASSERT_TRUE(WaitForLink());
+    const std::set<std::size_t> wanted{ 255, 256, 300 };
+    EXPECT_TRUE(WaitUntil([&]
+    {
+        return helper.ChangedRows(IModbusValueObserver::Table::Coils) == wanted &&
+            helper.ChangedRows(IModbusValueObserver::Table::Holding) == wanted;
+    }, POLL_TIMEOUT));
+    EXPECT_EQ(helper.ChangedRows(IModbusValueObserver::Table::Coils), wanted);
+    EXPECT_EQ(helper.ChangedRows(IModbusValueObserver::Table::Holding), wanted);
+}
+
 /* --- Writes --- */
 
 TEST_F(ModbusEntryHandlerTest, EditCoilIsFlushedToTheDeviceAndPolledBack)

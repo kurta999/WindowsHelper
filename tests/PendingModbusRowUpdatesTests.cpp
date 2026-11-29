@@ -12,10 +12,10 @@ TEST(PendingModbusRowUpdates, CoalescesRowsUntilGuiConsumesThem)
 {
     PendingModbusRowUpdates updates;
 
-    updates.Add({ 7, 2, 7 });
-    updates.Add({ 3, 2 });
+    updates.Add({ 300, 255, 300 });
+    updates.Add({ 256, 255 });
 
-    EXPECT_EQ(updates.Take(), (std::vector<uint8_t>{ 2, 3, 7 }));
+    EXPECT_EQ(updates.Take(), (std::vector<std::size_t>{ 255, 256, 300 }));
     EXPECT_TRUE(updates.Take().empty());
 }
 
@@ -31,7 +31,7 @@ TEST(PendingModbusRowUpdates, WorkerCanFinishAfterGuiStopsConsumingUpdates)
     ASSERT_EQ(worker.wait_for(250ms), std::future_status::ready)
         << "Queuing a grid update must not depend on the GUI event loop";
     worker.get();
-    EXPECT_EQ(updates.Take(), (std::vector<uint8_t>{ 1, 4, 9 }));
+    EXPECT_EQ(updates.Take(), (std::vector<std::size_t>{ 1, 4, 9 }));
 }
 
 TEST(PendingModbusRowUpdates, ClearDiscardsRowsFromThePreviousDevice)

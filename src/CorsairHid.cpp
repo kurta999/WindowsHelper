@@ -6,6 +6,7 @@
 #include "SettingsReader.hpp"
 #include "SettingsWriter.hpp"
 #include <ostream>
+#include <string_view>
 #include "interface/IKeySink.hpp"
 #include "platform/HidApiAccess.hpp"
 
@@ -89,9 +90,9 @@ bool CorsairHid::ExecuteInitSequence()
     auto* device_info = devices.get();
     while(device_info != nullptr)
     {
-        const auto product = device_info->product_string ? NarrowLogText(std::wstring_view(device_info->product_string)) : std::string{};
+        const std::wstring_view product(device_info->product_string ? device_info->product_string : L"");
         LOG(LogLevel::Normal, "HID Device: \"{}\", VID: 0x{:X}, PID: 0x{:X}, UsagePage: 0x{:X}, Usage: 0x{:X}",
-            product, device_info->vendor_id, device_info->product_id, device_info->usage_page, device_info->usage);
+            NarrowLogText(product), device_info->vendor_id, device_info->product_id, device_info->usage_page, device_info->usage);
             
         if(device_info->vendor_id == 0x1B1C && device_info->product_id == 0x1B11 && device_info->usage_page == 0xFFC0 && device_info->usage == 2)  /* K95 RGB (older) with 18 macro keys */
         {
@@ -102,8 +103,7 @@ bool CorsairHid::ExecuteInitSequence()
             break;
         }
 
-        if(device_info->product_string &&
-            std::wstring(device_info->product_string).find(L"Corsair Gaming K95") != std::wstring::npos)  /* Corsair Gaming K95 RGB PLATINUM Keyboard */
+        if(product.contains(L"Corsair Gaming K95"))  /* Corsair Gaming K95 RGB PLATINUM Keyboard */
         {
             m_DeviceType = CorsairDeviceType::K95_PLATINUM;
             m_DeviceName = "Corsair K95 RGB PLATINUM";

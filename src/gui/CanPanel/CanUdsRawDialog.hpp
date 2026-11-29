@@ -2,6 +2,8 @@
 
 #include <wx/wx.h>
 
+#include <thread>
+
 class CanEntryHandler;
 
 class CanUdsRawDialog : public wxDialog
@@ -35,6 +37,7 @@ protected:
 
 private:
     void HandleFrameSending();
+    void CancelSequence();
 
     CanEntryHandler& m_Handler;
 
@@ -45,7 +48,8 @@ private:
     uint32_t m_LastDelayBetweenFrames = 0;
     uint32_t m_LastRecvWaitingTime = 0;
     std::string m_LastUdsInput;
-    std::future<bool> m_isotp_future;
+    std::size_t m_sequenceId = 0;
+    std::jthread m_worker;
 
     bool m_IsApplyClicked = false;
 

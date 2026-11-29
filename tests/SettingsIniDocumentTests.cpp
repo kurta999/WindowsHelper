@@ -2,6 +2,11 @@
 
 #include "SettingsIniDocument.hpp"
 
+#include <barrier>
+#include <chrono>
+#include <future>
+#include <iostream>
+
 TEST_CASE(SettingsIniDocumentChangesOnlyTheSelectedMacroBinding)
 {
     const std::string original =
@@ -116,5 +121,48 @@ TEST_CASE(SettingsIniDocumentReportsAnUnreadableFile)
     std::string error;
     EXPECT_TRUE(!document.LoadFromFile("does-not-exist-anywhere.ini", error));
     EXPECT_TRUE(!error.empty());
+}
+
+TEST_CASE(SettingsWritersLeaveOneCompleteFileAndCleanUpTheirOwnTemporaries)
+{
+    namespace fs = std::filesystem;
+    const auto directory = fs::current_path() / ("settings-test-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ASSERT_TRUE(fs::create_directory(directory));
+    struct Cleanup
+    {
+        const fs::path& directory;
+        ~Cleanup() { std::error_code error; fs::remove_all(directory, error); }
+    } cleanup{ directory };
+
+    const auto path = directory / "settings.ini";
+    const std::string first = "[Test]\nValue = " + std::string(256 * 1024, 'a') + "\n";
+    const std::string second = "[Test]\nValue = " + std::string(256 * 1024, 'b') + "\n";
+    std::barrier start(2);
+    auto save = [&](const std::string& value)
+    {
+        std::string error;
+        start.arrive_and_wait();
+        const bool saved = settings_ini::WriteAtomically(path, value, error);
+        if(!saved)
+            std::cerr << error << '\n';
+        return saved;
+    };
+    auto writer = std::async(std::launch::async, [&] { return save(first); });
+    EXPECT_TRUE(save(second));
+    EXPECT_TRUE(writer.get());
+
+    std::string error;
+    SettingsIniDocument saved;
+    ASSERT_TRUE(saved.LoadFromFile(path, error));
+    const auto contents = saved.Render();
+    EXPECT_TRUE(contents == first || contents == second);
+    EXPECT_EQ(std::distance(fs::directory_iterator(directory), fs::directory_iterator()), 1);
+
+    const auto blocked = directory / "destination";
+    ASSERT_TRUE(fs::create_directory(blocked));
+    EXPECT_TRUE(!settings_ini::WriteAtomically(blocked, first, error));
+    EXPECT_TRUE(fs::is_directory(blocked));
+    EXPECT_EQ(std::distance(fs::directory_iterator(directory), fs::directory_iterator()), 2);
 }
 

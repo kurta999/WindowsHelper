@@ -4,14 +4,9 @@
 #include "ModbusTypeTraits.hpp"
 
 #include <array>
+#include <bit>
 #include <cstdint>
-#include <cstring>
 #include <vector>
-
-inline uint16_t SwapModbusBytes16(uint16_t value)
-{
-    return static_cast<uint16_t>((value << 8) | (value >> 8));
-}
 
 inline ModbusRegisterByteOrder ResolveModbusRegisterByteOrder(ModbusBitfieldType type,
     ModbusRegisterByteOrder byte_order)
@@ -27,7 +22,7 @@ inline ModbusRegisterByteOrder ResolveModbusRegisterByteOrder(ModbusBitfieldType
 inline uint16_t DecodeModbusRegister16(uint16_t word, ModbusRegisterByteOrder byte_order)
 {
     return ResolveModbusRegisterByteOrder(MBT_UI16, byte_order) == ModbusRegisterByteOrder::LittleEndian
-        ? SwapModbusBytes16(word) : word;
+        ? std::byteswap(word) : word;
 }
 
 inline uint32_t DecodeModbusRegister32(uint16_t first, uint16_t second, ModbusRegisterByteOrder byte_order)
@@ -37,9 +32,9 @@ inline uint32_t DecodeModbusRegister32(uint16_t first, uint16_t second, ModbusRe
         case ModbusRegisterByteOrder::BigEndian: return (static_cast<uint32_t>(first) << 16) | second;
         case ModbusRegisterByteOrder::LittleEndian: return (static_cast<uint32_t>(second) << 16) | first;
         case ModbusRegisterByteOrder::BigEndianByteSwap:
-            return (static_cast<uint32_t>(SwapModbusBytes16(first)) << 16) | SwapModbusBytes16(second);
+            return (static_cast<uint32_t>(std::byteswap(first)) << 16) | std::byteswap(second);
         case ModbusRegisterByteOrder::LittleEndianByteSwap:
-            return (static_cast<uint32_t>(SwapModbusBytes16(second)) << 16) | SwapModbusBytes16(first);
+            return (static_cast<uint32_t>(std::byteswap(second)) << 16) | std::byteswap(first);
         case ModbusRegisterByteOrder::Default: break;
     }
     return (static_cast<uint32_t>(second) << 16) | first;
@@ -47,10 +42,7 @@ inline uint32_t DecodeModbusRegister32(uint16_t first, uint16_t second, ModbusRe
 
 inline float DecodeModbusRegisterFloat(uint16_t first, uint16_t second, ModbusRegisterByteOrder byte_order)
 {
-    const uint32_t raw = DecodeModbusRegister32(first, second, byte_order);
-    float value = 0.0f;
-    std::memcpy(&value, &raw, sizeof(value));
-    return value;
+    return std::bit_cast<float>(DecodeModbusRegister32(first, second, byte_order));
 }
 
 inline uint64_t DecodeModbusRegister64(uint16_t first, uint16_t second, uint16_t third,
@@ -65,13 +57,13 @@ inline uint64_t DecodeModbusRegister64(uint16_t first, uint16_t second, uint16_t
             return (static_cast<uint64_t>(fourth) << 48) | (static_cast<uint64_t>(third) << 32) |
                 (static_cast<uint64_t>(second) << 16) | first;
         case ModbusRegisterByteOrder::BigEndianByteSwap:
-            return (static_cast<uint64_t>(SwapModbusBytes16(first)) << 48) |
-                (static_cast<uint64_t>(SwapModbusBytes16(second)) << 32) |
-                (static_cast<uint64_t>(SwapModbusBytes16(third)) << 16) | SwapModbusBytes16(fourth);
+            return (static_cast<uint64_t>(std::byteswap(first)) << 48) |
+                (static_cast<uint64_t>(std::byteswap(second)) << 32) |
+                (static_cast<uint64_t>(std::byteswap(third)) << 16) | std::byteswap(fourth);
         case ModbusRegisterByteOrder::LittleEndianByteSwap:
-            return (static_cast<uint64_t>(SwapModbusBytes16(fourth)) << 48) |
-                (static_cast<uint64_t>(SwapModbusBytes16(third)) << 32) |
-                (static_cast<uint64_t>(SwapModbusBytes16(second)) << 16) | SwapModbusBytes16(first);
+            return (static_cast<uint64_t>(std::byteswap(fourth)) << 48) |
+                (static_cast<uint64_t>(std::byteswap(third)) << 32) |
+                (static_cast<uint64_t>(std::byteswap(second)) << 16) | std::byteswap(first);
         case ModbusRegisterByteOrder::Default: break;
     }
     return (static_cast<uint64_t>(fourth) << 48) | (static_cast<uint64_t>(third) << 32) |
@@ -81,10 +73,7 @@ inline uint64_t DecodeModbusRegister64(uint16_t first, uint16_t second, uint16_t
 inline double DecodeModbusRegisterDouble(uint16_t first, uint16_t second, uint16_t third,
     uint16_t fourth, ModbusRegisterByteOrder byte_order)
 {
-    const uint64_t raw = DecodeModbusRegister64(first, second, third, fourth, byte_order);
-    double value = 0.0;
-    std::memcpy(&value, &raw, sizeof(value));
-    return value;
+    return std::bit_cast<double>(DecodeModbusRegister64(first, second, third, fourth, byte_order));
 }
 
 inline std::array<uint16_t, 2> EncodeModbusRegister32(uint32_t raw, ModbusRegisterByteOrder byte_order)
@@ -95,8 +84,8 @@ inline std::array<uint16_t, 2> EncodeModbusRegister32(uint32_t raw, ModbusRegist
     {
         case ModbusRegisterByteOrder::BigEndian: return { high, low };
         case ModbusRegisterByteOrder::LittleEndian: return { low, high };
-        case ModbusRegisterByteOrder::BigEndianByteSwap: return { SwapModbusBytes16(high), SwapModbusBytes16(low) };
-        case ModbusRegisterByteOrder::LittleEndianByteSwap: return { SwapModbusBytes16(low), SwapModbusBytes16(high) };
+        case ModbusRegisterByteOrder::BigEndianByteSwap: return { std::byteswap(high), std::byteswap(low) };
+        case ModbusRegisterByteOrder::LittleEndianByteSwap: return { std::byteswap(low), std::byteswap(high) };
         case ModbusRegisterByteOrder::Default: break;
     }
     return { low, high };
@@ -113,9 +102,9 @@ inline std::array<uint16_t, 4> EncodeModbusRegister64(uint64_t raw, ModbusRegist
         case ModbusRegisterByteOrder::BigEndian: return { w3, w2, w1, w0 };
         case ModbusRegisterByteOrder::LittleEndian: return { w0, w1, w2, w3 };
         case ModbusRegisterByteOrder::BigEndianByteSwap:
-            return { SwapModbusBytes16(w3), SwapModbusBytes16(w2), SwapModbusBytes16(w1), SwapModbusBytes16(w0) };
+            return { std::byteswap(w3), std::byteswap(w2), std::byteswap(w1), std::byteswap(w0) };
         case ModbusRegisterByteOrder::LittleEndianByteSwap:
-            return { SwapModbusBytes16(w0), SwapModbusBytes16(w1), SwapModbusBytes16(w2), SwapModbusBytes16(w3) };
+            return { std::byteswap(w0), std::byteswap(w1), std::byteswap(w2), std::byteswap(w3) };
         case ModbusRegisterByteOrder::Default: break;
     }
     return { w0, w1, w2, w3 };
@@ -124,7 +113,7 @@ inline std::array<uint16_t, 4> EncodeModbusRegister64(uint64_t raw, ModbusRegist
 inline uint16_t EncodeModbusRegister16(uint16_t raw, ModbusRegisterByteOrder byte_order)
 {
     return ResolveModbusRegisterByteOrder(MBT_UI16, byte_order) == ModbusRegisterByteOrder::LittleEndian
-        ? SwapModbusBytes16(raw) : raw;
+        ? std::byteswap(raw) : raw;
 }
 
 inline std::vector<uint16_t> EncodeModbusRegisterValue(const ModbusItem& item, uint64_t value)
@@ -144,16 +133,12 @@ inline std::vector<uint16_t> EncodeModbusRegisterValue(const ModbusItem& item, u
 
 inline std::vector<uint16_t> EncodeModbusRegisterFloatValue(const ModbusItem& item, float value)
 {
-    uint32_t raw = 0;
-    std::memcpy(&raw, &value, sizeof(raw));
-    const auto words = EncodeModbusRegister32(raw, item.m_NetworkByteOrder);
+    const auto words = EncodeModbusRegister32(std::bit_cast<uint32_t>(value), item.m_NetworkByteOrder);
     return { words.begin(), words.end() };
 }
 
 inline std::vector<uint16_t> EncodeModbusRegisterDoubleValue(const ModbusItem& item, double value)
 {
-    uint64_t raw = 0;
-    std::memcpy(&raw, &value, sizeof(raw));
-    const auto words = EncodeModbusRegister64(raw, item.m_NetworkByteOrder);
+    const auto words = EncodeModbusRegister64(std::bit_cast<uint64_t>(value), item.m_NetworkByteOrder);
     return { words.begin(), words.end() };
 }

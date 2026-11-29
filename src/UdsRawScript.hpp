@@ -1,8 +1,11 @@
 #pragma once
 
 #include "utils/HexBytes.hpp"
+#include "utils/NumberParsing.hpp"
 
+#include <chrono>
 #include <cstdint>
+#include <stop_token>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,8 +16,6 @@
 // with the sending and the sleeping, so the syntax - lines split on newlines
 // or semicolons, "DELAY:<ms>" directives, everything else hex with separators
 // allowed - existed only as the shape of one GUI loop and had no tests.
-// Parsing is this header now; the dialog keeps the sending and, deliberately,
-// the sleeping - blocking between frames is what that dialog does.
 namespace uds_raw
 {
 struct Step
@@ -64,20 +65,14 @@ struct Script
            the same shape the sscanf format accepted. */
         if(line.starts_with("DELAY") && line.size() > 6)
         {
-            int delay = 0;
-            bool numeric = false;
-            for(std::size_t index = 6; index < line.size(); ++index)
+            const auto digits = line.substr(6);
+            if(digits.front() >= '0' && digits.front() <= '9')
             {
-                const char c = line[index];
-                if(c < '0' || c > '9')
-                    break;
-                delay = delay * 10 + (c - '0');
-                numeric = true;
-            }
-            if(numeric)
-            {
-                script.steps.push_back({ Step::Kind::Delay, delay, {} });
-                continue;
+                if(const auto delay = utils::TryParse<int>(digits, utils::ParseMode::Prefix))
+                {
+                    script.steps.push_back({ Step::Kind::Delay, *delay, {} });
+                    continue;
+                }
             }
         }
 
@@ -98,5 +93,29 @@ struct Script
         script.steps.push_back({ Step::Kind::Frame, 0, std::move(*payload) });
     }
     return script;
+}
+
+template<typename Send, typename Wait>
+[[nodiscard]] bool Run(const Script& script, std::chrono::milliseconds frame_delay,
+    std::chrono::milliseconds response_wait, std::stop_token stop, Send&& send, Wait&& wait)
+{
+    for(const auto& step : script.steps)
+    {
+        if(stop.stop_requested())
+            return false;
+        if(step.kind == Step::Kind::Delay)
+            wait(std::chrono::milliseconds(step.delay_ms));
+        else
+        {
+            if(!send(step.payload))
+                return false;
+            wait(frame_delay);
+        }
+    }
+    if(stop.stop_requested())
+        return false;
+    // Receive traffic never extends this final wait.
+    wait(response_wait);
+    return !stop.stop_requested();
 }
 }

@@ -60,6 +60,16 @@ TEST(ModbusProtocol, RejectsOutOfRangeReadRequests)
     EXPECT_TRUE(modbus::BuildReadRequest(modbus::Transport::Rtu, 0, kUnit, kReadHolding, 0xFFFF, 1).Ok());
 }
 
+TEST(ModbusProtocol, BitReadsUseThePackedBitLimit)
+{
+    for(const auto function : { modbus::FC_ReadCoilStatus, modbus::FC_ReadInputStatus })
+    {
+        EXPECT_TRUE(modbus::BuildReadRequest(modbus::Transport::Tcp, 0, kUnit, function, 0, 2000).Ok());
+        EXPECT_EQ(modbus::BuildReadRequest(modbus::Transport::Tcp, 0, kUnit, function, 0, 2001).error,
+            modbus::ProtocolError::InvalidRequestRange);
+    }
+}
+
 TEST(ModbusProtocol, ParsesRtuHoldingRegisterResponse)
 {
     const std::vector<uint8_t> response = WithCrc({ kUnit, kReadHolding, 0x04, 0x12, 0x34, 0xAB, 0xCD });

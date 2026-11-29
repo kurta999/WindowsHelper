@@ -53,16 +53,52 @@ std::uint32_t CanIsoTpEndpoint::ResponseId() const
     return m_ResponseId;
 }
 
+CanIsoTpEndpoint::Addresses CanIsoTpEndpoint::ExchangeAddresses(Addresses addresses)
+{
+    std::scoped_lock lock(m_Mutex);
+    if(m_ResponseId != addresses.response)
+        m_Link.receive_status = ISOTP_RECEIVE_STATUS_IDLE;
+    return { std::exchange(m_Link.send_arbitration_id, addresses.request),
+        std::exchange(m_ResponseId, addresses.response) };
+}
+
 void CanIsoTpEndpoint::Send(std::uint32_t frame_id, const std::uint8_t* data, std::uint16_t size)
 {
     std::scoped_lock lock(m_Mutex);
-    isotp_send_with_id(&m_Link, frame_id, data, size);
+    if(!m_WaitingForSend)
+        isotp_send_with_id(&m_Link, frame_id, data, size);
+}
+
+bool CanIsoTpEndpoint::SendAndWait(std::uint32_t frame_id, std::span<const std::uint8_t> data,
+    std::stop_token stop)
+{
+    std::unique_lock lock(m_Mutex);
+    if(m_WaitingForSend || stop.stop_requested() || data.empty() || data.size() > sizeof(m_SendBuf) ||
+        isotp_send_with_id(&m_Link, frame_id, data.data(), static_cast<std::uint16_t>(data.size())) != ISOTP_RET_OK)
+        return false;
+    if(m_Link.send_status != ISOTP_SEND_STATUS_INPROGRESS)
+        return true;
+
+    m_WaitingForSend = true;
+    const bool finished = m_SendStateChanged.wait(lock, stop,
+        [this] { return m_Link.send_status != ISOTP_SEND_STATUS_INPROGRESS; });
+    m_WaitingForSend = false;
+    if(!finished)
+    {
+        // Only this transfer can be outstanding while the status is INPROGRESS.
+        m_Link.send_status = ISOTP_SEND_STATUS_IDLE;
+        return false;
+    }
+    return !stop.stop_requested() && m_Link.send_status == ISOTP_SEND_STATUS_IDLE;
 }
 
 void CanIsoTpEndpoint::Poll()
 {
     std::scoped_lock lock(m_Mutex);
+    const auto send_status = m_Link.send_status;
     isotp_poll(&m_Link);
+    if(send_status != m_Link.send_status)
+        m_SendStateChanged.notify_all();
 }
 
 std::optional<std::span<const std::uint8_t>> CanIsoTpEndpoint::OnCanFrame(
@@ -71,7 +107,10 @@ std::optional<std::span<const std::uint8_t>> CanIsoTpEndpoint::OnCanFrame(
     std::scoped_lock lock(m_Mutex);
 
     /* The library's signature is non-const; it does not write through it. */
+    const auto send_status = m_Link.send_status;
     isotp_on_can_message(&m_Link, const_cast<std::uint8_t*>(data), size);
+    if(send_status != m_Link.send_status)
+        m_SendStateChanged.notify_all();
 
     std::uint16_t received = 0;
     if(isotp_receive(&m_Link, m_MessageBuf, sizeof(m_MessageBuf), &received) != ISOTP_RET_OK)

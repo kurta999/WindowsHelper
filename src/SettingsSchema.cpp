@@ -35,26 +35,6 @@ constexpr std::array PAGE_NAMES{
     return static_cast<char>(std::tolower(static_cast<unsigned char>(value)));
 }
 
-// !\brief Case-insensitive substring search, matching what the setting used to
-// be read with.
-[[nodiscard]] bool IContains(std::string_view haystack, std::string_view needle)
-{
-    if(needle.empty())
-        return true;
-    if(haystack.size() < needle.size())
-        return false;
-
-    for(std::size_t start = 0; start + needle.size() <= haystack.size(); ++start)
-    {
-        std::size_t offset = 0;
-        while(offset < needle.size() && Lower(haystack[start + offset]) == Lower(needle[offset]))
-            ++offset;
-        if(offset == needle.size())
-            return true;
-    }
-    return false;
-}
-
 [[nodiscard]] std::string_view Trim(std::string_view value)
 {
     while(!value.empty() && std::isspace(static_cast<unsigned char>(value.front())))
@@ -300,7 +280,7 @@ std::uint16_t ParseUsedPages(std::string_view in)
     std::uint16_t pages = 0;
     for(const auto& page : PAGE_NAMES)
     {
-        if(IContains(in, page.name))
+        if(std::ranges::contains_subrange(in, page.name, {}, Lower, Lower))
             pages |= page.bit;
     }
     return pages;

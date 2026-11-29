@@ -473,7 +473,7 @@ public:
     virtual void RefreshItems() = 0;
 
     // !\brief Redraw only the rows of one table that actually changed.
-    virtual void QueueValueChanges(Table, const std::vector<uint8_t>&) { RefreshItems(); }
+    virtual void QueueValueChanges(Table, const std::vector<std::size_t>&) { RefreshItems(); }
 };
 
 // !\brief The communication-log view: recorded frames, and the moment the

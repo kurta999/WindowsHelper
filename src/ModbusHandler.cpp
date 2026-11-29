@@ -377,7 +377,7 @@ void ModbusEntryHandler::ApplyEditingOnHolding(size_t id, std::vector<std::strin
 void ModbusEntryHandler::HandleBoolReadingByOffset(const std::map<size_t, uint8_t>& reg,
     ModbusItemType& items, IModbusValueObserver::Table table)
 {
-    std::vector<uint8_t> changed_rows;
+    std::vector<std::size_t> changed_rows;
     {
         std::scoped_lock state_lock(m);
         for(size_t index = 0; index < items.size(); ++index)
@@ -388,8 +388,7 @@ void ModbusEntryHandler::HandleBoolReadingByOffset(const std::map<size_t, uint8_
             const auto value = reg.find(item->m_Offset);
             if(value == reg.end() || !item->m_Value.SetInteger(value->second))
                 continue;
-            if(index <= std::numeric_limits<uint8_t>::max())
-                changed_rows.push_back(static_cast<uint8_t>(index));
+            changed_rows.push_back(index);
         }
     }
     if(!changed_rows.empty())
@@ -403,7 +402,7 @@ void ModbusEntryHandler::HandleBoolReadingByOffset(const std::map<size_t, uint8_
 void ModbusEntryHandler::HandleRegisterReadingByOffset(const std::map<size_t, uint16_t>& reg,
     ModbusItemType& items, IModbusValueObserver::Table table)
 {
-    std::vector<uint8_t> changed_rows;
+    std::vector<std::size_t> changed_rows;
     auto word = [&](size_t offset) -> std::optional<uint16_t>
     {
         const auto found = reg.find(offset);
@@ -466,8 +465,8 @@ void ModbusEntryHandler::HandleRegisterReadingByOffset(const std::map<size_t, ui
                 changed = item->m_Value.SetInteger(value);
             }
 
-            if(changed && index <= std::numeric_limits<uint8_t>::max())
-                changed_rows.push_back(static_cast<uint8_t>(index));
+            if(changed)
+                changed_rows.push_back(index);
         }
     }
 

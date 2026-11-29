@@ -9,11 +9,13 @@
 #include <gtest/gtest.h>
 
 #include "SettingsReader.hpp"
+#include "SettingsIniDocument.hpp"
 
 #include <boost/property_tree/ini_parser.hpp>
 #include <boost/property_tree/ptree.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -176,6 +178,46 @@ TEST(SettingsBindingTest, TheRegistryPreservesRegistrationOrder)
     EXPECT_LT(written.find("[A]"), written.find("[B]"));
 
     settings->ClearBindings();
+}
+
+TEST(SettingsBindingTest, AFailedSerializationKeepsThePreviousSettingsFile)
+{
+    namespace fs = std::filesystem;
+    const auto previous_directory = fs::current_path();
+    const auto directory = previous_directory / ("settings-save-test-" +
+        std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ASSERT_TRUE(fs::create_directory(directory));
+    struct RestoreDirectory
+    {
+        const fs::path& previous;
+        const fs::path& temporary;
+        ~RestoreDirectory()
+        {
+            std::error_code error;
+            fs::current_path(previous, error);
+            fs::remove_all(temporary, error);
+        }
+    } restore{ previous_directory, directory };
+    fs::current_path(directory);
+
+    std::string error;
+    const std::string original = "[Previous]\nKey = 7\n";
+    ASSERT_TRUE(settings_ini::WriteAtomically("settings.ini", original, error)) << error;
+    struct FailedWrite : ThrowingBinding
+    {
+        void SaveSettings(std::ostream& out) const override
+        {
+            out << "[Partial]\n";
+            throw std::runtime_error("Serialization interrupted");
+        }
+    } failed;
+    Settings settings;
+    settings.RegisterBinding(failed);
+    settings.SaveFile(false);
+
+    SettingsIniDocument saved;
+    ASSERT_TRUE(saved.LoadFromFile("settings.ini", error)) << error;
+    EXPECT_EQ(saved.Render(), original);
 }
 
 TEST(SettingsBindingTest, EverySettingTheShippedFileDeclaresIsStillRequiredByTheSchema)

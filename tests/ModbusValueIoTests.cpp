@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -56,24 +57,24 @@ TEST_CASE(ModbusValueIoRoundTripsThroughFormatAndApply)
     ModbusDeviceLayout source = MakeLayout();
     source.coils[1]->m_Value.SetInteger(1);
     source.holding[0]->m_Value.SetInteger(4242);
-    source.holding[1]->m_Value.SetFloat(1.5f);
+    source.holding[1]->m_Value.SetFloat(2.0f);
+    source.holding[2]->m_Value.SetInteger(9007199254740993ULL);
 
     ModbusDeviceLayout target = MakeLayout();
     const auto writes = modbus_values::Apply(target, modbus_values::Format(source));
 
     EXPECT_EQ(target.coils[1]->m_Value.Integer(), 1ULL);
     EXPECT_EQ(target.holding[0]->m_Value.Integer(), 4242ULL);
-    EXPECT_TRUE(target.holding[1]->m_Value.Float() > 1.49f && target.holding[1]->m_Value.Float() < 1.51f);
+    EXPECT_EQ(target.holding[1]->m_Value.Float(), 2.0f);
+    EXPECT_EQ(target.holding[2]->m_Value.Integer(), 9007199254740993ULL);
 
-    /* Three writes, not four: Relay1 and Serial round-trip to the values they
-       already held, and an unchanged value queues nothing. */
-    EXPECT_EQ(writes.size(), std::size_t{ 3 });
+    EXPECT_EQ(writes.size(), std::size_t{ 4 });
 }
 
 TEST_CASE(ModbusValueIoQueuesAFloatWriteForAFloatRegister)
 {
     ModbusDeviceLayout layout = MakeLayout();
-    const auto writes = modbus_values::Apply(layout, "Holding Registers\nGain: 2.5\n");
+    const auto writes = modbus_values::Apply(layout, "Holding Registers\nGain: 25e-1\n");
 
     EXPECT_EQ(writes.size(), std::size_t{ 1 });
     EXPECT_TRUE(writes.size() == 1 && std::holds_alternative<ModbusFloatWrite>(writes[0]));
@@ -104,6 +105,12 @@ TEST_CASE(ModbusValueIoSurvivesMalformedLines)
     /* std::stoull threw std::invalid_argument out of the import on any of
        these, losing the whole file. */
     ModbusDeviceLayout layout = MakeLayout();
+    layout.holding[0]->m_Value.SetInteger(7);
+    layout.coils[0]->m_Value.SetInteger(1);
+    EXPECT_TRUE(modbus_values::Apply(layout, "Coils\nRelay1: notfalse\nHolding Registers\n"
+        "Setpoint: nope\nSetpoint: 65536\nSetpoint: 10 junk\n").empty());
+    EXPECT_EQ(layout.holding[0]->m_Value.Integer(), 7ULL);
+    EXPECT_EQ(layout.coils[0]->m_Value.Integer(), 1ULL);
     const auto writes = modbus_values::Apply(layout,
         "Holding Registers\n"
         "Setpoint: not-a-number\n"
@@ -115,6 +122,19 @@ TEST_CASE(ModbusValueIoSurvivesMalformedLines)
     EXPECT_EQ(layout.holding[0]->m_Value.Integer(), 11ULL);
 }
 
+TEST_CASE(ModbusValueIoParsesDoubleAndLegacySignedBits)
+{
+    ModbusDeviceLayout layout;
+    layout.holding.push_back(MakeItem("Ratio", MBT_DOUBLE));
+    layout.holding.push_back(MakeItem("Signed", MBT_I16));
+    const auto writes = modbus_values::Apply(layout, "Holding Registers\nRatio: 125e-2\nSigned: -2\n");
+    ASSERT_EQ(writes.size(), std::size_t{ 2 });
+    EXPECT_TRUE(std::holds_alternative<ModbusDoubleWrite>(writes[0]));
+    EXPECT_EQ(layout.holding[0]->m_Value.Double(), 1.25);
+    EXPECT_EQ(layout.holding[1]->m_Value.Integer(), 65534ULL);
+    EXPECT_TRUE(modbus_values::Apply(layout, "Holding Registers\nSigned: 65534\n").empty());
+}
+
 TEST_CASE(ModbusValueIoAcceptsCarriageReturnLineEndings)
 {
     /* An exported file that has been through a Windows editor comes back with
@@ -124,6 +144,16 @@ TEST_CASE(ModbusValueIoAcceptsCarriageReturnLineEndings)
 
     EXPECT_EQ(writes.size(), std::size_t{ 1 });
     EXPECT_EQ(layout.holding[0]->m_Value.Integer(), 33ULL);
+}
+
+TEST_CASE(ModbusValueIoReadsOnlyTheSuppliedView)
+{
+    ModbusDeviceLayout layout = MakeLayout();
+    constexpr std::string_view dump = "Holding Registers\nSetpoint: 1234";
+    const auto writes = modbus_values::Apply(layout, dump.substr(0, dump.size() - 2));
+
+    EXPECT_EQ(writes.size(), std::size_t{ 1 });
+    EXPECT_EQ(layout.holding[0]->m_Value.Integer(), 12ULL);
 }
 
 TEST_CASE(ModbusValueIoClearResetsEveryTable)

@@ -93,7 +93,7 @@ using namespace std::chrono_literals;
    jthread overload every worker in the tree actually uses, so it could not
    have built a target anyway. A new platform needs the full set. */
 
-	std::string GetDataUnit(size_t input)
+	std::string GetDataUnit(std::uintmax_t input)
 	{
 		float fInput = static_cast<float>(input);
 

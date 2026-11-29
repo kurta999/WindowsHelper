@@ -114,6 +114,7 @@ enum ModbusFunctionCodes : uint8_t
 
 // !\brief The MBAP header a TCP frame carries in front of the PDU.
 inline constexpr size_t kMbapHeaderSize = 6;
+inline constexpr uint16_t kMaxBitsPerRead = 2000;
 
 // !\brief Build a ForceSingleCoil request. A coil is written as 0xFF00 or 0x0000.
 inline FrameResult BuildWriteCoilRequest(Transport transport, uint16_t transaction_id,
@@ -213,7 +214,8 @@ inline size_t ExpectedResponseLength(Transport transport, const std::vector<uint
 inline FrameResult BuildReadRequest(Transport transport, uint16_t transaction_id, uint8_t unit_id,
     uint8_t function_code, uint16_t offset, uint16_t count)
 {
-    if(!IsValidReadRange(offset, count))
+    const bool reads_bits = function_code == FC_ReadCoilStatus || function_code == FC_ReadInputStatus;
+    if(!IsValidReadRange(offset, count, reads_bits ? kMaxBitsPerRead : uint16_t{ 125 }))
         return { ProtocolError::InvalidRequestRange, {} };
 
     std::vector<uint8_t> frame;

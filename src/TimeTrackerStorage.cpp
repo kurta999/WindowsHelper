@@ -414,7 +414,7 @@ bool TimeTrackerStorage::Issue(const time_tracker_billing::Invoice& invoice)
     const auto companies = Companies();
     const auto supplier = BillingSupplier();
     if(!companies || !supplier || *supplier != invoice.supplier ||
-       std::ranges::find(*companies, invoice.company) == companies->end() || invoice.entries.empty())
+       !std::ranges::contains(*companies, invoice.company) || invoice.entries.empty())
     {
         m_lastError = "Billing details changed. Reopen the invoice draft.";
         return FinishTransaction(false);
@@ -426,7 +426,7 @@ bool TimeTrackerStorage::Issue(const time_tracker_billing::Invoice& invoice)
         return FinishTransaction(false);
     for(const auto& entry : invoice.entries)
     {
-        if(std::ranges::find(*current, entry) == current->end())
+        if(!std::ranges::contains(*current, entry))
         {
             m_lastError = "The selected time entries changed. Reopen the invoice draft.";
             return FinishTransaction(false);

@@ -9,12 +9,14 @@
 #include <wx/listctrl.h>
 #include <wx/splitter.h>
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <deque>
 #include <initializer_list>
 #include <map>
 #include <stdexcept>
+#include <string_view>
 
 namespace mqtt
 {
@@ -466,7 +468,7 @@ long Selection(wxListCtrl* list)
 std::string Csv(std::string text)
 {
     const auto first = text.find_first_not_of(" \t\r\n");
-    if(first != text.npos && std::string_view("=+-@").find(text[first]) != text.npos)
+    if(first != text.npos && std::string_view("=+-@").contains(text[first]))
         text.insert(text.begin(), '\'');
     std::string escaped = "\"";
     for(const char value : text)
@@ -1113,8 +1115,8 @@ struct Panel::Impl
             return;
         std::erase_if(subscriptionResults, [&](const auto& item)
         {
-            return item.first.first == active && std::ranges::find(profile->subscriptions,
-                item.first.second, &Subscription::filter) == profile->subscriptions.end();
+            return item.first.first == active && !std::ranges::contains(profile->subscriptions,
+                item.first.second, &Subscription::filter);
         });
         long row = 0;
         for(const auto& sub : profile->subscriptions)

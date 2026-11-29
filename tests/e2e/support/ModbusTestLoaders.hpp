@@ -227,7 +227,7 @@ public:
         ++refresh_count;
     }
 
-    void QueueValueChanges(IModbusValueObserver::Table table, const std::vector<std::uint8_t>& rows) override
+    void QueueValueChanges(IModbusValueObserver::Table table, const std::vector<std::size_t>& rows) override
     {
         std::scoped_lock lock(m_mutex);
         for(const auto row : rows)
@@ -235,11 +235,11 @@ public:
         ++queue_count;
     }
 
-    [[nodiscard]] std::set<std::uint8_t> ChangedRows(IModbusValueObserver::Table table) const
+    [[nodiscard]] std::set<std::size_t> ChangedRows(IModbusValueObserver::Table table) const
     {
         std::scoped_lock lock(m_mutex);
         const auto found = changed.find(table);
-        return found == changed.end() ? std::set<std::uint8_t>{} : found->second;
+        return found == changed.end() ? std::set<std::size_t>{} : found->second;
     }
 
     [[nodiscard]] int RefreshCount() const
@@ -263,7 +263,7 @@ public:
 
 private:
     mutable std::mutex m_mutex;
-    std::map<IModbusValueObserver::Table, std::set<std::uint8_t>> changed;
+    std::map<IModbusValueObserver::Table, std::set<std::size_t>> changed;
     int queue_count = 0;
     int refresh_count = 0;
     int max_entries_reached = 0;

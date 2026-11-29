@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string_view>
@@ -86,25 +87,12 @@ struct Line
 // here leaves the parsing dependency-free and unit testable.
 [[nodiscard]] constexpr bool ContainsIgnoringCase(std::string_view haystack, std::string_view needle)
 {
-    if(needle.empty())
-        return true;
-    if(needle.size() > haystack.size())
-        return false;
-
     const auto lower = [](char c) constexpr
     {
         return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
     };
 
-    for(std::size_t start = 0; start + needle.size() <= haystack.size(); ++start)
-    {
-        std::size_t i = 0;
-        while(i < needle.size() && lower(haystack[start + i]) == lower(needle[i]))
-            ++i;
-        if(i == needle.size())
-            return true;
-    }
-    return false;
+    return std::ranges::contains_subrange(haystack, needle, {}, lower, lower);
 }
 
 // !\brief Whether a parsed line passes both filters. An empty filter passes.

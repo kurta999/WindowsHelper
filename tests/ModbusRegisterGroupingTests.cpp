@@ -261,6 +261,24 @@ TEST(ModbusRegisterGrouping, EmptyInputStatusConfigurationPerformsNoReads)
     EXPECT_EQ(read_count, 0);
 }
 
+TEST(ModbusRegisterGrouping, SplitsLongBitRangesAndKeepsChunkOffsets)
+{
+    ModbusItemType items;
+    items.push_back(MakeItem(0, ModbusBitfieldType::MBT_BOOL));
+    items.back()->m_RegisterSize = 2001;
+    std::vector<std::pair<uint16_t, uint16_t>> calls;
+    const auto result = ReadGroupedModbusBits(items, kBranchA,
+        [&](uint16_t offset, uint16_t count) -> std::optional<std::vector<uint8_t>>
+        {
+            calls.emplace_back(offset, count);
+            return std::vector<uint8_t>((count + 7) / 8, offset == 3000 ? 0x01 : 0x00);
+        }, 1000);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(calls, (std::vector<std::pair<uint16_t, uint16_t>>{ { 1000, 2000 }, { 3000, 1 } }));
+    EXPECT_EQ(result->values.at(1999), 0);
+    EXPECT_EQ(result->values.at(2000), 1);
+}
+
 TEST(ModbusRegisterGrouping, FailsInputStatusReadWhenPackedResponseIsTooShort)
 {
     ModbusItemType items;

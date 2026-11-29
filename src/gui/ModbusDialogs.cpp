@@ -4,6 +4,8 @@
 #include "ModbusMasterPanel.hpp"
 #include "MainFrameAccess.hpp"
 
+#include <ranges>
+
 ModbusDataEditDialog::ModbusDataEditDialog(wxWindow* parent)
     : wxDialog(parent, wxID_ANY, "Modbus Style editor", wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
 {
@@ -91,10 +93,8 @@ void ModbusConditionalColorsDialog::CreateRuleControls(wxSizer* parent, size_t i
 void ModbusConditionalColorsDialog::ShowDialog(const std::array<ModbusConditionalColorRule, 2>& rules)
 {
     m_rules = rules;
-    for(size_t index = 0; index < rules.size(); ++index)
+    for(auto&& [rule, controls] : std::views::zip(rules, m_controls))
     {
-        const auto& rule = rules[index];
-        auto& controls = m_controls[index];
         controls.comparison->SetSelection(ComparisonToChoice(rule.comparison));
         controls.value->SetValue(rule.value);
         controls.useColor->SetValue(rule.color.has_value());
@@ -108,10 +108,8 @@ void ModbusConditionalColorsDialog::ShowDialog(const std::array<ModbusConditiona
 
 void ModbusConditionalColorsDialog::OnApply(wxCommandEvent&)
 {
-    for(size_t index = 0; index < m_rules.size(); ++index)
+    for(auto&& [rule, controls] : std::views::zip(m_rules, m_controls))
     {
-        auto& rule = m_rules[index];
-        const auto& controls = m_controls[index];
         rule.comparison = ChoiceToComparison(controls.comparison->GetSelection());
         rule.value = controls.value->GetValue();
         rule.color = controls.useColor->GetValue()

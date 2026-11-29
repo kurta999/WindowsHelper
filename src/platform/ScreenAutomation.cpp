@@ -299,7 +299,7 @@ bool ScreenAutomation::BringWindowToForeground(const std::string& process_name, 
     for(unsigned i = 0; i < count; ++i)
     {
         const auto window = windows[i];
-        if(IsWindowForProcess(client.get(), window, process_name) && WindowTitle(client.get(), window).find(window_name) != std::string::npos)
+        if(IsWindowForProcess(client.get(), window, process_name) && WindowTitle(client.get(), window).contains(window_name))
             return xdo_activate_window(client.get(), window) == 0 || xdo_focus_window(client.get(), window) == 0;
     }
     return false;

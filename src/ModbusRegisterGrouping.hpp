@@ -1,6 +1,7 @@
 #pragma once
 
 #include "interface/IModbusEntry.hpp"
+#include "ModbusProtocol.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -92,19 +93,27 @@ std::optional<GroupedModbusBitReadResult> ReadGroupedModbusBits(
     GroupedModbusBitReadResult result;
     for(const auto& range : BuildContiguousModbusRegisterRanges(items, branch))
     {
-        if(range.offset > static_cast<size_t>(std::numeric_limits<uint16_t>::max()) - base_offset ||
-            range.count > static_cast<size_t>(std::numeric_limits<uint16_t>::max()))
+        constexpr size_t address_count = 0x10000;
+        if(range.offset >= address_count - base_offset ||
+            range.count > address_count - base_offset - range.offset)
         {
             ++result.failed_read_count;
             continue;
         }
-        auto packed = read_bits(static_cast<uint16_t>(base_offset + range.offset),
-            static_cast<uint16_t>(range.count));
-        ++result.read_count;
-        if(!packed.has_value() || packed->size() < (range.count + 7) / 8)
-            return std::nullopt;
-        for(size_t i = 0; i < range.count; ++i)
-            result.values[range.offset + i] = static_cast<uint8_t>((packed->at(i / 8) >> (i % 8)) & 1);
+
+        size_t consumed = 0;
+        while(consumed < range.count)
+        {
+            const size_t count = std::min<size_t>(modbus::kMaxBitsPerRead, range.count - consumed);
+            const size_t offset = range.offset + consumed;
+            const auto packed = read_bits(static_cast<uint16_t>(base_offset + offset), static_cast<uint16_t>(count));
+            ++result.read_count;
+            if(!packed || packed->size() < (count + 7) / 8)
+                return std::nullopt;
+            for(size_t i = 0; i < count; ++i)
+                result.values[offset + i] = static_cast<uint8_t>((packed->at(i / 8) >> (i % 8)) & 1);
+            consumed += count;
+        }
     }
     return result;
 }

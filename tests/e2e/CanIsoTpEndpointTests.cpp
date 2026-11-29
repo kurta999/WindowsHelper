@@ -3,6 +3,7 @@
 #include "CanIsoTpEndpoint.hpp"
 
 #include <gtest/gtest.h>
+#include <future>
 
 #include <thread>
 #include <vector>
@@ -24,11 +25,14 @@ public:
     void Send(std::uint32_t frame_id, std::span<const std::uint8_t> data) override
     {
         sent.push_back({ frame_id, { data.begin(), data.end() } });
+        if(sent.size() == 1 && on_first_send)
+            on_first_send();
     }
 
     void SetListener(ICanTransportListener*) noexcept override {}
 
     std::vector<Frame> sent;
+    std::function<void()> on_first_send;
 };
 
 class SteppableClock final : public IClock
@@ -96,6 +100,66 @@ TEST(CanIsoTpEndpointTest, TheResponseIdentifierDefaultsAndRoundTrips)
     EXPECT_EQ(endpoint.ResponseId(), 0x7DAu);
     endpoint.SetResponseId(0x7E8);
     EXPECT_EQ(endpoint.ResponseId(), 0x7E8u);
+}
+
+TEST(CanIsoTpEndpointTest, ABlockingSendWaitsForFlowControlAndUsesTheSelectedAddress)
+{
+    using namespace std::chrono_literals;
+    RecordingTransport transport;
+    SteppableClock clock;
+    CanIsoTpEndpoint endpoint(transport, clock, kRequestId);
+    const auto previous = endpoint.ExchangeAddresses({ 0x700, 0x708 });
+    EXPECT_EQ(previous.request, kRequestId);
+    EXPECT_EQ(endpoint.ResponseId(), 0x708u);
+
+    std::promise<void> first_sent;
+    transport.on_first_send = [&] { first_sent.set_value(); };
+    std::promise<bool> completed;
+    auto result = completed.get_future();
+    const std::array<std::uint8_t, 8> payload{ 1, 2, 3, 4, 5, 6, 7, 8 };
+    std::jthread worker([&](std::stop_token stop)
+    {
+        completed.set_value(endpoint.SendAndWait(0x700, payload, stop));
+    });
+    ASSERT_EQ(first_sent.get_future().wait_for(2s), std::future_status::ready);
+    EXPECT_EQ(result.wait_for(0ms), std::future_status::timeout);
+
+    const std::uint8_t flow_control[] = { 0x30, 0x00, 0x00 };
+    (void)endpoint.OnCanFrame(flow_control, sizeof(flow_control));
+    clock.Advance(1ms);
+    endpoint.Poll();
+    ASSERT_EQ(result.wait_for(2s), std::future_status::ready);
+    EXPECT_TRUE(result.get());
+    worker.join();
+
+    ASSERT_EQ(transport.sent.size(), 2u);
+    EXPECT_EQ(transport.sent[0].id, 0x700u);
+    EXPECT_EQ(transport.sent[1].id, 0x700u);
+    (void)endpoint.ExchangeAddresses(previous);
+    EXPECT_EQ(endpoint.ResponseId(), previous.response);
+}
+
+TEST(CanIsoTpEndpointTest, CancellingAnOutstandingSendReleasesTheLink)
+{
+    using namespace std::chrono_literals;
+    RecordingTransport transport;
+    SteppableClock clock;
+    CanIsoTpEndpoint endpoint(transport, clock, kRequestId);
+    std::promise<void> first_sent;
+    transport.on_first_send = [&] { first_sent.set_value(); };
+    bool completed = false;
+    const std::array<std::uint8_t, 8> payload{};
+    std::jthread worker([&](std::stop_token stop)
+    {
+        completed = endpoint.SendAndWait(kRequestId, payload, stop);
+    });
+    ASSERT_EQ(first_sent.get_future().wait_for(2s), std::future_status::ready);
+    worker.request_stop();
+    worker.join();
+
+    EXPECT_FALSE(completed);
+    EXPECT_TRUE(endpoint.SendAndWait(kRequestId, std::span(payload).first(1), {}));
+    EXPECT_EQ(transport.sent.size(), 2u);
 }
 
 TEST(CanIsoTpEndpointTest, ASingleFrameArrivingIsReassembledAndRecorded)

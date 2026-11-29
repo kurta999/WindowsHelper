@@ -194,9 +194,9 @@ void Preview(wxWindow* parent, const std::string& html, std::function<bool()> is
 }
 
 TimeTrackerWorkspace::TimeTrackerWorkspace(wxNotebook& book, TimeTracker& tracker, billing::Storage& storage,
-    std::function<bool()> timer_running, std::function<void()> reload_time)
+    std::function<bool()> timer_running, std::function<void()> reload_time, wxString executable_path)
     : m_book(book), m_tracker(tracker), m_storage(storage), m_timerRunning(std::move(timer_running)),
-      m_reloadTime(std::move(reload_time))
+      m_reloadTime(std::move(reload_time)), m_executablePath(std::move(executable_path))
 {
     BuildManagement();
     BuildReports();
@@ -334,7 +334,7 @@ void TimeTrackerWorkspace::BuildInvoices()
     Button(m_invoicePage, actions, "Export DOC + PDF", [this]
     {
         if(const auto* invoice = SelectedInvoice())
-            ExportTimeTrackerInvoice(m_invoicePage, *invoice);
+            ExportTimeTrackerInvoice(m_invoicePage, *invoice, m_executablePath);
     });
     Button(m_invoicePage, actions, "My billing details", [this] { EditSupplier(); });
     layout->Add(actions, 0, wxLEFT | wxTOP, m_book.FromDIP(8));
@@ -912,7 +912,7 @@ void TimeTrackerWorkspace::CreateInvoice()
     for(int suffix = 1; ; ++suffix)
     {
         default_number = prefix + Utf8(wxString::Format("-%03d", suffix));
-        if(std::ranges::find(*issued, default_number, &IssuedInvoice::number) == issued->end())
+        if(!std::ranges::contains(*issued, default_number, &IssuedInvoice::number))
             break;
     }
     Form form(m_reportPage, "Create invoice for " + Gui(company->name));

@@ -1,41 +1,36 @@
 #pragma once
 
-#include <array>
 #include <cstddef>
-#include <cstdint>
 #include <mutex>
+#include <set>
 #include <vector>
 
 class PendingModbusRowUpdates
 {
 public:
-    void Add(const std::vector<uint8_t>& rows)
+    void Add(const std::vector<std::size_t>& rows)
     {
         std::scoped_lock lock(m_mutex);
-        for(uint8_t row : rows)
-            m_rows[row] = true;
+        m_rows.insert(rows.begin(), rows.end());
     }
 
-    std::vector<uint8_t> Take()
+    std::vector<std::size_t> Take()
     {
-        std::scoped_lock lock(m_mutex);
-        std::vector<uint8_t> rows;
-        for(size_t row = 0; row < m_rows.size(); ++row)
-            if(m_rows[row])
-            {
-                rows.push_back(static_cast<uint8_t>(row));
-                m_rows[row] = false;
-            }
-        return rows;
+        std::set<std::size_t> rows;
+        {
+            std::scoped_lock lock(m_mutex);
+            rows.swap(m_rows);
+        }
+        return { rows.begin(), rows.end() };
     }
 
     void Clear()
     {
         std::scoped_lock lock(m_mutex);
-        m_rows.fill(false);
+        m_rows.clear();
     }
 
 private:
     std::mutex m_mutex;
-    std::array<bool, 256> m_rows{};
+    std::set<std::size_t> m_rows;
 };

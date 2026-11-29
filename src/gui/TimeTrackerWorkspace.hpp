@@ -3,6 +3,7 @@
 #include "TimeTrackerBilling.hpp"
 
 #include <functional>
+#include <wx/string.h>
 
 class TimeTracker;
 class wxBoxSizer;
@@ -24,7 +25,8 @@ class TimeTrackerWorkspace
 {
 public:
     TimeTrackerWorkspace(wxNotebook& book, TimeTracker& tracker, time_tracker_billing::Storage& storage,
-        std::function<bool()> timer_running, std::function<void()> reload_time);
+        std::function<bool()> timer_running, std::function<void()> reload_time,
+        wxString executable_path);
     ~TimeTrackerWorkspace();
     void AddTimerSelectors(wxWindow* page, wxBoxSizer* row);
     void EnableTimerSelectors(bool enable);
@@ -72,6 +74,7 @@ private:
     time_tracker_billing::Storage& m_storage;
     std::function<bool()> m_timerRunning;
     std::function<void()> m_reloadTime;
+    wxString m_executablePath;
     std::vector<Company> m_companies;
     std::vector<Project> m_projects;
     std::vector<ReportEntry> m_entries;

@@ -65,5 +65,5 @@ TEST_CASE(DotSegmentsAndSeparatorSpellingsShareOneKey)
 
     EXPECT_TRUE(usage.Find("C:/data/a")->bytes == 12);
     EXPECT_TRUE(usage.Find("C:/data/a")->direct_files == 2);
-    EXPECT_TRUE(DirectoryUsage::KeyOf("C:/data/a/") == DirectoryUsage::KeyOf("C:/data/a"));
+    EXPECT_TRUE(DirectoryUsage::NormalizePath("C:/data/a/") == DirectoryUsage::NormalizePath("C:/data/a"));
 }

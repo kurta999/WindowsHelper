@@ -39,7 +39,6 @@ std::chrono::seconds ParseAlarmDuration(const std::string& input)
     int hours = 0;
     int minutes = 0;
     int seconds = 0;
-    char unit = 0;
 
     /* Longest form first: every pattern below is a prefix of the ones above it,
        so a shorter one would happily match half of a longer input. */
@@ -58,24 +57,20 @@ std::chrono::seconds ParseAlarmDuration(const std::string& input)
     if(sscanf(input.c_str(), "%dm%ds", &minutes, &seconds) == 2)
         return std::chrono::minutes(minutes) + std::chrono::seconds(seconds);
 
+    int amount = 0;
+    char unit = 0;
+    if(sscanf(input.c_str(), "%d%c", &amount, &unit) < 1)
+        return std::chrono::seconds{};
+
     /* "3 hours", "20 minutes", "90 sec" */
-    if(sscanf(input.c_str(), "%d", &hours) == 1 && input.find("hour") != std::string::npos)
-        return std::chrono::hours(hours);
-    if(sscanf(input.c_str(), "%d", &minutes) == 1 && input.find("min") != std::string::npos)
-        return std::chrono::minutes(minutes);
-    if(sscanf(input.c_str(), "%d", &seconds) == 1 && input.find("sec") != std::string::npos)
-        return std::chrono::seconds(seconds);
+    if(input.contains("hour")) return std::chrono::hours(amount);
+    if(input.contains("min")) return std::chrono::minutes(amount);
+    if(input.contains("sec")) return std::chrono::seconds(amount);
 
     /* A single unit on its own: "90s", "30m", "2h". */
-    if(sscanf(input.c_str(), "%d%c", &hours, &unit) == 2)
-    {
-        if(unit == 'h' || unit == 'H')
-            return std::chrono::hours(hours);
-        if(unit == 'm' || unit == 'M')
-            return std::chrono::minutes(hours);
-        if(unit == 's' || unit == 'S')
-            return std::chrono::seconds(hours);
-    }
+    if(unit == 'h' || unit == 'H') return std::chrono::hours(amount);
+    if(unit == 'm' || unit == 'M') return std::chrono::minutes(amount);
+    if(unit == 's' || unit == 'S') return std::chrono::seconds(amount);
 
     return std::chrono::seconds{};
 }

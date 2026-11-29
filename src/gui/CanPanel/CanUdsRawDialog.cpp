@@ -1,6 +1,6 @@
 #include "pch.hpp"
 #include "UdsRawScript.hpp"
-#include "utils/HexBytes.hpp"
+#include "utils/InterruptibleSleep.hpp"
 
 wxBEGIN_EVENT_TABLE(CanUdsRawDialog, wxDialog)
 EVT_BUTTON(wxID_APPLY, CanUdsRawDialog::OnApply)
@@ -61,6 +61,8 @@ CanUdsRawDialog::CanUdsRawDialog(wxWindow* parent, CanEntryHandler& handler)
     m_Clear = new wxButton(this, wxID_ANY, "Clear", wxDefaultPosition, wxDefaultSize);
     m_Clear->Bind(wxEVT_BUTTON, [this](wxCommandEvent&)
         {
+            CancelSequence();
+            m_SendBtn->Enable();
             m_DataToSend->SetValue("");
             m_DataRecv->SetValue("");
         });
@@ -115,9 +117,7 @@ CanUdsRawDialog::CanUdsRawDialog(wxWindow* parent, CanEntryHandler& handler)
 
 CanUdsRawDialog::~CanUdsRawDialog()
 {
-    if(m_isotp_future.valid())
-        if(m_isotp_future.wait_for(std::chrono::nanoseconds(1)) != std::future_status::ready)
-            m_isotp_future.get();
+    CancelSequence();
 }
 
 void CanUdsRawDialog::ShowDialog()
@@ -137,7 +137,9 @@ void CanUdsRawDialog::ShowDialog()
     m_DelayBetweenFrames->SetValue(wxString::Format("%d", m_LastDelayBetweenFrames));
     m_RecvDelayFrames->SetValue(wxString::Format("%d", m_LastRecvWaitingTime));
     m_DataRecv->SetValue("");
+    m_SendBtn->Enable();
     ShowModal();
+    CancelSequence();
 }
 
 /* These four were the same ten-line try/catch shell around std::stoi, one per
@@ -174,74 +176,79 @@ void CanUdsRawDialog::OnApply(wxCommandEvent& WXUNUSED(event))
     Close();
 }
 
+void CanUdsRawDialog::CancelSequence()
+{
+    ++m_sequenceId;
+    m_worker = {};
+}
+
 void CanUdsRawDialog::HandleFrameSending()
 {
+    if(m_worker.joinable())
+        return;
+
     m_LastUdsSenderId = GetSenderId();
     m_LastUdsReceiverId = GetReceiverId();
     m_LastUdsInput = GetSentData();
     m_LastDelayBetweenFrames = GetDelayBetweenFrames();
     m_LastRecvWaitingTime = GetWaitingTimeForFrames();
 
-    m_Handler.ClearUdsRawFrames();  /* Clear every older request */
-
-    uint32_t old_recv_frame_id = m_Handler.GetIsoTpResponseFrameId();
-
-    /* The syntax is uds_raw::Parse, where it has tests; this loop only sends
-       and sleeps - and it does still sleep on purpose: blocking between
-       frames is what this dialog does. */
-    uds_raw::Script script = uds_raw::Parse(m_LastUdsInput, MAX_ISOTP_FRAME_LEN);
-    for(const uds_raw::Skipped& skipped : script.skipped)
+    const auto sequence = ++m_sequenceId;
+    m_SendBtn->Disable();
+    m_worker = std::jthread([this, sequence, text = m_LastUdsInput,
+        sender = m_LastUdsSenderId, receiver = m_LastUdsReceiverId,
+        frame_delay = std::chrono::milliseconds(m_LastDelayBetweenFrames),
+        response_wait = std::chrono::milliseconds(m_LastRecvWaitingTime)](std::stop_token stop)
     {
-        if(skipped.reason == "empty")
-            LOG(LogLevel::Warning, "Skipping IsoTP frame, input length is zero");
-        else
-            LOG(LogLevel::Warning, "Skipping IsoTP frame, '{}' is not valid hex", skipped.line);
-    }
-
-    for(uds_raw::Step& step : script.steps)
-    {
-        if(step.kind == uds_raw::Step::Kind::Delay)
+        const auto previous_addresses = m_Handler.ExchangeIsoTpAddresses({ sender, receiver });
+        std::string response;
+        bool completed = false;
+        try
         {
-            LOG(LogLevel::Notification, "Sending ISO-TP Frame, Delay: {}ms", step.delay_ms);
-            std::this_thread::sleep_for(std::chrono::milliseconds(step.delay_ms));
-            continue;
+            const auto script = uds_raw::Parse(text, MAX_ISOTP_FRAME_LEN);
+            for(const auto& skipped : script.skipped)
+                LOG(LogLevel::Warning, "Skipping ISO-TP input '{}': {}", skipped.line, skipped.reason);
+
+            m_Handler.ClearUdsRawFrames();
+            std::mutex wait_mutex;
+            std::condition_variable_any wait_condition;
+            completed = uds_raw::Run(script, frame_delay, response_wait, stop,
+                [&](std::span<const std::uint8_t> payload)
+                {
+                    LOG(LogLevel::Notification, "Sending ISO-TP frame {:X}, response ID {:X}, length {}",
+                        sender, receiver, payload.size());
+                    return m_Handler.SendIsoTpFrameAndWait(sender, payload, stop);
+                },
+                [&](std::chrono::milliseconds delay)
+                {
+                    utils::InterruptibleSleep(wait_condition, wait_mutex, stop, delay);
+                });
+
+            for(const auto& frame : m_Handler.TakeUdsRawFrames())
+            {
+                std::string hex;
+                utils::ConvertHexBufferToString(frame.data(), frame.size(), hex);
+                response += hex + "\r\n";
+            }
         }
-
-        const uint16_t len = static_cast<uint16_t>(step.payload.size());
-
-        /* The task owns its payload. Passing a pointer to a loop-local array
-           let the next iteration overwrite the bytes mid-send. */
-        m_isotp_future = std::async([this, senderId = m_LastUdsSenderId, payload = std::move(step.payload)]
+        catch(const std::exception& error)
         {
-            m_Handler.SendIsoTpFrame(senderId, payload.data(), static_cast<uint16_t>(payload.size()));
-            return true;
+            LOG(LogLevel::Error, "UDS sequence failed: {}", error.what());
+            completed = false;
+        }
+        (void)m_Handler.ExchangeIsoTpAddresses(previous_addresses);
+        if(stop.stop_requested())
+            return;
+
+        CallAfter([this, sequence, response = std::move(response), completed]
+        {
+            if(sequence != m_sequenceId)
+                return;
+            m_worker = {};
+            m_DataRecv->SetValue(wxString::FromUTF8(response));
+            if(!completed)
+                m_DataRecv->AppendText("ISO-TP transmission failed.\n");
+            m_SendBtn->Enable();
         });
-        LOG(LogLevel::Notification, "Sending ISO-TP Frame, FrameID: {:X}, ResponseFrameID: {:X}, Len: {}", m_LastUdsSenderId, m_Handler.GetIsoTpResponseFrameId(), len);
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(m_LastDelayBetweenFrames));
-    }
-    LOG(LogLevel::Warning, "Sending complete 0");
-    std::this_thread::sleep_for(std::chrono::milliseconds(m_LastRecvWaitingTime));  /* TODO: use semaphore or something else */
-    LOG(LogLevel::Warning, "Sending complete 1");
-
-    while(m_Handler.GetElapsedTimeSinceLastUdsFrame() < m_LastRecvWaitingTime)
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    }
-    LOG(LogLevel::Warning, "Sending complete 2");
-
-    /* Taking the frames both reads and clears them, under the endpoint's
-       lock. This used to iterate a reference to the vector that the receive
-       thread was appending to. */
-    std::string response;
-    for(const auto& i : m_Handler.TakeUdsRawFrames())
-    {
-        std::string tmp;
-        utils::ConvertHexBufferToString(i.c_str(), i.length(), tmp);
-        response += tmp + "\r\n";
-    }
-    m_DataRecv->SetValue(response);
-
-    if(old_recv_frame_id != m_LastUdsReceiverId)
-        m_Handler.SetIsoTpResponseFrame(old_recv_frame_id);
+    });
 }

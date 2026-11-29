@@ -1,6 +1,7 @@
 #include "pch_core.hpp"
 
 #include "Settings.hpp"
+#include "SettingsIniDocument.hpp"
 #include "SettingsReader.hpp"
 #include "SettingsWriter.hpp"
 #include "BackupSettings.hpp"
@@ -11,10 +12,10 @@
 #include <boost/property_tree/ini_parser.hpp>
 #include <boost/property_tree/ptree.hpp>
 
-#include <cerrno>
 #include <cstdio>
 #include <fstream>
 #include <ostream>
+#include <sstream>
 
 namespace
 {
@@ -26,13 +27,6 @@ std::filesystem::path AbsoluteSettingsPath()
     std::error_code error;
     auto path = std::filesystem::absolute(SETTINGS_FILE_PATH, error);
     return error ? std::filesystem::path(SETTINGS_FILE_PATH) : path.lexically_normal();
-}
-
-std::string LastStreamError()
-{
-    if(errno == 0)
-        return "stream failure (no operating-system error code was provided)";
-    return std::error_code(errno, std::generic_category()).message();
 }
 
 }
@@ -284,39 +278,36 @@ void Settings::SaveFile(bool write_default_macros) /* tried boost::ptree ini wri
             window_size = current;
     }
 
-    errno = 0;
-    std::ofstream out(SETTINGS_FILE_PATH, std::ofstream::binary);
-    if(!out.is_open())
+    const auto path = AbsoluteSettingsPath();
+    try
     {
-        LOG(LogLevel::Critical, "Failed to open settings file '{}' for writing: {}",
-            AbsoluteSettingsPath().generic_string(), LastStreamError());
-        return;
-    }
+        std::ostringstream out;
+        out.exceptions(std::ios::badbit | std::ios::failbit);
+        for(const ISettingsBinding* binding : m_Bindings)
+        {
+            if(write_default_macros)
+                binding->SaveDefaultSettings(out);
+            else
+                binding->SaveSettings(out);
+        }
 
-    for(const ISettingsBinding* binding : m_Bindings)
-    {
-        if(write_default_macros)
-            binding->SaveDefaultSettings(out);
-        else
-            binding->SaveSettings(out);
-    }
+        for(const auto& section : m_InactivePanelSections)
+        {
+            if(section.values.empty())
+                continue;
+            SettingsWriter writer(out, section.name);
+            for(const auto& [key, value] : section.values)
+                writer.Key(key, value);
+            writer.Blank();
+        }
 
-    for(const auto& section : m_InactivePanelSections)
-    {
-        if(section.values.empty())
-            continue;
-        SettingsWriter writer(out, section.name);
-        for(const auto& [key, value] : section.values)
-            writer.Key(key, value);
-        writer.Blank();
+        std::string error;
+        if(!settings_ini::WriteAtomically(path, out.view(), error))
+            LOG(LogLevel::Critical, "Failed to save settings file '{}': {}", path.generic_string(), error);
     }
-
-    errno = 0;
-    out.flush();
-    if(!out)
+    catch(const std::exception& error)
     {
-        LOG(LogLevel::Critical, "Failed while writing settings file '{}': {}",
-            AbsoluteSettingsPath().generic_string(), LastStreamError());
+        LOG(LogLevel::Critical, "Failed to serialize settings file '{}': {}", path.generic_string(), error.what());
     }
 }
 

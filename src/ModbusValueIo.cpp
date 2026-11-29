@@ -1,8 +1,10 @@
 #include "ModbusValueIo.hpp"
 #include "utils/NumberParsing.hpp"
 
+#include <cmath>
 #include <format>
-#include <sstream>
+#include <spanstream>
+#include <type_traits>
 
 namespace modbus_values
 {
@@ -46,6 +48,52 @@ void AppendValueTable(std::string& out, std::string_view heading, const ModbusIt
     for(const auto& item : items)
         out += std::format("{}: {}\n", item->m_Name, ValueText(*item));
 }
+
+std::optional<bool> ParseBool(std::string_view text)
+{
+    if(text == "true" || text == "1")
+        return true;
+    if(text == "false" || text == "0")
+        return false;
+    return std::nullopt;
+}
+
+void ApplyHoldingValue(ModbusItem& item, std::size_t index, std::string_view text,
+    std::vector<ModbusWrite>& writes)
+{
+    if(item.m_Type == MBT_BOOL)
+    {
+        if(const auto value = ParseBool(text); value && item.m_Value.SetInteger(*value))
+            writes.push_back(ModbusHoldingWrite{ index, *value });
+        return;
+    }
+
+    DispatchModbusBitfieldType(item.m_Type, [&]<typename T>
+    {
+        const auto value = utils::TryParse<T>(text);
+        if constexpr(std::is_floating_point_v<T>)
+        {
+            if(!value || !std::isfinite(*value))
+                return;
+            if constexpr(std::is_same_v<T, float>)
+            {
+                if(item.m_Value.SetFloat(*value))
+                    writes.push_back(ModbusFloatWrite{ index, *value });
+            }
+            else if(item.m_Value.SetDouble(*value))
+                writes.push_back(ModbusDoubleWrite{ index, *value });
+        }
+        else
+        {
+            using Unsigned = std::make_unsigned_t<T>;
+            // Existing dumps represent signed registers with their unsigned wire bits.
+            const auto raw = value ? std::optional{ static_cast<Unsigned>(*value) }
+                                   : utils::TryParse<Unsigned>(text);
+            if(raw && item.m_Value.SetInteger(*raw))
+                writes.push_back(ModbusHoldingWrite{ index, *raw });
+        }
+    });
+}
 }
 
 void Clear(ModbusDeviceLayout& layout)
@@ -68,7 +116,7 @@ std::string Format(const ModbusDeviceLayout& layout)
 std::vector<ModbusWrite> Apply(ModbusDeviceLayout& layout, std::string_view text)
 {
     std::vector<ModbusWrite> writes;
-    std::istringstream stream{ std::string(text) };
+    std::ispanstream stream{ text };
     std::string line;
     Section section = Section::None;
 
@@ -85,67 +133,30 @@ std::vector<ModbusWrite> Apply(ModbusDeviceLayout& layout, std::string_view text
         if(line == kHoldingHeading)      { section = Section::HoldingRegisters; continue; }
         if(line == kInputHeading)        { section = Section::InputRegisters;   continue; }
 
-        std::istringstream fields(line);
-        std::string name;
-        std::string value_text;
-        if(!std::getline(fields, name, ':') || !(fields >> value_text))
+        const bool coils = section == Section::Coils;
+        if(!coils && section != Section::HoldingRegisters)
             continue;
 
-        name = std::string(utils::detail::TrimView(name));
-
-        const bool is_float = value_text.find('.') != std::string::npos;
-        const bool is_bool = value_text.find("true") != std::string::npos ||
-            value_text.find("false") != std::string::npos;
-
-        /* This is a file the user picked, so a malformed line must not throw
-           out of the import; stoull/stof did. */
-        uint64_t value = (is_float || is_bool) ? 0 : utils::ParseOr<uint64_t>(value_text, 0);
-        const float float_value = (is_float && !is_bool) ? utils::ParseOr<float>(value_text, 0.0f) : 0.0f;
-        if(is_bool)
-            value = value_text.find("true") != std::string::npos;
-
-        if(section == Section::Coils)
+        const auto separator = line.rfind(':');
+        if(separator == std::string::npos)
+            continue;
+        const std::string_view row{ line };
+        const auto name = utils::detail::TrimView(row.substr(0, separator));
+        const auto value = utils::detail::TrimView(row.substr(separator + 1));
+        auto& items = coils ? layout.coils : layout.holding;
+        for(std::size_t index = 0; index < items.size(); ++index)
         {
-            std::size_t id = 0;
-            for(auto& item : layout.coils)
+            auto& item = items[index];
+            if(!item || item->m_Name != name)
+                continue;
+            if(coils)
             {
-                if(item->m_Name != name)
-                {
-                    id++;
-                    continue;
-                }
-
-                if(item->m_Value.SetInteger(value))
-                    writes.push_back(ModbusCoilWrite{ id, value != 0 });
-                break;
+                if(const auto bit = ParseBool(value); bit && item->m_Value.SetInteger(*bit))
+                    writes.push_back(ModbusCoilWrite{ index, *bit });
             }
-        }
-        else if(section == Section::HoldingRegisters)
-        {
-            std::size_t id = 0;
-            for(auto& item : layout.holding)
-            {
-                if(item->m_Name != name)
-                {
-                    id++;
-                    continue;
-                }
-
-                /* A float register needs the float write queue. Routing it
-                   through a holding write truncated the imported value to an
-                   integer before it ever reached the wire - and would also
-                   replace the stored float with an integer. */
-                if(item->m_Type == ModbusBitfieldType::MBT_FLOAT)
-                {
-                    if(item->m_Value.SetFloat(float_value))
-                        writes.push_back(ModbusFloatWrite{ id, float_value });
-                }
-                else if(item->m_Value.SetInteger(value))
-                {
-                    writes.push_back(ModbusHoldingWrite{ id, value });
-                }
-                break;
-            }
+            else
+                ApplyHoldingValue(*item, index, value, writes);
+            break;
         }
     }
 

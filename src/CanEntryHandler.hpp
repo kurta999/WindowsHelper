@@ -64,6 +64,8 @@ public:
 
     void SendDataFrame(uint32_t frame_id, std::span<const uint8_t> data);
     void SendIsoTpFrame(uint32_t frame_id, const uint8_t* data, uint16_t size);
+    [[nodiscard]] bool SendIsoTpFrameAndWait(uint32_t frame_id, std::span<const uint8_t> data,
+        std::stop_token stop) { return m_IsoTp.SendAndWait(frame_id, data, stop); }
 
     bool LoadTxList(std::filesystem::path& path);
     bool SaveTxList(std::filesystem::path& path);
@@ -84,8 +86,9 @@ public:
 
     void GenerateLogForFrame(uint32_t frame_id, bool is_rx, std::vector<std::string>& log);
 
-    void     SetIsoTpResponseFrame(uint32_t frame_id) { m_IsoTp.SetResponseId(frame_id); }
+    void     SetIsoTpResponseFrame(uint32_t frame_id);
     uint32_t GetIsoTpResponseFrameId() const { return m_IsoTp.ResponseId(); }
+    [[nodiscard]] CanIsoTpEndpoint::Addresses ExchangeIsoTpAddresses(CanIsoTpEndpoint::Addresses addresses);
 
     uint64_t GetTxFrameCount() const { return m_TxFrameCount; }
     uint64_t GetRxFrameCount() const { return m_RxFrameCount; }

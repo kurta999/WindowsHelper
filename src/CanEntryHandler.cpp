@@ -291,6 +291,18 @@ void CanEntryHandler::SendIsoTpFrame(uint32_t frame_id, const uint8_t* data, uin
     m_IsoTp.Send(frame_id, data, size);
 }
 
+void CanEntryHandler::SetIsoTpResponseFrame(uint32_t frame_id)
+{
+    std::scoped_lock lock(m);
+    m_IsoTp.SetResponseId(frame_id);
+}
+
+CanIsoTpEndpoint::Addresses CanEntryHandler::ExchangeIsoTpAddresses(CanIsoTpEndpoint::Addresses addresses)
+{
+    std::scoped_lock lock(m);
+    return m_IsoTp.ExchangeAddresses(addresses);
+}
+
 bool CanEntryHandler::LoadTxList(std::filesystem::path& path)
 {
     std::scoped_lock lock{ m };

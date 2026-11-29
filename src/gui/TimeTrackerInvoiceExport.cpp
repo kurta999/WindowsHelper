@@ -5,7 +5,6 @@
 #include <wx/filename.h>
 #include <wx/process.h>
 #include <wx/progdlg.h>
-#include <wx/stdpaths.h>
 
 #include <array>
 #include <chrono>
@@ -134,12 +133,12 @@ Conversion RunConverter(wxWindow* parent, const wxString& message, std::initiali
     return **exit_code == 0 ? Conversion::Finished : Conversion::Failed;
 }
 
-wxString FindLibreOffice()
+wxString FindLibreOffice([[maybe_unused]] const wxString& executable_path)
 {
 #ifdef __WXMSW__
     // The console launcher waits for the headless conversion and returns its exit code.
     const wxString name = "soffice.com";
-    const wxFileName executable(wxStandardPaths::Get().GetExecutablePath());
+    const wxFileName executable(executable_path);
     const auto bundled = wxFileName(executable.GetPathWithSep() + "LibreOffice\\program", name).GetFullPath();
     if(wxFileExists(bundled))
         return bundled;
@@ -179,13 +178,14 @@ Conversion ConvertWithLibreOffice(wxWindow* parent, const wxString& office, cons
 }
 }
 
-void ExportTimeTrackerInvoice(wxWindow* parent, const time_tracker_billing::IssuedInvoice& invoice)
+void ExportTimeTrackerInvoice(wxWindow* parent, const time_tracker_billing::IssuedInvoice& invoice,
+    const wxString& executable_path)
 {
     const auto error = [parent](const wxString& message)
     {
         wxMessageBox(message, "Export invoice", wxOK | wxICON_ERROR, parent);
     };
-    const auto office = FindLibreOffice();
+    const auto office = FindLibreOffice(executable_path);
     if(office.empty())
     {
         error("LibreOffice Writer is required to create the DOC and PDF files.");

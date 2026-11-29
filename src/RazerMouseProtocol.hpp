@@ -6,6 +6,7 @@
 #include <array>
 #include <initializer_list>
 #include <string_view>
+#include <utility>
 
 namespace razer_mouse
 {
@@ -105,14 +106,14 @@ using Report = std::array<unsigned char, 91>; // HID report ID followed by 90 Ra
 [[nodiscard]] constexpr Report BrightnessReport(Zone zone, int percent)
 {
     const auto level = static_cast<unsigned char>((std::clamp(percent, 0, 100) * 255 + 50) / 100);
-    return MakeReport(0x0f, 0x04, { 0, static_cast<unsigned char>(zone), level });
+    return MakeReport(0x0f, 0x04, { 0, std::to_underlying(zone), level });
 }
 
 [[nodiscard]] constexpr Report EffectReport(Zone zone, Effect effect, utils::Rgb color, int reactiveDuration)
 {
     // Extended matrix effect command, sent with the volatile storage selector.
     // https://github.com/openrazer/openrazer/blob/master/driver/razerchromacommon.c
-    const auto led = static_cast<unsigned char>(zone);
+    const auto led = std::to_underlying(zone);
     switch(effect)
     {
         case Effect::Static: return MakeReport(0x0f, 0x02, { 0, led, 1, 0, 0, 1, color.r, color.g, color.b });

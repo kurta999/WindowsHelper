@@ -3,8 +3,11 @@
 #include <inttypes.h>
 #include <wx/wx.h>
 #include <wx/treelist.h>
+#include <wx/timer.h>
 
+#include <filesystem>
 #include <map>
+#include <memory>
 
 class MyComparator : public wxTreeListItemComparator
 {
@@ -35,12 +38,13 @@ private:
 	wxTreeListCtrl* tree = nullptr;
 	MyComparator m_comparator;
 
-	bool m_IsAborted = false;
-private:
+	struct Scan;
+	struct Scanner;
+	void ApplyScanBatch(wxTimerEvent&);
 
-	/* Tree items only, keyed by DirectoryUsage::KeyOf. Sizes and counts,
-	   which used to share this map inside a DirItems struct, live in a
-	   DirectoryUsage local to the scan. */
-	std::map<size_t, wxTreeListItem> dir_map;
+	wxTimer m_scanTimer;
+	std::shared_ptr<Scan> m_scan;
+	std::unique_ptr<Scanner> m_scanner;
+	std::map<std::filesystem::path, wxTreeListItem> m_directories;
 	wxDECLARE_EVENT_TABLE();
 };

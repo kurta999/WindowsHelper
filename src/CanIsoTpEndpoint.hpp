@@ -10,10 +10,12 @@ extern "C"
 }
 
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <mutex>
 #include <optional>
 #include <span>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -58,8 +60,17 @@ public:
     void SetResponseId(std::uint32_t frame_id);
     [[nodiscard]] std::uint32_t ResponseId() const;
 
+    struct Addresses
+    {
+        std::uint32_t request;
+        std::uint32_t response;
+    };
+    [[nodiscard]] Addresses ExchangeAddresses(Addresses addresses);
+
     // !\brief Begin a transfer. Consecutive frames are driven by Poll.
     void Send(std::uint32_t frame_id, const std::uint8_t* data, std::uint16_t size);
+    [[nodiscard]] bool SendAndWait(std::uint32_t frame_id, std::span<const std::uint8_t> data,
+        std::stop_token stop);
 
     // !\brief Let the link advance timers and send whatever it owes.
     void Poll();
@@ -96,6 +107,8 @@ private:
     IClock&        m_Clock;
 
     mutable std::mutex m_Mutex;
+    std::condition_variable_any m_SendStateChanged;
+    bool m_WaitingForSend = false;
 
     IsoTpLink    m_Link{};
     std::uint8_t m_SendBuf[MAX_ISOTP_FRAME_LEN]{};

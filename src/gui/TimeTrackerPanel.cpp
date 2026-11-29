@@ -329,7 +329,7 @@ TimeTrackerPanel::TimeTrackerPanel(wxFrame* parent, TimeTracker& tracker, Workin
                 if(!is_working)
                     m_tracker.LoadEntries(m_tracker.GetYear(), m_tracker.GetMonth());
                 RefreshPanel();
-            });
+            }, executable_path);
     }
     auto* bSizer1 = new wxBoxSizer(wxVERTICAL);
 

@@ -22,13 +22,14 @@ bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std:
             return;
         }
 
-        char bytes[128] = { 0 };
+        uint8_t bytes[8]{};
         std::string hex_str = v.second.get_child("Data").get_value<std::string>();
         boost::algorithm::erase_all(hex_str, " ");
         if(hex_str.length() > 16)
             hex_str.erase(16, hex_str.length() - 16);
 
-        if(!utils::ConvertHexStringToBuffer(hex_str, std::span{ bytes }))
+        const auto data_len = utils::ConvertHexStringToBuffer(hex_str, std::span{ bytes });
+        if(!data_len)
         {
             LOG(LogLevel::Warning, "CAN frame {:X} has invalid hex Data '{}', skipping", frame_id, hex_str);
             return;
@@ -36,8 +37,7 @@ bool XmlCanEntryLoader::Load(const std::filesystem::path& path, std::vector<std:
 
         const utils::xml::OptionalTextStyle style = utils::xml::ReadOptionalTextStyle(v);
 
-        size_t data_len = hex_str.length() / 2;
-        e.push_back(std::make_unique<CanTxEntry>(frame_id, reinterpret_cast<uint8_t*>(bytes), static_cast<uint8_t>(data_len),
+        e.push_back(std::make_unique<CanTxEntry>(frame_id, bytes, static_cast<uint8_t>(*data_len),
             v.second.get_child("Period").get_value<int>(),
             v.second.get_child("LogLevel").get_value<uint8_t>(),
             v.second.get_child("Favourite").get_value<uint8_t>(),

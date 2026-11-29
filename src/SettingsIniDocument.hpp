@@ -7,6 +7,11 @@
 #include <string_view>
 #include <vector>
 
+namespace settings_ini
+{
+bool WriteAtomically(const std::filesystem::path& path, std::string_view contents, std::string& error);
+}
+
 class SettingsIniDocument
 {
 public:

@@ -162,7 +162,7 @@ bool ShouldIgnore(const std::filesystem::path& relative_path, const std::vector<
 {
     const auto text = relative_path.generic_string();
     return std::ranges::any_of(rules, [&text](const std::string& rule) {
-        return !rule.empty() && text.find(rule) != std::string::npos;
+        return !rule.empty() && text.contains(rule);
     });
 }
 

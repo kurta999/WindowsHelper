@@ -104,7 +104,7 @@ void ModbusItemPanel::AddItem(size_t item_index, const ModbusItem& item)
     else
         m_grid->SetRowLabelValue(num_row, wxString::Format("%lld - %lld", e->m_Offset, e->m_Offset + (e->GetSize() - 1)));
 
-    grid_to_entry[static_cast<uint16_t>(num_row)] = item_index;
+    grid_to_entry[num_row] = item_index;
 
     m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Name), e->m_Name);
     m_grid->SetCellValue(wxGridCellCoords(num_row, ModbusGridCol::Modbus_Value), wxString::Format("%lld", e->m_Value.Integer()));
@@ -119,7 +119,7 @@ std::optional<size_t> ModbusItemPanel::ItemIndexForRow(int row) const
 {
     if(row < 0)
         return std::nullopt;
-    const auto entry = grid_to_entry.find(static_cast<uint16_t>(row));
+    const auto entry = grid_to_entry.find(row);
     return entry == grid_to_entry.end() ? std::nullopt : std::optional<size_t>{ entry->second };
 }
 
@@ -152,7 +152,7 @@ void ModbusItemPanel::UpdatePanel()
 void ModbusItemPanel::ApplyPendingChanges()
 {
     const auto changed_rows = m_pendingChanges.Take();
-    for(uint8_t changed_index : changed_rows)
+    for(std::size_t changed_index : changed_rows)
     {
         const auto row = std::ranges::find_if(grid_to_entry,
             [changed_index](const auto& entry) { return entry.second == changed_index; });
