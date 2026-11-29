@@ -794,6 +794,7 @@
     <ClInclude Include="src\CanFrameLog.hpp" />
     <ClInclude Include="src\DefaultCommandsFile.hpp" />
     <ClInclude Include="src\LogFileSearch.hpp" />
+    <ClInclude Include="src\LogRepeatLimiter.hpp" />
     <ClInclude Include="src\CanIsoTpEndpoint.hpp" />
     <ClInclude Include="src\CanXmlLoaders.hpp" />
     <ClInclude Include="src\DirectoryBackupCore.hpp" />

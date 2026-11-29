@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LogRepeatLimiter.hpp"
 #include "utils/CSingleton.hpp"
 #include "utils/SourceFileName.hpp"
 
@@ -243,12 +244,26 @@ public:
     void EmitLine(LogLevel lvl, const std::source_location& location,
         std::string_view formatted_msg)
     {
+        std::unique_lock lock(m_mutex);
+        std::string repeat_message;
+        if(lvl >= LogLevel::Warning)
+        {
+            const auto skipped = m_repeatLimiter.Observe(lvl, location, formatted_msg,
+                LogRepeatLimiter::Clock::now());
+            if(!skipped)
+                return;
+            if(*skipped != 0)
+            {
+                repeat_message = std::format("{} ({} identical log entries suppressed)",
+                    formatted_msg, *skipped);
+                formatted_msg = repeat_message;
+            }
+        }
+
         const auto now = std::chrono::current_zone()->to_local(std::chrono::system_clock::now());
         const auto now_truncated_to_ms = std::chrono::floor<std::chrono::milliseconds>(now);
         std::string str = std::format(LOG_GUI_FORMAT, now_truncated_to_ms,
             kLogSeverityNames[lvl], formatted_msg);
-
-        std::unique_lock lock(m_mutex);
 
         const std::string_view short_name = utils::BareFileName(location.file_name());
 
@@ -327,6 +342,8 @@ private:
 
     // !\brief Log messages waiting to be published to the log view
     std::deque<LogEntry> preinit_entries;
+
+    LogRepeatLimiter m_repeatLimiter;
 
     // !\brief Pointer to LogPanel
     ILogHelper* m_helper = nullptr;

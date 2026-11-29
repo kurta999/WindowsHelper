@@ -370,6 +370,7 @@ if(BUILD_TESTING)
         tests/SourceFileNameTests.cpp
         tests/DirectoryUsageTests.cpp
         tests/LogFileSearchTests.cpp
+        tests/LogRepeatLimiterTests.cpp
         tests/SettingsWriterTests.cpp
         tests/ModbusEvolutionTests.cpp
         tests/ModbusItemRenderTests.cpp

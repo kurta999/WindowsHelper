@@ -654,6 +654,7 @@
     <ClInclude Include="src\CanFrameLog.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\DefaultCommandsFile.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\LogFileSearch.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\LogRepeatLimiter.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\CanIsoTpEndpoint.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\CanXmlLoaders.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\DirectoryBackupCore.hpp"><Filter>Header Files</Filter></ClInclude>
