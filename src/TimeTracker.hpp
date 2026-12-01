@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 #include <boost/date_time/posix_time/ptime.hpp>
 
@@ -118,6 +119,8 @@ public:
 
     void SetHourlyRate(int rate) { hourly_rate = rate; }
     int GetHourlyRate() const { return hourly_rate; }
+    [[nodiscard]] const std::vector<int>& HiddenTimeTrackerColumns() const { return hidden_time_tracker_columns; }
+    void SetHiddenTimeTrackerColumns(std::vector<int> columns) { hidden_time_tracker_columns = std::move(columns); }
 
     void SetToggleKey(const std::string& key) { toggle_key = key; }
     const std::string& GetToggleKey() const { return toggle_key; }
@@ -152,6 +155,7 @@ private:
     std::string m_last_error;
 
     int hourly_rate = 10;
+    std::vector<int> hidden_time_tracker_columns;
 
     std::string toggle_key = "G14";
 

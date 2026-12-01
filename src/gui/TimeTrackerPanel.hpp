@@ -104,10 +104,12 @@ private:
     void OnSize(wxSizeEvent& event);
     void OnCellValueChanged(wxGridEvent& ev);
     void OnCellRightClick(wxGridEvent& ev);
+    void OnGridLabelRightClick(wxGridEvent& ev);
     void OnKeyDown(wxKeyEvent& evt);
 
 
     void AdjustColumns();
+    void ApplyHiddenColumns();
 
 	/* Handed in rather than fetched from wxGetApp() on every use.
 	   docs/code-style.md: "A class gets its collaborators through its

@@ -16,6 +16,7 @@
 wxBEGIN_EVENT_TABLE(TimeTrackerPanel, wxPanel)
 EVT_GRID_CELL_CHANGED(TimeTrackerPanel::OnCellValueChanged)
 EVT_GRID_CELL_RIGHT_CLICK(TimeTrackerPanel::OnCellRightClick)
+EVT_GRID_LABEL_RIGHT_CLICK(TimeTrackerPanel::OnGridLabelRightClick)
 EVT_CHAR_HOOK(TimeTrackerPanel::OnKeyDown)
 EVT_SIZE(TimeTrackerPanel::OnSize)
 wxEND_EVENT_TABLE()
@@ -661,6 +662,78 @@ void TimeTrackerPanel::OnCellRightClick(wxGridEvent& ev)
     }
 }
 
+void TimeTrackerPanel::OnGridLabelRightClick(wxGridEvent& ev)
+{
+    auto* grid = tracker_grid ? tracker_grid->m_grid : nullptr;
+    const int clicked_column = ev.GetCol();
+    if(!grid || clicked_column < 0 || clicked_column >= grid->GetNumberCols())
+    {
+        ev.Skip();
+        return;
+    }
+
+    wxMenu menu;
+    const int hide_id = wxID_HIGHEST + 420 + clicked_column;
+    auto* hide_item = menu.Append(hide_id, "Hide this field");
+    int visible = 0;
+    for(int col = 0; col < grid->GetNumberCols(); ++col)
+        visible += grid->IsColShown(col) ? 1 : 0;
+    hide_item->Enable(visible > 1);
+    menu.Bind(wxEVT_MENU, [this, grid, clicked_column](wxCommandEvent&)
+    {
+        grid->HideCol(clicked_column);
+        std::vector<int> hidden;
+        for(int index = 0; index < grid->GetNumberCols(); ++index)
+            if(!grid->IsColShown(index))
+                hidden.push_back(index);
+        m_tracker.SetHiddenTimeTrackerColumns(std::move(hidden));
+        grid->ForceRefresh();
+    }, hide_id);
+
+    std::vector<int> hidden;
+    for(int col = 0; col < grid->GetNumberCols(); ++col)
+        if(!grid->IsColShown(col))
+            hidden.push_back(col);
+    if(!hidden.empty())
+    {
+        menu.AppendSeparator();
+        menu.Append(wxID_ANY, "Show hidden fields")->Enable(false);
+        for(const int col : hidden)
+        {
+            const int id = wxID_HIGHEST + 500 + col;
+            menu.Append(id, "Show " + grid->GetColLabelValue(col));
+            menu.Bind(wxEVT_MENU, [this, grid, col](wxCommandEvent&)
+            {
+                grid->ShowCol(col);
+                std::vector<int> hidden_columns;
+                for(int index = 0; index < grid->GetNumberCols(); ++index)
+                    if(!grid->IsColShown(index))
+                        hidden_columns.push_back(index);
+                m_tracker.SetHiddenTimeTrackerColumns(std::move(hidden_columns));
+                grid->ForceRefresh();
+            }, id);
+        }
+    }
+    grid->PopupMenu(&menu);
+    ev.Skip();
+}
+
+void TimeTrackerPanel::ApplyHiddenColumns()
+{
+    auto* grid = tracker_grid ? tracker_grid->m_grid : nullptr;
+    if(!grid)
+        return;
+    for(const int col : m_tracker.HiddenTimeTrackerColumns())
+        if(col >= 0 && col < grid->GetNumberCols() && grid->IsColShown(col))
+        {
+            int visible = 0;
+            for(int index = 0; index < grid->GetNumberCols(); ++index)
+                visible += grid->IsColShown(index) ? 1 : 0;
+            if(visible > 1)
+                grid->HideCol(col);
+        }
+}
+
 void TimeTrackerPanel::OnKeyDown(wxKeyEvent& evt)
 {
     if (evt.ControlDown())
@@ -950,6 +1023,7 @@ void TimeTrackerPanel::HandleInit()
 
 	int offset = m_tracker.CalculateMapDateOffset(posixt);
     const auto& entries = m_tracker.GetEntries();
+	ApplyHiddenColumns();
 
 	auto it = entries.find(offset);
 
@@ -957,6 +1031,7 @@ void TimeTrackerPanel::HandleInit()
     {
         is_inited = true;
         tracker_grid->m_grid->SetColLabelValue(TimeTracker_TotalWork, "Total Work");
+        AdjustColumns();
         return;
     }
 
@@ -971,12 +1046,9 @@ void TimeTrackerPanel::HandleInit()
 	}
 
 	is_inited = true;
-    const bool assigned = std::ranges::any_of(it->second->entries,
-        [](const auto& entry) { return entry->project_id.has_value(); });
     const auto total = it->second->total_worktime;
-    tracker_grid->m_grid->SetColLabelValue(TimeTracker_TotalWork, assigned
-        ? "Total " + wxString::FromUTF8(boost::posix_time::to_simple_string(boost::posix_time::seconds(total)))
-        : wxString(time_tracker_logic::FormatTotalWorkLabel(total, m_tracker.GetHourlyRate())));
+    tracker_grid->m_grid->SetColLabelValue(TimeTracker_TotalWork,
+        wxString(time_tracker_logic::FormatTotalWorkLabel(total, m_tracker.GetHourlyRate())));
 
     AdjustColumns();
 }
@@ -1053,26 +1125,33 @@ void TimeTrackerPanel::AdjustColumns()
     }
 
     // Calculate total of default sizes
+    std::vector<int> visible_columns;
     int totalDefault = 0;
-    for (int size : m_defaultSizes) {
-        totalDefault += size;
+    for(int col = 0; col < TimeTracker_Max; ++col)
+    {
+        if(tracker_grid->m_grid->IsColShown(col))
+        {
+            visible_columns.push_back(col);
+            totalDefault += m_defaultSizes[col];
+        }
     }
 
     // Distribute space
     int remainingWidth = availableWidth;
 
-    for (int col = 0; col < TimeTracker_Max; col++) {
-        // For all columns except last, calculate proportional width
-        if (col < TimeTracker_Max - 1) {
-            double ratio = static_cast<double>(m_defaultSizes[col]) / totalDefault;
-            int newWidth = static_cast<int>(availableWidth * ratio);
-            newWidth = wxMax(newWidth, 30); // Minimum width
-
+    for(std::size_t index = 0; index < visible_columns.size(); ++index)
+    {
+        const int col = visible_columns[index];
+        if(index + 1 < visible_columns.size())
+        {
+            const double ratio = totalDefault > 0
+                ? static_cast<double>(m_defaultSizes[col]) / totalDefault : 1.0 / visible_columns.size();
+            const int newWidth = wxMax(static_cast<int>(availableWidth * ratio), 30);
             tracker_grid->m_grid->SetColSize(col, newWidth);
             remainingWidth -= newWidth;
         }
-        // Last column gets remaining space
-        else {
+        else
+        {
             tracker_grid->m_grid->SetColSize(col, wxMax(remainingWidth, 30));
         }
     }

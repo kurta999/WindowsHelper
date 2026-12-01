@@ -10,6 +10,7 @@
 #include "SettingsWriter.hpp"
 #include <charconv>
 #include <ostream>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -379,6 +380,21 @@ void TimeTracker::LoadSettings(SettingsReader& reader)
 {
     SetHourlyRate(ParseWholeInt(reader.Required("TimeTracker", "HourlyRate")));
     SetToggleKey(reader.Required("TimeTracker", "WorktimeCounterKey"));
+    std::vector<int> hidden_columns;
+    if(auto section = reader.OptionalSection("TimeTracker"))
+    {
+        if(const auto value = section->get_optional<std::string>("HiddenColumns"))
+        {
+            std::istringstream input(*value);
+            std::string part;
+            while(std::getline(input, part, ','))
+            {
+                try { hidden_columns.push_back(ParseWholeInt(part)); }
+                catch(const std::runtime_error&) { /* Ignore invalid optional column IDs. */ }
+            }
+        }
+    }
+    SetHiddenTimeTrackerColumns(std::move(hidden_columns));
 }
 
 void TimeTracker::SaveSettings(std::ostream& out) const
@@ -386,5 +402,16 @@ void TimeTracker::SaveSettings(std::ostream& out) const
     /* No trailing blank line - see the note in DatabaseLogic::SaveSettings. */
     SettingsWriter(out, "TimeTracker")
         .Key("HourlyRate", GetHourlyRate())
-        .Key("WorktimeCounterKey", GetToggleKey());
+        .Key("WorktimeCounterKey", GetToggleKey())
+        .Key("HiddenColumns", [&]
+        {
+            std::ostringstream value;
+            const auto& columns = HiddenTimeTrackerColumns();
+            for(std::size_t i = 0; i < columns.size(); ++i)
+            {
+                if(i) value << ',';
+                value << columns[i];
+            }
+            return value.str();
+        }());
 }

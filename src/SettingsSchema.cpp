@@ -162,6 +162,7 @@ const std::vector<SettingName>& ConditionalSettings()
         { "ModbusMaster", "Device" },
         { "MqttClient", "ProfileFile" },
         { "ProtocolServers", "ConfigFile" },
+        { "TimeTracker", "HiddenColumns" },
         { "CorsairLighting", "Enable" },
         { "CorsairLighting", "Effect" },
         { "CorsairLighting", "Direction" },
