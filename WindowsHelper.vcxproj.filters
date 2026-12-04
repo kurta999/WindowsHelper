@@ -283,6 +283,9 @@
     <ClInclude Include="src\LaptopKeyboardBacklight.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\LenovoThermalMode.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="libs\bitfield\8byte.h">
       <Filter>libs\bitfield</Filter>
     </ClInclude>
@@ -592,6 +595,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\LaptopKeyboardBacklight.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\LenovoThermalMode.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="libs\bitfield\8byte.c">

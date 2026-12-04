@@ -416,6 +416,7 @@
     <ClInclude Include="src\gui\TrayIcon.hpp" />
     <ClInclude Include="src\IdlePowerSaver.hpp" />
     <ClInclude Include="src\LaptopKeyboardBacklight.hpp" />
+    <ClInclude Include="src\LenovoThermalMode.hpp" />
     <ClInclude Include="src\ImageRecognition.hpp" />
     <ClInclude Include="src\Measurement.hpp" />
     <ClInclude Include="src\interface\IAlarmEntryLoader.hpp" />
@@ -676,6 +677,9 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\LaptopKeyboardBacklight.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\LenovoThermalMode.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\ImageRecognition.cpp">
