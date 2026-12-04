@@ -44,6 +44,7 @@ bool IsBooleanSetting(std::string_view section, std::string_view key)
         "AntiLock.StartScreenSaver",
         "TerminalHotkey.Enable",
         "IdlePowerSaver.Enable",
+        "KeyboardBacklight.Enable",
     };
     return boolean_settings.contains(full_name);
 }
@@ -66,6 +67,8 @@ void SetNumericLimits(wxPGProperty* property, std::string_view section, std::str
         property->SetAttribute(wxPG_ATTR_MAX, 65535L);
     else if(key == "DeviceType")
         property->SetAttribute(wxPG_ATTR_MAX, 1L);
+    else if(section == "KeyboardBacklight" && (key == "IdleLevel" || key == "ActiveLevel"))
+        property->SetAttribute(wxPG_ATTR_MAX, 3L);
     else if(section == "TerminalHotkey" && key == "Type")
         property->SetAttribute(wxPG_ATTR_MAX, 3L);
     else if(key == "DefaultRecordingLogLevel" || key == "DefaultFavouriteLevel")

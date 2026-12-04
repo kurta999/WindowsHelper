@@ -19,6 +19,7 @@ wxString LightingStatus(Status status)
         case Status::Applied: return "Lighting applied to the DeathAdder Elite.";
         case Status::Missing: return "DeathAdder Elite not detected. Reconnect it and try again.";
         case Status::Failed: return "The mouse did not accept all lighting settings. Try applying again.";
+        case Status::InUse: return "Another WindowsHelper instance controls the DeathAdder Elite.";
     }
     return {};
 }

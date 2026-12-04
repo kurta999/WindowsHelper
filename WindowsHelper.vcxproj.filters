@@ -280,6 +280,9 @@
     <ClInclude Include="src\IdlePowerSaver.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\LaptopKeyboardBacklight.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="libs\bitfield\8byte.h">
       <Filter>libs\bitfield</Filter>
     </ClInclude>
@@ -588,6 +591,9 @@
     <ClCompile Include="src\IdlePowerSaver.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\LaptopKeyboardBacklight.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="libs\bitfield\8byte.c">
       <Filter>libs\bitfield</Filter>
     </ClCompile>
@@ -678,6 +684,7 @@
     <ClInclude Include="src\platform\SystemClock.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\platform\KeyboardInput.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\platform\SystemCommandRunner.hpp"><Filter>Header Files</Filter></ClInclude>
+    <ClInclude Include="src\platform\InstanceDeviceLock.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\SensorDataParser.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\TimeTrackerLogic.hpp"><Filter>Header Files</Filter></ClInclude>
     <ClInclude Include="src\TimeTrackerBilling.hpp"><Filter>Header Files</Filter></ClInclude>
@@ -733,6 +740,7 @@
     <ClCompile Include="src\platform\SystemClock.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\KeyboardInput.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\platform\SystemCommandRunner.cpp"><Filter>Source Files</Filter></ClCompile>
+    <ClCompile Include="src\platform\InstanceDeviceLock.cpp"><Filter>Source Files</Filter></ClCompile>
     <ClCompile Include="src\gui\BitFieldEditorDialog.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\gui\TextStylePanel.cpp"><Filter>Source Files\gui</Filter></ClCompile>
     <ClCompile Include="src\gui\MainFrameAccess.cpp"><Filter>Source Files\gui</Filter></ClCompile>

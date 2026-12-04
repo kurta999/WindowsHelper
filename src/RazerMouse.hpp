@@ -2,6 +2,7 @@
 
 #include "RazerMouseProtocol.hpp"
 #include "interface/ISettingsBinding.hpp"
+#include "platform/InstanceDeviceLock.hpp"
 
 #include <atomic>
 #include <condition_variable>
@@ -50,7 +51,7 @@ struct Options
     bool operator==(const Options&) const = default;
 };
 
-enum class Status { Unavailable, Ready, Applying, Applied, Missing, Failed };
+enum class Status { Unavailable, Ready, Applying, Applied, Missing, Failed, InUse };
 
 class Controller final : public ISettingsBinding
 {
@@ -76,6 +77,12 @@ public:
 private:
     void RunLighting(std::stop_token stop);
     void RunMacros(std::stop_token stop);
+    // !\brief Claim the mouse for this instance on first use; logs once when another instance holds it
+    bool ClaimDevice();
+
+    // Held from the first lighting or macro use until the controller is destroyed.
+    platform::InstanceDeviceLock m_instanceLock{ L"Local\\WindowsHelper.RazerMouse" };
+    std::atomic_bool m_inUseReported{ false };
 
     Options m_options;
     IKeySink* m_keySink = nullptr;

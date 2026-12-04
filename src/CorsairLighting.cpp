@@ -7,6 +7,7 @@
 
 #ifdef USE_HIDAPI
 #include "platform/HidApiAccess.hpp"
+#include "Logger.hpp"
 
 #include <hidapi/hidapi.h>
 #include <memory>
@@ -175,7 +176,9 @@ void Controller::Run(std::stop_token stop)
         }
         device.reset();
         lastFrame.reset();
+        m_instanceLock.Release();
     };
+    bool inUseReported = false;
 
     while(!stop.stop_requested())
     {
@@ -198,6 +201,23 @@ void Controller::Run(std::stop_token stop)
 
         if(!device)
         {
+            // Retried quietly, so lighting starts here once the other instance exits.
+            if(const auto claim = m_instanceLock.Acquire(); claim != platform::InstanceDeviceLock::Result::Acquired)
+            {
+                if(!inUseReported)
+                {
+                    LOG(LogLevel::Error, claim == platform::InstanceDeviceLock::Result::InUse
+                        ? "Corsair keyboard lighting HID is already used by another WindowsHelper instance"
+                        : "Corsair keyboard lighting HID: cannot create the instance lock");
+                    inUseReported = true;
+                }
+                m_status = Status::InUse;
+                std::unique_lock lock(m_mutex);
+                m_changed.wait_for(lock, stop, 1500ms, [this] { return !m_options.enabled; });
+                continue;
+            }
+            inUseReported = false;
+
             bool found = false;
             device = OpenK95(found);
             if(device && !Send(device.get(), K95LightingMode(true)))
@@ -206,7 +226,10 @@ void Controller::Run(std::stop_token stop)
                 m_status = Status::WriteFailed;
             }
             else if(!device)
+            {
                 m_status = found ? Status::OpenFailed : Status::Missing;
+                m_instanceLock.Release();
+            }
 
             std::unique_lock lock(m_mutex);
             const auto delay = device ? 30ms : 1500ms;

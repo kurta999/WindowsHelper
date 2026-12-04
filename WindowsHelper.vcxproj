@@ -415,6 +415,7 @@
     <ClInclude Include="src\gui\pch.hpp" />
     <ClInclude Include="src\gui\TrayIcon.hpp" />
     <ClInclude Include="src\IdlePowerSaver.hpp" />
+    <ClInclude Include="src\LaptopKeyboardBacklight.hpp" />
     <ClInclude Include="src\ImageRecognition.hpp" />
     <ClInclude Include="src\Measurement.hpp" />
     <ClInclude Include="src\interface\IAlarmEntryLoader.hpp" />
@@ -674,6 +675,9 @@
     <ClCompile Include="src\IdlePowerSaver.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="src\LaptopKeyboardBacklight.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
     <ClCompile Include="src\ImageRecognition.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
@@ -813,6 +817,7 @@
     <ClInclude Include="src\platform\SystemClock.hpp" />
     <ClInclude Include="src\platform\KeyboardInput.hpp" />
     <ClInclude Include="src\platform\SystemCommandRunner.hpp" />
+    <ClInclude Include="src\platform\InstanceDeviceLock.hpp" />
     <ClInclude Include="src\SensorDataParser.hpp" />
     <ClInclude Include="src\TimeTrackerLogic.hpp" />
     <ClInclude Include="src\TimeTrackerBilling.hpp" />
@@ -837,6 +842,9 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\platform\SystemClock.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\platform\InstanceDeviceLock.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\platform\KeyboardInput.cpp">
