@@ -1,6 +1,7 @@
 #include "pch.hpp"
 #include "gui/MainFrameAccess.hpp"
 #include "LaptopKeyboardBacklight.hpp"
+#include "LenovoThermalMode.hpp"
 #include <wx/apptrait.h>
 
 IMPLEMENT_APP(MyApp)
@@ -33,6 +34,7 @@ void MyApp::RegisterSettingsBindings(Settings& settings)
     settings.RegisterBinding(*TerminalHotkey::Get());
     settings.RegisterBinding(*idle_power_saver);
     settings.RegisterBinding(*keyboard_backlight);
+    settings.RegisterBinding(*thermal_mode);
     settings.RegisterBinding(*directory_backup);
     settings.RegisterBinding(*DatabaseLogic::Get());
     settings.RegisterBinding(*time_tracker);
@@ -164,8 +166,10 @@ bool MyApp::OnInit()
     path_separator = std::make_unique<PathSeparator>();
     idle_power_saver = std::make_unique<IdlePowerSaver>();
     keyboard_backlight = std::make_unique<LaptopKeyboardBacklight>();
+    thermal_mode = std::make_unique<LenovoThermalMode>();
     anti_lock = std::make_unique<AntiLock>(*idle_power_saver);
     anti_lock->SetKeyboardBacklight(keyboard_backlight.get());
+    anti_lock->SetThermalMode(thermal_mode.get());
     screenshots = std::make_unique<PrintScreenSaver>();
 
     directory_backup->SetEventSink(this);
@@ -308,6 +312,8 @@ int MyApp::OnExit()
     idle_power_saver.reset();
     /* Puts the keyboard backlight back to the level it had before the feature took control. */
     keyboard_backlight.reset();
+    /* Puts the thermal mode back to the one it had before the feature took control. */
+    thermal_mode.reset();
     Settings::CSingleton::Destroy();
     return wxApp::OnExit();
 }

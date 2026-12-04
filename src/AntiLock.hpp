@@ -24,6 +24,7 @@ enum
 // the main page and the frame's tick are the three that used to look it up.
 class IdlePowerSaver;
 class LaptopKeyboardBacklight;
+class LenovoThermalMode;
 
 class AntiLock : public ISettingsBinding, public IHotkeyHandler
 {
@@ -42,6 +43,8 @@ public:
 
     // !\brief The notebook keyboard backlight that follows the same idle time.
     void SetKeyboardBacklight(LaptopKeyboardBacklight* backlight) noexcept { m_KeyboardBacklight = backlight; }
+    // !\brief The Lenovo thermal mode (Fn+Q) that follows the same idle time.
+    void SetThermalMode(LenovoThermalMode* thermal_mode) noexcept { m_ThermalMode = thermal_mode; }
     [[nodiscard]] bool IsHotkeyEnabled() const override { return is_enabled; }
 
     // ISettingsBinding - this subsystem owns its own block of settings.ini.
@@ -98,6 +101,7 @@ private:
     IdlePowerSaver& m_PowerSaver;
     INotificationSink* m_Sink = nullptr;
     LaptopKeyboardBacklight* m_KeyboardBacklight = nullptr;
+    LenovoThermalMode* m_ThermalMode = nullptr;
 
     // !\brief Check if current session active (user is logged in)
     // \return Is session active?

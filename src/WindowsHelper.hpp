@@ -40,6 +40,7 @@ class CryptoPrice;
 class PathSeparator;
 class IdlePowerSaver;
 class LaptopKeyboardBacklight;
+class LenovoThermalMode;
 class AntiLock;
 class PrintScreenSaver;
 class CorsairHid;
@@ -119,6 +120,7 @@ public:
     /* Before anti_lock, which holds a reference to it. */
     std::unique_ptr<IdlePowerSaver> idle_power_saver;
     std::unique_ptr<LaptopKeyboardBacklight> keyboard_backlight;
+    std::unique_ptr<LenovoThermalMode> thermal_mode;
     std::unique_ptr<AntiLock> anti_lock;
     std::unique_ptr<PrintScreenSaver> screenshots;
     std::unique_ptr<CorsairHid> corsair_hid;

@@ -7,6 +7,7 @@
 #include <ostream>
 #include "IdlePowerSaver.hpp"
 #include "LaptopKeyboardBacklight.hpp"
+#include "LenovoThermalMode.hpp"
 
 #ifdef _MSC_VER
 #pragma comment(lib, "wlanapi.lib")
@@ -233,7 +234,8 @@ void AntiLock::Toggle()
 void AntiLock::Process()
 {
     //LOG(LogLevel::Normal, "first");
-	if(is_enabled || m_PowerSaver.is_enabled || (m_KeyboardBacklight && m_KeyboardBacklight->is_enabled))
+	if(is_enabled || m_PowerSaver.is_enabled || (m_KeyboardBacklight && m_KeyboardBacklight->is_enabled) ||
+        (m_ThermalMode && m_ThermalMode->is_enabled))
 	{
 #ifdef _WIN32
 		LASTINPUTINFO linput_info;
@@ -247,6 +249,8 @@ void AntiLock::Process()
             m_PowerSaver.Process(m_LastActivityTime);
             if(m_KeyboardBacklight)
                 m_KeyboardBacklight->Process(m_LastActivityTime);
+            if(m_ThermalMode)
+                m_ThermalMode->Process(m_LastActivityTime);
 			if(m_LastActivityTime > (timeout * 1000) && is_enabled)
 			{
                 //LOG(LogLevel::Normal, "m_LastActivityTime > (timeout * 1000)");
