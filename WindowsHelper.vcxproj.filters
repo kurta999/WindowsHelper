@@ -280,6 +280,9 @@
     <ClInclude Include="src\IdlePowerSaver.hpp">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="src\LaptopKeyboardBacklight.hpp">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="libs\bitfield\8byte.h">
       <Filter>libs\bitfield</Filter>
     </ClInclude>
@@ -586,6 +589,9 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="src\IdlePowerSaver.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\LaptopKeyboardBacklight.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="libs\bitfield\8byte.c">

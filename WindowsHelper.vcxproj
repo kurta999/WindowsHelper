@@ -415,6 +415,7 @@
     <ClInclude Include="src\gui\pch.hpp" />
     <ClInclude Include="src\gui\TrayIcon.hpp" />
     <ClInclude Include="src\IdlePowerSaver.hpp" />
+    <ClInclude Include="src\LaptopKeyboardBacklight.hpp" />
     <ClInclude Include="src\ImageRecognition.hpp" />
     <ClInclude Include="src\Measurement.hpp" />
     <ClInclude Include="src\interface\IAlarmEntryLoader.hpp" />
@@ -672,6 +673,9 @@
     <ClCompile Include="src\gui\SettingsDialog.cpp" />
     <ClCompile Include="src\gui\TrayIcon.cpp" />
     <ClCompile Include="src\IdlePowerSaver.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="src\LaptopKeyboardBacklight.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\ImageRecognition.cpp">

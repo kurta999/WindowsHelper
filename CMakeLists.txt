@@ -230,6 +230,7 @@ if(WINDOWSHELPER_BUILD_APP OR (BUILD_TESTING AND WINDOWSHELPER_BUILD_EXTERNAL_TE
         src/Alarms.cpp
         src/AntiLock.cpp
         src/IdlePowerSaver.cpp
+        src/LaptopKeyboardBacklight.cpp
         src/ImageRecognition.cpp
         src/PrintScreenSaver.cpp
         src/TerminalHotkey.cpp

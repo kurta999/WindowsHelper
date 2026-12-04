@@ -1,5 +1,6 @@
 #include "pch.hpp"
 #include "gui/MainFrameAccess.hpp"
+#include "LaptopKeyboardBacklight.hpp"
 #include <wx/apptrait.h>
 
 IMPLEMENT_APP(MyApp)
@@ -31,6 +32,7 @@ void MyApp::RegisterSettingsBindings(Settings& settings)
     settings.RegisterBinding(*anti_lock);
     settings.RegisterBinding(*TerminalHotkey::Get());
     settings.RegisterBinding(*idle_power_saver);
+    settings.RegisterBinding(*keyboard_backlight);
     settings.RegisterBinding(*directory_backup);
     settings.RegisterBinding(*DatabaseLogic::Get());
     settings.RegisterBinding(*time_tracker);
@@ -161,7 +163,9 @@ bool MyApp::OnInit()
     crypto_price->SetSettings(*settings_service);
     path_separator = std::make_unique<PathSeparator>();
     idle_power_saver = std::make_unique<IdlePowerSaver>();
+    keyboard_backlight = std::make_unique<LaptopKeyboardBacklight>();
     anti_lock = std::make_unique<AntiLock>(*idle_power_saver);
+    anti_lock->SetKeyboardBacklight(keyboard_backlight.get());
     screenshots = std::make_unique<PrintScreenSaver>();
 
     directory_backup->SetEventSink(this);
@@ -302,6 +306,8 @@ int MyApp::OnExit()
     // Restores CPU power and may log failures, so both of these still run
     // before the logger, which m_LoggerLifetime releases after OnExit returns.
     idle_power_saver.reset();
+    /* Puts the keyboard backlight back to the level it had before the feature took control. */
+    keyboard_backlight.reset();
     Settings::CSingleton::Destroy();
     return wxApp::OnExit();
 }
