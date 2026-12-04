@@ -9,6 +9,7 @@
 #include <string_view>
 #include "interface/IKeySink.hpp"
 #include "platform/HidApiAccess.hpp"
+#include "platform/InstanceDeviceLock.hpp"
 
 using namespace std::chrono_literals;
 
@@ -85,6 +86,17 @@ bool CorsairHid::ExecuteInitSequence()
     const std::lock_guard lock(platform::hidApiDiscoveryMutex);
     const char* hid_path = nullptr;
 
+    /* Claim the G-key collection before touching it, so a second instance does not fire every macro again. */
+    if(const auto claim = m_instanceLock.Acquire(); claim != platform::InstanceDeviceLock::Result::Acquired)
+    {
+        if(claim == platform::InstanceDeviceLock::Result::InUse)
+            LOG(LogLevel::Error, "Corsair keyboard HID is already used by another WindowsHelper instance");
+        else
+            LOG(LogLevel::Error, "Corsair keyboard HID: cannot create the instance lock");
+        m_DeviceName = "Corsair keyboard is used by another instance";
+        return false;
+    }
+
     const std::unique_ptr<hid_device_info, decltype(&hid_free_enumeration)> devices(
         hid_enumerate(0, 0), hid_free_enumeration);
     auto* device_info = devices.get();
@@ -122,6 +134,7 @@ bool CorsairHid::ExecuteInitSequence()
             const auto* error = hid_error(nullptr);
             LOG(LogLevel::Critical, "hid_open failed: {}", NarrowLogText(std::wstring_view(error ? error : L"unknown error")));
             m_DeviceName = "Corsair device isn't found";
+            m_instanceLock.Release();
             return false;
         }
     }
@@ -129,6 +142,7 @@ bool CorsairHid::ExecuteInitSequence()
     {
         LOG(LogLevel::Error, "Unable to find Corsair K95");
         m_DeviceName = "Corsair device isn't found";
+        m_instanceLock.Release();
         return false;
     }
 
@@ -150,6 +164,7 @@ void CorsairHid::DestroyWorkingThread()
     if(hid_handle)
         hid_close(hid_handle);
     hid_handle = nullptr;
+    m_instanceLock.Release();
 
 #endif
 }

@@ -95,6 +95,7 @@ wxString StatusText(Status status)
         case Status::OpenFailed: return "The K95 RGB could not be opened. Retrying...";
         case Status::WriteFailed: return "Lighting reports could not be sent. Retrying...";
         case Status::Active: return "Sending lighting to the Corsair K95 RGB.";
+        case Status::InUse: return "Another WindowsHelper instance controls the K95 RGB lighting.";
     }
     return {};
 }

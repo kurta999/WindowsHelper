@@ -93,6 +93,18 @@ Controller::Controller()
 #endif
 }
 
+bool Controller::ClaimDevice()
+{
+    const auto claim = m_instanceLock.Acquire();
+    if(claim == platform::InstanceDeviceLock::Result::Acquired)
+        return true;
+    if(!m_inUseReported.exchange(true))
+        LOG(LogLevel::Error, claim == platform::InstanceDeviceLock::Result::InUse
+            ? "Razer mouse HID is already used by another WindowsHelper instance"
+            : "Razer mouse HID: cannot create the instance lock");
+    return false;
+}
+
 void Controller::SetOptions(Options options)
 {
     options.lighting.brightness = std::clamp(options.lighting.brightness, 0, 100);
@@ -176,6 +188,12 @@ void Controller::RunLighting(std::stop_token stop)
                 m_status = lighting == m_options.lighting ? status : Status::Ready;
         };
 
+        if(!ClaimDevice())
+        {
+            publishStatus(Status::InUse);
+            continue;
+        }
+
         bool found = false;
         const auto device = OpenMouse(found);
         const auto result = device ? Apply(device.get(), lighting) : (found ? Status::Failed : Status::Missing);
@@ -220,6 +238,9 @@ void Controller::UpdateButtonInput(void* window [[maybe_unused]])
         return;
     }
     m_inputRequested = true;
+    // Both instances would receive the same raw input and run every macro twice.
+    if(!ClaimDevice())
+        return;
     // Register for button events in the background while leaving normal mouse messages enabled.
     const RAWINPUTDEVICE device{ 1, 2, RIDEV_INPUTSINK, static_cast<HWND>(window) };
     m_inputRegistered = RegisterRawInputDevices(&device, 1, sizeof(device)) != FALSE;

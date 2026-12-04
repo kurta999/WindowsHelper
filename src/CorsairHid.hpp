@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "interface/ISettingsBinding.hpp"
+#include "platform/InstanceDeviceLock.hpp"
 #include <iosfwd>
 #include <string_view>
 
@@ -95,6 +96,9 @@ private:
 
     // !\brief HID Handle
     hid_device_* hid_handle = nullptr;
+
+    // !\brief Keeps other WindowsHelper instances off the G-key collection while it is open
+    platform::InstanceDeviceLock m_instanceLock{ L"Local\\WindowsHelper.CorsairHid" };
 
     // !\brief Timepoint when the key was pressed
     std::chrono::steady_clock::time_point last_keypress;

@@ -2,6 +2,7 @@
 
 #include "CorsairLightingEffects.hpp"
 #include "interface/ISettingsBinding.hpp"
+#include "platform/InstanceDeviceLock.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -11,7 +12,7 @@
 
 namespace corsair_lighting
 {
-enum class Status { Unavailable, Disabled, Connecting, Missing, OpenFailed, WriteFailed, Active };
+enum class Status { Unavailable, Disabled, Connecting, Missing, OpenFailed, WriteFailed, Active, InUse };
 
 class Controller final : public ISettingsBinding
 {
@@ -37,6 +38,9 @@ private:
     Clock::time_point m_phaseTime = Clock::now();
     double m_phase = 0;
     std::atomic<Status> m_status{ Status::Connecting };
+    // Separate from CorsairHid's lock: lighting uses its own HID collection, so
+    // one instance may light the keyboard while another reads the G-keys.
+    platform::InstanceDeviceLock m_instanceLock{ L"Local\\WindowsHelper.CorsairLighting" };
     std::jthread m_worker;
 };
 }

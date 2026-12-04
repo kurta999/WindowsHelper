@@ -147,6 +147,7 @@ if(BUILD_TESTING OR WINDOWSHELPER_BUILD_APP OR WINDOWSHELPER_BUILD_FUZZERS)
         src/platform/KeyboardInput.cpp
         src/platform/SystemClock.cpp
         src/platform/SystemCommandRunner.cpp
+        src/platform/InstanceDeviceLock.cpp
     )
     target_include_directories(windowshelper_platform PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_compile_definitions(windowshelper_platform PRIVATE
@@ -365,6 +366,7 @@ if(BUILD_TESTING)
         tests/DirectoryBackupTests.cpp
         tests/HotkeyRegistryTests.cpp
         tests/HexBytesTests.cpp
+        tests/InstanceDeviceLockTests.cpp
         tests/EnumNameTableTests.cpp
         tests/UdsRawScriptTests.cpp
         tests/UdsCodesTests.cpp
