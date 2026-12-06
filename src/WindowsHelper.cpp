@@ -147,6 +147,16 @@ bool MyApp::OnInit()
 
     ExceptionHandler::Register();
 
+#ifdef _WIN32
+    Bind(wxEVT_QUERY_END_SESSION, [](wxCloseEvent& event)
+    {
+        // The default query handler closes every top-level window, including
+        // the hidden window owned by the tray icon. Keep it alive so the main
+        // frame can release the tray icon when the session actually ends.
+        event.Veto(false);
+    });
+#endif
+
     corsair_hid = std::make_unique<CorsairHid>();
     corsair_lighting = std::make_unique<corsair_lighting::Controller>();
     razer_mouse = std::make_unique<razer_mouse::Controller>();
